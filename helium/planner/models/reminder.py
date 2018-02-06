@@ -10,7 +10,7 @@ from helium.planner.managers.remindermanager import ReminderManager
 
 __author__ = 'Alex Laird'
 __copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.0.2'
+__version__ = '1.2.0'
 
 
 @python_2_unicode_compatible
@@ -32,7 +32,7 @@ class Reminder(BaseModel):
     type = models.PositiveIntegerField(help_text='A valid reminder type choice.',
                                        choices=enums.REMINDER_TYPE_CHOICES, default=enums.POPUP, db_index=True)
 
-    sent = models.BooleanField(default=False, db_index=True)
+    sent = models.BooleanField(help_text='Whether or not the reminder has been sent.', default=False, db_index=True)
 
     homework = models.ForeignKey('Homework', help_text='The homework with which to associate.',
                                  related_name='reminders', blank=True, null=True, on_delete=models.CASCADE)

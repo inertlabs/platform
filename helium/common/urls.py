@@ -10,7 +10,7 @@ from helium.common.views.generalviews import *
 
 __author__ = 'Alex Laird'
 __copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.0.0'
+__version__ = '1.2.0'
 
 sitemaps = {
     'static': StaticViewSitemap,
@@ -19,7 +19,7 @@ sitemaps = {
 urlpatterns = [
     # Top-level URLs
     url(r'^admin/', include(admin_site.urls)),
-    url(r'^docs/', include_docs_urls(title='Helium API Documentation', public=False)),
+    url(r'^docs/', include_docs_urls(title='Helium API Documentation')),
 
     # Crawler shortcuts and placeholders
     url(r'^sitemap\.xml$', sitemap, {'sitemaps': sitemaps}),
