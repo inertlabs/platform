@@ -2,12 +2,14 @@ import logging
 
 from rest_framework import serializers
 
-from helium.planner.tasks import recalculate_category_grade
 from helium.planner.models import Homework
+from helium.planner.serializers.attachmentserializer import AttachmentSerializer
+from helium.planner.serializers.reminderserializer import ReminderSerializer
+from helium.planner.tasks import recalculate_category_grade
 
 __author__ = 'Alex Laird'
 __copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.0.1'
+__version__ = '1.2.1'
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +25,12 @@ class HomeworkSerializer(serializers.ModelSerializer):
         read_only_fields = ('attachments', 'reminders', 'calendar_item_type',)
 
     def validate(self, attrs):
-        start = self.instance.start if self.instance else attrs.get('start', None)
-        end = self.instance.end if self.instance else attrs.get('end', None)
+        start = attrs.get('start', None)
+        if not start and self.instance:
+            start = self.instance.start
+        end = attrs.get('end', None)
+        if not end and self.instance:
+            end = self.instance.end
 
         if start and end and start > end:
             raise serializers.ValidationError("The 'start' must be before the 'end'")
@@ -44,5 +50,6 @@ class HomeworkSerializer(serializers.ModelSerializer):
 
 
 class HomeworkExtendedSerializer(HomeworkSerializer):
-    class Meta(HomeworkSerializer.Meta):
-        depth = 1
+    attachments = AttachmentSerializer(many=True)
+
+    reminders = ReminderSerializer(many=True)

@@ -7,7 +7,7 @@ import socket
 
 __author__ = 'Alex Laird'
 __copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.2.0'
+__version__ = '1.2.1'
 
 # Define the base working directory of the application
 BASE_DIR = os.path.normpath(os.path.join(os.path.abspath(os.path.dirname(__file__)), '..', '..'))
@@ -56,6 +56,7 @@ DEFAULT_INSTALLED_APPS = (
     'helium.auth',
     'helium.planner',
     'helium.feed',
+    'helium.importexport',
 )
 
 DEFAULT_MIDDLEWARE = (
@@ -146,11 +147,14 @@ USE_TZ = True
 
 # DateTime sanity
 
-DATE_FORMAT = '%Y-%m-%d'
-TIME_FORMAT = '%H:%M:%S'
-DATE_TIME_FORMAT = '{} {}'.format(DATE_FORMAT, TIME_FORMAT)
 NORMALIZED_DATE_FORMAT = '%a, %b %d'
 NORMALIZED_DATE_TIME_FORMAT = '{} at %I:%M %p'.format(NORMALIZED_DATE_FORMAT)
+
+# File uploads
+
+FILE_TYPES = ['json']
+
+MAX_UPLOAD_SIZE = 10485760
 
 # Email settings
 
