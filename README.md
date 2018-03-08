@@ -14,8 +14,8 @@
 The Platform is developed using Python and [Django](https://www.djangoproject.com).
 
 ### Environment Setup
-Virtualenv creates isolated Python environments so your development area(ss play nicely with each other in regards to
-dependencies, permissions, and a myriad of other ways. While this is not necessary for development, it is highly
+Virtualenv creates isolated Python environments so your development areas play nicely with each other in regards to
+dependencies, permissions, and in a myriad of other ways. While this is not necessary for development, it is highly
 recommended.
 
 This project is configured to work with a Virtualenv in the `.venv` folder, and it can be setup like this:
@@ -25,8 +25,8 @@ pip install virtualenv
 virtualenv .venv
 ```
 
-If you're unfamiliar with how works, [read up on it](https://virtualenv.pypa.io/en/stable). The short version is, you only need to run the
-above one time. After that point, you only need to execute the following command to active and use the isolated environment when developing:
+If you're unfamiliar with how it works, [read up on it](https://virtualenv.pypa.io/en/stable). The short version is, you only need to run the
+above one time. After that, you just execute the following command to activavate and use the isolated environment when developing:
 
 ```
 source .venv/bin/activate
@@ -51,7 +51,7 @@ Once migrations have been run, you can create a super user, which is a standard 
 python manage.py createsuperuser
 ```
 
-Before commits are made, be sure to run tests and check the generated coverage report
+Before commits are made, be sure to run tests and check the generated coverage report.
 
 ```
 make test
@@ -59,14 +59,16 @@ make test
 
 ## Development
 ### Modules
-The Platform project is split up into several modules, all contained within this repository.They are independent modules that can be deployed
-separately, functioning on separate nodes for scalability, as needed.
+The Platform project is split up into several modules, all contained within this repository. They are independent modules that can be deployed
+separately, functioning on separate nodes for scalability.
 
 The project's base configuration is defined under `conf`. Application-specific configuration variables should have their application name as their
 prefix.
 
-* users
+* auth
+* common
 * feed
+* importexport
 * planner
 
 ### Vagrant Development
@@ -78,9 +80,8 @@ As the Vagrant environment does take a bit more time to setup (even though the s
 and system resources, the local development environment described below is the quickest and easiest way to get up and running.
 
 ### Local Development
-This is the simplest way to get started with minimal effort, as it requires no additional projects or environments. To get going (assuming
-you have followed the "Getting Started" directions above), you should have the ENVIRONMENT environment variable set to "dev". Then, simply
-move the example config into place with `cp -n .env.example .env`.
+This is the simplest way to get started with minimal effort. To get going (assuming you have followed the "Getting Started"
+directions above), you should have the ENVIRONMENT environment variable set to "dev".
 
 Now you're all set! To start the development server, execute:
 
@@ -96,4 +97,4 @@ before those services will work properly. Do NOT commit real credentials to thir
 ### Documentation
 
 Auto-generated API documentation is accessible via any environment at /docs. Additional documentation can be found
-on the [Platform Wiki](https://github.com/HeliumEdu/platform/wiki), and code documentation will be coming soon.
+on the [Platform Wiki](https://github.com/HeliumEdu/platform/wiki).

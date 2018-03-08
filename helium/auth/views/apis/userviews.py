@@ -16,7 +16,7 @@ from helium.common.utils import metricutils
 
 __author__ = 'Alex Laird'
 __copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.2.0'
+__version__ = '1.3.7'
 
 logger = logging.getLogger(__name__)
 
@@ -24,50 +24,54 @@ logger = logging.getLogger(__name__)
 class UserApiDetailView(GenericAPIView, RetrieveModelMixin):
     """
     get:
-    Return the given (and authenticated) user instance, including profile and settings details.
+    Return the authenticated user instance, including profile and settings details.
 
     put:
-    Update the given (and authenticated) user instance.
+    Update the authenticated user instance.
 
     delete:
-    Delete the given (and authenticated) user instance.
+    Delete the authenticated user instance.
     """
     queryset = get_user_model().objects.all()
     serializer_class = UserSerializer
     permission_classes = (IsAuthenticated, IsOwner)
 
+    def get_object(self):
+        return self.request.user
+
     def get(self, request, *args, **kwargs):
-        response = self.retrieve(request, *args, **kwargs)
+        user = self.get_object()
 
-        return response
+        serializer = self.get_serializer(user)
 
-    def put(self, request, pk, format=None):
-        # This call gets the object and checks permissions
-        self.get_object()
+        return Response(serializer.data)
+
+    def put(self, request, *args, **kwargs):
+        user = self.get_object()
 
         # Process password change (if present) first, as we're going to use a form-based mechanism to do (this allows us
         # to use Django's built-in auth functionality for this, and we obviously never want to serializer passwords)
         response_data = {}
         errors = {}
         if 'old_password' in request.data or 'new_password1' in request.data or 'new_password2' in request.data:
-            form = UserPasswordChangeForm(user=request.user, data=request.data)
+            form = UserPasswordChangeForm(user=user, data=request.data)
 
             if form.is_valid():
                 form.save()
                 update_session_auth_hash(request, form.user)
 
-                logger.info('Password updated for {}'.format(request.user.get_username()))
+                logger.info('Password updated for {}'.format(user.get_username()))
             else:
                 errors.update(list(form.errors.items()))
 
         # Process remaining attributes (if any) using serializers
         if 'username' in request.data and 'email' in request.data:
-            serializer = self.get_serializer(request.user, data=request.data, context={'request': request})
+            serializer = self.get_serializer(user, data=request.data, context={'request': request})
 
             if serializer.is_valid():
                 serializer.save()
 
-                logger.info('Details updated for user {}'.format(request.user.get_username()))
+                logger.info('Details updated for user {}'.format(user.get_username()))
 
                 response_data.update(serializer.data)
             else:
@@ -82,14 +86,13 @@ class UserApiDetailView(GenericAPIView, RetrieveModelMixin):
         else:
             return Response(status=status.HTTP_204_NO_CONTENT)
 
-    def delete(self, request, pk, format=None):
-        # This call gets the object and checks permissions
-        self.get_object()
+    def delete(self, request, *args, **kwargs):
+        user = self.get_object()
 
-        form = UserDeleteForm(user=request.user, data=request.data)
+        form = UserDeleteForm(user=user, data=request.data)
 
         if form.is_valid():
-            logger.info('User {} deleted'.format(request.user.get_username()))
+            logger.info('User {} deleted'.format(user.get_username()))
 
             metricutils.increment('action.user.deleted', request)
 

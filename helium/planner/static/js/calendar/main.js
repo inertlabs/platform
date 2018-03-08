@@ -6,7 +6,7 @@
  * FIXME: This implementation is pretty crude compared to modern standards and will be completely overhauled in favor of a framework once the open source migration is completed.
  *
  * @author Alex Laird
- * @version 1.2.1
+ * @version 1.3.4
  */
 
 /**
@@ -151,7 +151,7 @@ function HeliumCalendar() {
         Cookies.remove("filter_show_homework", {path: "/"});
         Cookies.remove("filter_show_events", {path: "/"});
         Cookies.remove("filter_show_external", {path: "/"});
-        Cookies.remove("filter_courses", {path: "/"});
+        Cookies.remove("filter_show_class", {path: "/"});
         Cookies.remove("filter_search_string", {path: "/"});
         Cookies.remove("filter_categories", {path: "/"});
         Cookies.remove("filter_complete", {path: "/"});
@@ -407,44 +407,34 @@ function HeliumCalendar() {
         });
     };
 
-    this.same_time = function (course) {
+    this.on_day_of_week = function (schedule, day) {
+        if (schedule == null) {
+            return false;
+        }
+
+        return schedule.days_of_week.substring(day, day + 1) == '1';
+    };
+
+    this.same_time = function (schedule) {
         return (
-            (course.sun_start_time == course.mon_start_time &&
-            course.sun_start_time == course.tue_start_time &&
-            course.sun_start_time == course.wed_start_time &&
-            course.sun_start_time == course.thu_start_time &&
-            course.sun_start_time == course.fri_start_time &&
-            course.sun_start_time == course.sat_start_time)
+            (schedule.sun_start_time == schedule.mon_start_time &&
+            schedule.sun_start_time == schedule.tue_start_time &&
+            schedule.sun_start_time == schedule.wed_start_time &&
+            schedule.sun_start_time == schedule.thu_start_time &&
+            schedule.sun_start_time == schedule.fri_start_time &&
+            schedule.sun_start_time == schedule.sat_start_time)
             &&
-            (course.sun_end_time == course.mon_end_time &&
-            course.sun_end_time == course.tue_end_time &&
-            course.sun_end_time == course.wed_end_time &&
-            course.sun_end_time == course.thu_end_time &&
-            course.sun_end_time == course.fri_end_time &&
-            course.sun_end_time == course.sat_end_time)
+            (schedule.sun_end_time == schedule.mon_end_time &&
+            schedule.sun_end_time == schedule.tue_end_time &&
+            schedule.sun_end_time == schedule.wed_end_time &&
+            schedule.sun_end_time == schedule.thu_end_time &&
+            schedule.sun_end_time == schedule.fri_end_time &&
+            schedule.sun_end_time == schedule.sat_end_time)
         )
     };
 
-    this.same_time_alt = function (course) {
-        return (
-            (course.sun_start_time_alt == course.mon_start_time_alt &&
-            course.sun_start_time_alt == course.tue_start_time_alt &&
-            course.sun_start_time_alt == course.wed_start_time_alt &&
-            course.sun_start_time_alt == course.thu_start_time_alt &&
-            course.sun_start_time_alt == course.fri_start_time_alt &&
-            course.sun_start_time_alt == course.sat_start_time_alt)
-            &&
-            (course.sun_end_time_alt == course.mon_end_time_alt &&
-            course.sun_end_time_alt == course.tue_end_time_alt &&
-            course.sun_end_time_alt == course.wed_end_time_alt &&
-            course.sun_end_time_alt == course.thu_end_time_alt &&
-            course.sun_end_time_alt == course.fri_end_time_alt &&
-            course.sun_end_time_alt == course.sat_end_time_alt)
-        )
-    };
-
-    this.has_schedule = function (course) {
-        return course.days_of_week != '0000000' || course.days_of_week_alt != '0000000' || !self.same_time(course) || !self.same_time_alt(course);
+    this.has_schedule = function (schedule) {
+        return schedule.days_of_week != '0000000' || !self.same_time(schedule);
     };
 
     /**
@@ -571,7 +561,7 @@ function HeliumCalendar() {
                             $("tr[id^='reminder-']").remove();
                             $("#no-reminders").show();
 
-                            self.reminder_unsaved_pk = calendar_item_fields.length + 1;
+                            self.reminder_unsaved_pk = calendar_item_fields.reminders.length + 1;
                             for (i = 0; i < calendar_item_fields.reminders.length; i += 1) {
                                 self.add_reminder_to_table(calendar_item_fields.reminders[i], false);
                             }
@@ -654,39 +644,31 @@ function HeliumCalendar() {
     /**
      * Refresh the filters based on the current filter selection.
      */
-    this.refresh_filters = function () {
-        var courses = $("[id^='calendar-filter-course-']"), categories = $("[id^='calendar-filter-category-']"), calendar_search = $("#calendar-search").val(), course_ids = "", calendar_ids = "", category_ids = "";
+    this.refresh_filters = function (refetch) {
+        refetch = typeof refetch === "undefined" ? true : refetch;
+
+        var categories = $("[id^='calendar-filter-category-']"), calendar_search = $("#calendar-search").val(), course_ids = "", calendar_ids = "", category_names = "";
 
         // Whether or not to filter by a search string
         Cookies.set("filter_search_string", calendar_search, {path: "/"});
         self.last_search_string = calendar_search;
 
         // Whether or not to filter by assignments, events, or both
-        Cookies.set("filter_show_homework", (!$("#calendar-filter-homework").children().find("input").prop("checked") && !$("#calendar-filter-events").children().find("input").prop("checked") && !$("#calendar-filter-external").children().find("input").prop("checked")) || $("#calendar-filter-homework").children().find("input").prop("checked"), {path: "/"});
-        Cookies.set("filter_show_events", (!$("#calendar-filter-homework").children().find("input").prop("checked") && !$("#calendar-filter-events").children().find("input").prop("checked") && !$("#calendar-filter-external").children().find("input").prop("checked")) || $("#calendar-filter-events").children().find("input").prop("checked"), {path: "/"});
-        Cookies.set("filter_show_external", (!$("#calendar-filter-homework").children().find("input").prop("checked") && !$("#calendar-filter-events").children().find("input").prop("checked") && !$("#calendar-filter-external").children().find("input").prop("checked")) || $("#calendar-filter-external").children().find("input").prop("checked"), {path: "/"});
-
-        // Check if we should filter by selected courses
-        $.each(courses, function () {
-            if ($(this).children().find("input").prop("checked")) {
-                course_ids += ($(this).attr("id").split("calendar-filter-course-")[1] + ",");
-            }
-        });
-        if (course_ids.match(/,$/)) {
-            course_ids = course_ids.substring(0, course_ids.length - 1);
-        }
-        Cookies.set("filter_courses", course_ids, {path: "/"});
+        Cookies.set("filter_show_homework", (!$("#calendar-filter-homework").children().find("input").prop("checked") && !$("#calendar-filter-events").children().find("input").prop("checked") && !$("#calendar-filter-class").children().find("input").prop("checked") && !$("#calendar-filter-external").children().find("input").prop("checked")) || $("#calendar-filter-homework").children().find("input").prop("checked"), {path: "/"});
+        Cookies.set("filter_show_events", (!$("#calendar-filter-homework").children().find("input").prop("checked") && !$("#calendar-filter-events").children().find("input").prop("checked") && !$("#calendar-filter-class").children().find("input").prop("checked") && !$("#calendar-filter-external").children().find("input").prop("checked")) || $("#calendar-filter-events").children().find("input").prop("checked"), {path: "/"});
+        Cookies.set("filter_show_class", (!$("#calendar-filter-homework").children().find("input").prop("checked") && !$("#calendar-filter-events").children().find("input").prop("checked") && !$("#calendar-filter-class").children().find("input").prop("checked") && !$("#calendar-filter-external").children().find("input").prop("checked")) || $("#calendar-filter-class").children().find("input").prop("checked"), {path: "/"});
+        Cookies.set("filter_show_external", (!$("#calendar-filter-homework").children().find("input").prop("checked") && !$("#calendar-filter-events").children().find("input").prop("checked") && !$("#calendar-filter-class").children().find("input").prop("checked") && !$("#calendar-filter-external").children().find("input").prop("checked")) || $("#calendar-filter-external").children().find("input").prop("checked"), {path: "/"});
 
         // Check if we should filter by selected categories
         $.each(categories, function () {
             if ($(this).children().find("input").prop("checked")) {
-                category_ids += ($(this).attr("id").split("calendar-filter-category-")[1] + ",");
+                category_names += ($(this).attr("id").split("calendar-filter-category-")[1] + ",");
             }
         });
-        if (category_ids.match(/,$/)) {
-            category_ids = category_ids.substring(0, category_ids.length - 1);
+        if (category_names.match(/,$/)) {
+            category_names = category_names.substring(0, category_names.length - 1);
         }
-        Cookies.set("filter_categories", category_ids, {path: "/"});
+        Cookies.set("filter_categories", category_names, {path: "/"});
 
         // If neither OR both complete/incomplete checkboxes are checked, we're not filtering by completion
         if ((!$("#calendar-filter-complete").children().find("input").prop("checked") && !$("#calendar-filter-incomplete").children().find("input").prop("checked")) || (($("#calendar-filter-complete").children().find("input").prop("checked") && $("#calendar-filter-incomplete").children().find("input").prop("checked")))) {
@@ -704,11 +686,37 @@ function HeliumCalendar() {
         }
 
         // If all filters are off, clear the filter title
-        if (calendar_ids === "" && course_ids === "" && category_ids === "" && !$("#calendar-filter-complete").children().find("input").prop("checked") && !$("#calendar-filter-incomplete").children().find("input").prop("checked") && !$("#calendar-filter-overdue").children().find("input").prop("checked") && !$("#calendar-filter-homework").children().find("input").prop("checked") && !$("#calendar-filter-events").children().find("input").prop("checked") && !$("#calendar-filter-external").children().find("input").prop("checked")) {
+        if (calendar_ids === "" && course_ids === "" && category_names === "" && !$("#calendar-filter-complete").children().find("input").prop("checked") && !$("#calendar-filter-incomplete").children().find("input").prop("checked") && !$("#calendar-filter-overdue").children().find("input").prop("checked") && !$("#calendar-filter-homework").children().find("input").prop("checked") && !$("#calendar-filter-events").children().find("input").prop("checked") && !$("#calendar-filter-class").children().find("input").prop("checked") && !$("#calendar-filter-external").children().find("input").prop("checked")) {
             $("#filter-button-title").html("Filter");
         }
 
-        $("#calendar").fullCalendar("refetchEvents");
+        if (refetch) {
+            $("#calendar").fullCalendar("refetchEvents");
+        }
+    };
+
+    /**
+     * Refresh the classes based on the current filter selection.
+     */
+    this.refresh_classes = function (refetch) {
+        refetch = typeof refetch === "undefined" ? true : refetch;
+
+        var courses = $("[id^='calendar-filter-course-']"), course_ids = "";
+
+        // Check if we should filter by selected courses
+        $.each(courses, function () {
+            if ($(this).children().find("input").prop("checked")) {
+                course_ids += ($(this).attr("id").split("calendar-filter-course-")[1] + ",");
+            }
+        });
+        if (course_ids.match(/,$/)) {
+            course_ids = course_ids.substring(0, course_ids.length - 1);
+        }
+        Cookies.set("filter_courses_" + helium.USER_PREFS.id, course_ids, {path: "/"});
+
+        if (refetch) {
+            $("#calendar").fullCalendar("refetchEvents");
+        }
     };
 
     this.get_calendar_item_title = function (calendar_item) {
@@ -731,13 +739,13 @@ function HeliumCalendar() {
         // for greatly improved efficiency
 
         if (Cookies.get("filter_show_external") === undefined || Cookies.get("filter_show_external") === "true") {
-            helium.calendar.ajax_calls.push(helium.planner_api.get_external_calendars(function (external_calendars) {
+            helium.planner_api.get_external_calendars(function (external_calendars) {
                 $.each(external_calendars, function (index, external_calendar) {
-                    helium.planner_api.get_external_calendar_feed(function (data) {
+                    helium.calendar.ajax_calls.push(helium.planner_api.get_external_calendar_feed(function (data) {
                         $.each(data, function (i, calendar_item) {
                             if (Cookies.get("filter_search_string") === undefined || calendar_item.title.toLowerCase().indexOf(Cookies.get("filter_search_string")) !== -1) {
                                 events.push({
-                                    id: "ext_" + calendar_item.id,
+                                    id: "ext_" + external_calendar.id + "_" + calendar_item.id,
                                     color: external_calendar.color,
                                     title: helium.calendar.get_calendar_item_title(calendar_item),
                                     title_no_format: calendar_item.title,
@@ -760,9 +768,9 @@ function HeliumCalendar() {
                                 });
                             }
                         });
-                    }, external_calendar.id, true, true);
+                    }, external_calendar.id, true, true));
                 });
-            }, true, true));
+            }, false, true);
         }
 
         if (Cookies.get("filter_show_events") === undefined || Cookies.get("filter_show_events") === "true") {
@@ -817,10 +825,11 @@ function HeliumCalendar() {
                     if (Cookies.get("filter_complete") && Cookies.get("filter_complete") != calendar_item.completed.toString()) {
                         return true;
                     }
-                    if (Cookies.get("filter_courses") && $.inArray(course.id.toString(), Cookies.get('filter_courses').split(",")) === -1) {
+                    if ($.inArray(course.id.toString(), Cookies.get("filter_courses_" + helium.USER_PREFS.id).split(",")) === -1) {
                         return true;
                     }
-                    if (Cookies.get("filter_categories") && $.inArray(calendar_item.category.toString(), Cookies.get('filter_categories').split(",")) === -1) {
+                    var slug = helium.calendar.categories[calendar_item.category].title.replace(" ", "").toLowerCase();
+                    if (Cookies.get("filter_categories") && $.inArray(slug, Cookies.get("filter_categories").split(",")) === -1) {
                         return true;
                     }
                     if (Cookies.get("filter_overdue") !== undefined && (calendar_item.completed || moment().isBefore(moment(calendar_item.start)))) {
@@ -850,6 +859,48 @@ function HeliumCalendar() {
                     });
                 });
             }, true, false, start.toISOString() + "T00:00Z", end.toISOString() + "T00:00Z"));
+        }
+
+        if (Cookies.get("filter_show_class") === undefined || Cookies.get("filter_show_class") === "true") {
+            $.each(helium.calendar.courses, function (index, course) {
+                helium.calendar.ajax_calls.push(helium.planner_api.get_class_schedule_events(function (data) {
+                    $.each(data, function (i, calendar_item) {
+                        var course = helium.calendar.courses[calendar_item.owner_id];
+
+                        if (!helium.calendar.course_groups[helium.calendar.courses[calendar_item.owner_id].course_group].shown_on_calendar) {
+                            return true;
+                        }
+                        if ($.inArray(course.id.toString(), Cookies.get("filter_courses_" + helium.USER_PREFS.id).split(",")) === -1) {
+                            return true;
+                        }
+
+                        if (Cookies.get("filter_search_string") === undefined || calendar_item.title.toLowerCase().indexOf(Cookies.get("filter_search_string")) !== -1) {
+                            events.push({
+                                id: "class_" + course.id + "_" + calendar_item.id,
+                                color: course.color,
+                                title: helium.calendar.get_calendar_item_title(calendar_item),
+                                title_no_format: calendar_item.title,
+                                start: moment(calendar_item.start).tz(helium.USER_PREFS.settings.time_zone),
+                                end: moment(calendar_item.end).tz(helium.USER_PREFS.settings.time_zone),
+                                allDay: calendar_item.all_day,
+                                editable: false,
+                                // The following elements are for list view display accuracy
+                                materials: helium.calendar.get_material_ids_for_course(course),
+                                show_end_time: !calendar_item.all_day,
+                                calendar_item_type: calendar_item.calendar_item_type,
+                                course: course.id,
+                                category: null,
+                                completed: false,
+                                priority: null,
+                                current_grade: null,
+                                comments: '',
+                                attachments: [],
+                                reminders: []
+                            });
+                        }
+                    });
+                }, helium.calendar.courses[course.id].course_group, course.id, true, true));
+            });
         }
 
         $.when.apply(this, helium.calendar.ajax_calls).done(function () {
@@ -911,11 +962,26 @@ function HeliumCalendar() {
                         }
                     }
 
-                    course_string = event.calendar_item_type === 1 ? ((helium.calendar.courses[event.course].website.replace(/\s/g, "").length > 0 ? "<a target=\"_blank\" href=\"" + helium.calendar.courses[event.course].website + "\">" : "") + helium.calendar.courses[event.course].title + (helium.calendar.courses[event.course].website.replace(/\s/g, "").length > 0 ? "</a>" : "")) : "";
+                    course_string = event.calendar_item_type === 1 || event.calendar_item_type === 3 ? ((helium.calendar.courses[event.course].website.replace(/\s/g, "").length > 0 ? "<a target=\"_blank\" href=\"" + helium.calendar.courses[event.course].website + "\">" : "") + helium.calendar.courses[event.course].title + (helium.calendar.courses[event.course].website.replace(/\s/g, "").length > 0 ? "</a>" : "")) : "";
                     element.qtip({
                         content: {
                             title: "<strong>" + event.title_no_format + "</strong> on " + start,
-                            text: "<div class=\"row\"><div class=\"col-xs-12\"><strong>When:</strong> " + start + (event.show_end_time && end ? (" to " + end) : "") + "</div></div>" + (event.calendar_item_type === 1 ? "<div class=\"row\"><div class=\"col-xs-12\"><strong>Class Info:</strong> " + (event.category !== null && helium.calendar.categories[event.category].title !== "Uncategorized" ? ("<span style=\"color: " + helium.calendar.categories[event.category].color + "\">" + helium.calendar.categories[event.category].title + "</span> for ") : "") + course_string + (helium.calendar.courses[event.course].room.replace(/\s/g, "").length > 0 ? " in " + helium.calendar.courses[event.course].room : "") + "</div></div>" : "") + (event.materials.length > 0 && helium.calendar.get_materials_from_ids(event.materials) ? "<div class=\"row\"><div class=\"col-xs-12\"><strong>Materials:</strong> " + helium.calendar.get_materials_from_ids(event.materials) + "</div></div>" : "") + (event.calendar_item_type === 1 && event.completed && event.current_grade !== "-1/100" ? "<div class=\"row\"><div class=\"col-xs-12\"><strong>Grade:</strong> " + helium.grade_for_display(event.current_grade) + "</div></div>" : "") + (event.comments.replace(/\s/g, "").length > 0 ? "<div class=\"row\"><div class=\"col-xs-12\"><strong>Comments:</strong> " + helium.get_comments_with_link(event.comments) + "</div></div>" : "") + (event.attachments.length > 0 ? "<div class=\"row\"><div class=\"col-xs-12\"><strong>Attachments:</strong> " + helium.calendar.get_attachments_from_data(event.attachments) + "</div></div>" : "")
+                            text: "<div class=\"row\"><div class=\"col-xs-12\"><strong>When:</strong> " + start + (
+                                event.show_end_time && end ? (" to " + end) : ""
+                            ) + "</div></div>" + (
+                                event.calendar_item_type === 1 || event.calendar_item_type === 3 ? "<div class=\"row\"><div class=\"col-xs-12\"><strong>Class Info:</strong> " + (
+                                    event.category !== null && helium.calendar.categories[event.category].title !== "Uncategorized" ? ("<span style=\"color: " + helium.calendar.categories[event.category].color + "\">" + helium.calendar.categories[event.category].title + "</span> for ") : ""
+                                ) + course_string + (
+                                    !helium.calendar.courses[event.course].is_online && helium.calendar.courses[event.course].room.replace(/\s/g, "").length > 0 ? " in " + helium.calendar.courses[event.course].room : ""
+                                ) + "</div></div>" : ""
+                            ) + (
+                                event.materials.length > 0 && helium.calendar.get_materials_from_ids(event.materials) ? "<div class=\"row\"><div class=\"col-xs-12\"><strong>Materials:</strong> " + helium.calendar.get_materials_from_ids(event.materials) + "</div></div>" : ""
+                            ) + (
+                                event.calendar_item_type === 1 && event.completed && event.current_grade !== "-1/100" ? "<div class=\"row\"><div class=\"col-xs-12\"><strong>Grade:</strong> " + helium.grade_for_display(event.current_grade) + "</div></div>" : ""
+                            ) + (
+                                event.comments.replace(/\s/g, "").length > 0 ? "<div class=\"row\"><div class=\"col-xs-12\"><strong>Comments:</strong> " + helium.get_comments_with_link(event.comments) + "</div></div>" : ""
+                            ) + (
+                                event.attachments.length > 0 ? "<div class=\"row\"><div class=\"col-xs-12\"><strong>Attachments:</strong> " + helium.calendar.get_attachments_from_data(event.attachments) + "</div></div>" : "")
                         },
                         hide: {
                             event: "mousedown mouseup mouseleave",
@@ -967,14 +1033,13 @@ function HeliumCalendar() {
 
         // Customize the calendar header
         $(".fc-header-right").prepend("<div class=\"btn-group\" id=\"calendar-filters\"><button data-toggle=\"dropdown\" class=\"btn btn-sm dropdown-toggle\"><span id=\"filter-button-title\">Filter</span><span class=\"icon-caret-down icon-on-right\"></span></button><ul id=\"calendar-filter-list\" class=\"dropdown-menu dropdown-menu-form pull-right\" role=\"menu\"><li id=\"filter-clear\"><a class=\"cursor-hover\">Clear Filters</a></li></ul></div>");
+        $(".fc-header-right").prepend("<div class=\"btn-group\" id=\"calendar-classes\"><button data-toggle=\"dropdown\" class=\"btn btn-sm dropdown-toggle\"><span id=\"classes-button-title\">Classes</span><span class=\"icon-caret-down icon-on-right\"></span></button><ul id=\"calendar-classes-list\" class=\"dropdown-menu dropdown-menu-form pull-right\" role=\"menu\"></ul></div>");
         $(".fc-header-right").append("<span class=\"input-icon\" id=\"search-bar\"><input type=\"text\" placeholder=\"Search ...\" class=\"input-sm search-query\" id=\"calendar-search\" autocomplete=\"off\" /><i class=\"icon-search nav-search-icon\"></i></span>");
         $(".fc-header-space, .fc-button").addClass("hidden-print");
         $(".fc-header-right").addClass("hidden-print");
         $(".fc-button-month, .fc-button-agendaWeek, #calendar-filters, #search-bar").addClass("hidden-xs");
         $("#loading-calendar").spin(false);
         self.loading_div = $(".fc-header-left").append("<div id=\"fullcalendar-loading\" class=\"loading-mini\" style=\"padding-left: 25px; padding-top: 2px;\"><div id=\"loading-fullcalendar\"></div></div>").find("#loading-fullcalendar");
-
-        $("#calendar").fullCalendar("addEventSource", self.refresh_calendar_items);
 
         self.ajax_calls.push(helium.planner_api.get_courses(function (data) {
             if (helium.data_has_err_msg(data)) {
@@ -983,12 +1048,26 @@ function HeliumCalendar() {
 
                 bootbox.alert(helium.get_error_msg(data));
             } else {
+                var course_ids = [];
                 $.each(data, function (index, course) {
                     if (!helium.calendar.courses.hasOwnProperty(course.id)) {
+                        course_ids.push(course.id);
                         helium.calendar.courses[course.id] = course;
+
+                        if (!helium.calendar.course_groups[course.course_group].shown_on_calendar) {
+                            return true;
+                        }
+
                         $("#homework-class").append("<option value=\"" + course.id + "\">" + course.title + "</option>");
                     }
                 });
+
+                if (Cookies.get("filter_courses_" + helium.USER_PREFS.id) === undefined) {
+                    Cookies.set("filter_courses_" + helium.USER_PREFS.id, course_ids.join(","), {path: "/"});
+                }
+
+                $("#calendar").fullCalendar("addEventSource", self.refresh_calendar_items);
+
                 $("#homework-class").chosen({
                     width: "100%",
                     search_contains: true,
@@ -1012,7 +1091,7 @@ function HeliumCalendar() {
 
                 $("#filter-clear").on("click", function () {
                     $("#filter-button-title").html("Filter");
-                    $.each($("[id^='calendar-filter-course-'], [id^='calendar-filter-category-'], #calendar-filter-homework, #calendar-filter-events, #calendar-filter-external, #calendar-filter-complete, #calendar-filter-incomplete, #calendar-filter-overdue"), function () {
+                    $.each($("[id^='calendar-filter-category-'], #calendar-filter-homework, #calendar-filter-events, #calendar-filter-class, #calendar-filter-external, #calendar-filter-complete, #calendar-filter-incomplete, #calendar-filter-overdue"), function () {
                         $(this).children().find("input").prop("checked", false);
                     });
                     self.refresh_filters();
@@ -1034,7 +1113,10 @@ function HeliumCalendar() {
         $("#calendar-search").keyup(function () {
             if ($("#calendar-search").val() !== self.last_search_string) {
                 clearTimeout(self.typing_timer);
-                self.typing_timer = setTimeout(self.refresh_filters, self.DONE_TYPING_INTERVAL);
+                self.typing_timer = setTimeout(function () {
+                    self.refresh_filters(false);
+                    self.refresh_classes();
+                }, self.DONE_TYPING_INTERVAL);
             }
         });
 
@@ -1087,6 +1169,18 @@ function HeliumCalendar() {
         return titles.join(", ");
     };
 
+    this.get_material_ids_for_course = function (course) {
+        var ids = [];
+
+        $.each(helium.calendar.materials, function (index, material) {
+            if ($.inArray(course.id, material.courses)) {
+                ids.push(material.id);
+            }
+        });
+
+        return ids;
+    };
+
     /**
      * Initialize the filters.
      *
@@ -1097,11 +1191,13 @@ function HeliumCalendar() {
 
         loading_filters = $("#calendar-filter-list").prepend("<div id=\"filters-loading\" class=\"loading-inline pull-left\"><div id=\"loading-filters\"></div></div>").find("#loading-filters");
         loading_filters.spin(helium.FILTER_LOADING_OPTS);
-        $("#calendar-filter-list").append("<li class=\"divider\"></li><li id=\"calendar-filter-homework\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\"/> &nbsp;<span>Assignments</span></a></li><li id=\"calendar-filter-events\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\"/> &nbsp;<span>Events</span></a></li><li id=\"calendar-filter-external\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\"/> &nbsp;<span>External</span></a></li><li class=\"divider\"></li><li id=\"calendar-filter-complete\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\"/> &nbsp;<span>Complete</span></a></li><li id=\"calendar-filter-incomplete\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\" /> &nbsp;<span>Incomplete</span></a></li><li id=\"calendar-filter-overdue\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\" /> &nbsp;<span>Overdue</span></a></li>");
+        $("#calendar-filter-list").append("<li class=\"divider\"></li><li id=\"calendar-filter-homework\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\"/> &nbsp;<span>Assignments</span></a></li><li id=\"calendar-filter-events\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\"/> &nbsp;<span>Events</span></a></li><li id=\"calendar-filter-class\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\"/> &nbsp;<span>Class Schedule</span></a></li><li id=\"calendar-filter-external\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\"/> &nbsp;<span>External Calendar</span></a></li><li class=\"divider\"></li><li id=\"calendar-filter-complete\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\"/> &nbsp;<span>Complete</span></a></li><li id=\"calendar-filter-incomplete\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\" /> &nbsp;<span>Incomplete</span></a></li><li id=\"calendar-filter-overdue\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\" /> &nbsp;<span>Overdue</span></a></li>");
         $("#calendar-filter-homework input").on("click", self.event_stop_propagation).on("change", self.refresh_filters);
         $("#calendar-filter-homework a").on("click", self.update_filter_checkbox_from_event);
         $("#calendar-filter-events input").on("click", self.event_stop_propagation).on("change", self.refresh_filters);
         $("#calendar-filter-events a").on("click", self.update_filter_checkbox_from_event);
+        $("#calendar-filter-class input").on("click", self.event_stop_propagation).on("change", self.refresh_filters);
+        $("#calendar-filter-class a").on("click", self.update_filter_checkbox_from_event);
         $("#calendar-filter-external input").on("click", self.event_stop_propagation).on("change", self.refresh_filters);
         $("#calendar-filter-external a").on("click", self.update_filter_checkbox_from_event);
         $("#calendar-filter-complete input").on("click", self.event_stop_propagation).on("change", self.refresh_filters);
@@ -1112,29 +1208,32 @@ function HeliumCalendar() {
         $("#calendar-filter-overdue a").on("click", self.update_filter_checkbox_from_event);
 
         // Initialize course filters
-        var classes_filter_div = $("<div class=\"filter-strike\"><span>Classes</span></div>");
+        var course_ids = Cookies.get("filter_courses_" + helium.USER_PREFS.id).split(",");
+        var courses_added = 0;
         if (courses.length > 0) {
-            $("#calendar-filter-list").append(classes_filter_div);
-
-            var courses_added = 0;
             for (i = 0; i < courses.length; i += 1) {
                 if (!helium.calendar.course_groups[courses[i].course_group].shown_on_calendar) {
                     continue;
                 }
 
-                $("#calendar-filter-list").append("<li id=\"calendar-filter-course-" + courses[i].id + "\"><a class=\"checkbox cursor-hover filter-course-title\"><input type=\"checkbox\" /> &nbsp;<span style=\"color: " + courses[i].color + "\">" + courses[i].title + "</span></a></li>");
-                $("#calendar-filter-course-" + courses[i].id + " input").on("click", self.event_stop_propagation).on("change", self.refresh_filters);
-                $("#calendar-filter-course-" + courses[i].id + " a").on("click", self.update_filter_checkbox_from_event);
+                $("#calendar-classes-list").append("<li id=\"calendar-filter-course-" + courses[i].id + "\"><a class=\"checkbox cursor-hover filter-course-title\"><input type=\"checkbox\" " + ($.inArray(courses[i].id.toString(), course_ids) !== -1 ? "checked=\"checked\"" : "") + "/> &nbsp;<span style=\"color: " + courses[i].color + "\">" + courses[i].title + "</span></a></li>");
+                $("#calendar-filter-course-" + courses[i].id + " input").on("click", self.event_stop_propagation).on("change", self.refresh_classes);
+                $("#calendar-filter-course-" + courses[i].id + " a").on("click", function () {
+                    var checkbox;
+                    checkbox = $($(this).children()[0]);
+                    checkbox.prop("checked", !checkbox.is(":checked")).trigger("change");
+                });
 
                 courses_added += 1;
             }
-
-            if (courses_added === 0) {
-                classes_filter_div.remove();
-            }
         }
 
-        if ($("[id^='calendar-filter-course-']").length === 0) {
+        if (courses_added == 0) {
+            $("#calendar-classes button").attr("disabled", "disabled");
+            $("#calendar-filters button").attr("disabled", "disabled");
+        }
+
+        if ($("[id^='calendar-classes-course-']").length === 0) {
             $("#create-homework").attr("disabled", "disabled");
         } else {
             $("#create-homework").removeAttr("disabled");
@@ -1150,14 +1249,15 @@ function HeliumCalendar() {
 
                     bootbox.alert(helium.get_error_msg(data));
                 } else {
-                    var categories = {};
+                    var categories = [];
                     $("#calendar-filter-list").append("<div class=\"filter-strike\"><span>Categories</span></div>");
                     for (i = 0; i < data.length; i += 1) {
-                        if (!categories.hasOwnProperty(data[i].title)) {
-                            categories[data[i].title] = true;
-                            $("#calendar-filter-list").append("<li id=\"calendar-filter-category-" + data[i].id + "\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\" /> &nbsp;<span style=\"color: " + data[i].color + "\">" + data[i].title + "</span></a></li>");
-                            $("#calendar-filter-category-" + data[i].id + " input").on("click", self.event_stop_propagation).on("change", self.refresh_filters);
-                            $("#calendar-filter-category-" + data[i].id + " a").on("click", self.update_filter_checkbox_from_event);
+                        var slug = data[i].title.replace(" ", "").toLowerCase();
+                        if ($.inArray(slug, categories) === -1) {
+                            categories.push(slug);
+                            $("#calendar-filter-list").append("<li id=\"calendar-filter-category-" + slug + "\"><a class=\"checkbox cursor-hover\"><input type=\"checkbox\" /> &nbsp;<span>" + data[i].title + "</span></a></li>");
+                            $("#calendar-filter-category-" + slug + " input").on("click", self.event_stop_propagation).on("change", self.refresh_filters);
+                            $("#calendar-filter-category-" + slug + " a").on("click", self.update_filter_checkbox_from_event);
                         }
                     }
 
@@ -1762,6 +1862,8 @@ $(document).ready(function () {
 
     $("#loading-calendar").spin(helium.LARGE_LOADING_OPTS);
 
+    moment.tz.setDefault(helium.USER_PREFS.settings.time_zone);
+
     // Prevent Dropzone auto-initialization, as we'll do it in a bit
     Dropzone.autoDiscover = false;
 
@@ -1875,8 +1977,6 @@ $(document).ready(function () {
 
         $.when.apply(this, helium.calendar.ajax_calls).done(function () {
             $(".homework-help").popover({html: true}).data("bs.popover").tip().css("z-index", 1060);
-
-            helium.calendar.loading_div.spin(false);
         });
 
         $(".wysiwyg-editor").ace_wysiwyg({

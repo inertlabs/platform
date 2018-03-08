@@ -1,4 +1,5 @@
 from future.standard_library import install_aliases
+from rest_framework.test import APITestCase
 
 install_aliases()
 
@@ -10,7 +11,6 @@ import json
 
 from urllib.parse import quote
 from django.utils import timezone
-from django.test import TestCase
 from django.urls import reverse
 from rest_framework import status
 
@@ -20,10 +20,10 @@ from helium.planner.tests.helpers import eventhelper
 
 __author__ = 'Alex Laird'
 __copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.2.0'
+__version__ = '1.3.5'
 
 
-class TestCaseEventViews(TestCase):
+class TestCaseEventViews(APITestCase):
     def test_event_login_required(self):
         # GIVEN
         userhelper.given_a_user_exists()
@@ -69,6 +69,7 @@ class TestCaseEventViews(TestCase):
             'end': '2014-05-08T14:00:00Z',
             'priority': 75,
             'comments': 'some comment',
+            'owner_id': '12345',
             # Read-only fields, unused in the POST but used in the validation of this dict afterward
             'user': user.pk
         }
@@ -166,7 +167,8 @@ class TestCaseEventViews(TestCase):
             'start': '2016-05-08T12:00:00Z',
             'end': '2016-05-08T14:00:00Z',
             'priority': 12,
-            'comments': 'some comment'
+            'comments': 'some comment',
+            'owner_id': '54321'
         }
         response = self.client.put(reverse('api_planner_events_detail',
                                            kwargs={'pk': event.pk}),
@@ -178,6 +180,25 @@ class TestCaseEventViews(TestCase):
         self.assertDictContainsSubset(data, response.data)
         event = Event.objects.get(pk=event.pk)
         eventhelper.verify_event_matches_data(self, event, response.data)
+
+    def test_update_start_before_end_fails(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_logged_in(self.client)
+        event = eventhelper.given_event_exists(user)
+
+        # WHEN
+        data = {
+            'start': '2016-05-08T12:00:00Z',
+            'end': '2016-05-07T14:00:00Z',
+        }
+        response = self.client.patch(reverse('api_planner_events_detail',
+                                             kwargs={'pk': event.pk}),
+                                     json.dumps(data),
+                                     content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('must be before', response.data['non_field_errors'][0])
 
     def test_patch_converts_to_utc(self):
         # GIVEN

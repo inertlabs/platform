@@ -16,7 +16,7 @@ from helium.planner.serializers.courseserializer import CourseSerializer
 
 __author__ = 'Alex Laird'
 __copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.0.0'
+__version__ = '1.3.7'
 
 logger = logging.getLogger(__name__)
 
@@ -24,15 +24,18 @@ logger = logging.getLogger(__name__)
 class UserCoursesApiListView(GenericAPIView, ListModelMixin):
     """
     get:
-    Return a list of all course instances for the authenticated user.
+    Return a list of all course instances for the authenticated user, including course schedule details.
     """
     serializer_class = CourseSerializer
     permission_classes = (IsAuthenticated,)
     filter_class = CourseFilter
 
     def get_queryset(self):
-        user = self.request.user
-        return Course.objects.for_user(user.pk)
+        if hasattr(self.request, 'user'):
+            user = self.request.user
+            return Course.objects.for_user(user.pk)
+        else:
+            Course.objects.none()
 
     def get(self, request, *args, **kwargs):
         return self.list(request, *args, **kwargs)
@@ -41,7 +44,7 @@ class UserCoursesApiListView(GenericAPIView, ListModelMixin):
 class CourseGroupCoursesApiListView(GenericAPIView, ListModelMixin, CreateModelMixin):
     """
     get:
-    Return a list of all course instances for the given course group.
+    Return a list of all course instances, including course schedule details, for the given course group.
 
     post:
     Create a new course instance for the given course group.
@@ -54,8 +57,11 @@ class CourseGroupCoursesApiListView(GenericAPIView, ListModelMixin, CreateModelM
     schema = SubCourseGroupListSchema()
 
     def get_queryset(self):
-        user = self.request.user
-        return Course.objects.for_user(user.pk).for_course_group(self.kwargs['course_group'])
+        if hasattr(self.request, 'user'):
+            user = self.request.user
+            return Course.objects.for_user(user.pk).for_course_group(self.kwargs['course_group'])
+        else:
+            return Course.objects.none()
 
     def get(self, request, *args, **kwargs):
         return self.list(request, *args, **kwargs)
@@ -78,7 +84,7 @@ class CourseGroupCoursesApiListView(GenericAPIView, ListModelMixin, CreateModelM
 class CourseGroupCoursesApiDetailView(GenericAPIView, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin):
     """
     get:
-    Return the given course instance.
+    Return the given course instance, including course schedule details.
 
     put:
     Update the given course instance.
@@ -91,8 +97,11 @@ class CourseGroupCoursesApiDetailView(GenericAPIView, RetrieveModelMixin, Update
     schema = CourseDetailSchema()
 
     def get_queryset(self):
-        user = self.request.user
-        return Course.objects.for_user(user.pk).for_course_group(self.kwargs['course_group'])
+        if hasattr(self.request, 'user'):
+            user = self.request.user
+            return Course.objects.for_user(user.pk).for_course_group(self.kwargs['course_group'])
+        else:
+            Course.objects.none()
 
     def get(self, request, *args, **kwargs):
         return self.retrieve(request, *args, **kwargs)

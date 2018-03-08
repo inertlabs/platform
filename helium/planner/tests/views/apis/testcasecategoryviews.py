@@ -1,8 +1,8 @@
 import json
 
-from django.test import TestCase
 from django.urls import reverse
 from rest_framework import status
+from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
 from helium.planner.models import Category
@@ -10,10 +10,10 @@ from helium.planner.tests.helpers import coursegrouphelper, coursehelper, catego
 
 __author__ = 'Alex Laird'
 __copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.0.1'
+__version__ = '1.3.5'
 
 
-class TestCaseCategoryViews(TestCase):
+class TestCaseCategoryViews(APITestCase):
     def test_category_login_required(self):
         # GIVEN
         userhelper.given_a_user_exists()
@@ -208,8 +208,6 @@ class TestCaseCategoryViews(TestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Category.objects.filter(pk=category.pk).exists())
-        # This will equal 1 because, upon deletion of the last category, the system recreated "Uncategorized"
-        self.assertEqual(Category.objects.count(), 1)
 
     def test_error_on_object_owned_by_another_user(self):
         # GIVEN

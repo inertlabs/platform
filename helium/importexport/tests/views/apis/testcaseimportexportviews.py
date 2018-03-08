@@ -4,26 +4,27 @@ import logging
 import os
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
 from helium.feed.models import ExternalCalendar
 from helium.feed.tests.helpers import externalcalendarhelper
-from helium.planner.models import CourseGroup, Course, Category, MaterialGroup, Material, Event, Homework, Reminder
-from helium.planner.tests.helpers import coursegrouphelper, coursehelper, categoryhelper, materialgrouphelper, \
-    materialhelper, eventhelper, homeworkhelper, attachmenthelper, reminderhelper
+from helium.planner.models import CourseGroup, Course, CourseSchedule, Category, MaterialGroup, Material, Event, \
+    Homework, Reminder
+from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, categoryhelper, \
+    materialgrouphelper, materialhelper, eventhelper, homeworkhelper, attachmenthelper, reminderhelper
 
 __author__ = "Alex Laird"
 __copyright__ = "Copyright 2018, Helium Edu"
-__version__ = '1.2.0'
+__version__ = '1.3.7'
 
 logger = logging.getLogger(__name__)
 
 
-class TestCaseImportExportViews(TestCase):
+class TestCaseImportExportViews(APITestCase):
     def test_importexport_login_required(self):
         # GIVEN
         userhelper.given_a_user_exists()
@@ -43,7 +44,7 @@ class TestCaseImportExportViews(TestCase):
         userhelper.given_a_user_exists_and_is_logged_in(self.client)
 
         # WHEN
-        with open(os.path.join(os.path.dirname(__file__), os.path.join('resources', 'sample.json'))) as fp:
+        with open(os.path.join(os.path.dirname(__file__), os.path.join('../../resources', 'sample.json'))) as fp:
             data = {
                 'file[]': [fp]
             }
@@ -52,7 +53,7 @@ class TestCaseImportExportViews(TestCase):
                 data)
         # We are intentionally uploading this file twice so that, in the case of unit tests, the key IDs do not line
         # up and the remapping is properly tested
-        with open(os.path.join(os.path.dirname(__file__), os.path.join('resources', 'sample.json'))) as fp:
+        with open(os.path.join(os.path.dirname(__file__), os.path.join('../../resources', 'sample.json'))) as fp:
             data = {
                 'file[]': [fp]
             }
@@ -62,20 +63,31 @@ class TestCaseImportExportViews(TestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        external_calendars = ExternalCalendar.objects.all()
         course_groups = CourseGroup.objects.all()
         courses = Course.objects.all()
+        course_schedules = CourseSchedule.objects.all()
         categories = Category.objects.all()
         material_groups = MaterialGroup.objects.all()
         materials = Material.objects.all()
         events = Event.objects.all()
         homework = Homework.objects.all()
+        reminders = Reminder.objects.all()
+        self.assertEqual(len(external_calendars), 2)
         self.assertEqual(len(course_groups), 4)
         self.assertEqual(len(courses), 4)
+        self.assertEqual(len(course_schedules), 4)
         self.assertEqual(len(categories), 4)
         self.assertEqual(len(material_groups), 2)
         self.assertEqual(len(materials), 2)
         self.assertEqual(len(events), 4)
         self.assertEqual(len(homework), 4)
+        self.assertEqual(len(reminders), 4)
+        externalcalendarhelper.verify_externalcalendar_matches_data(self, external_calendars[1],
+                                                                    {'id': 2, 'title': 'My Calendar',
+                                                                     'url': 'http://go.com/valid-ical-feed',
+                                                                     'color': '#fad165', 'shown_on_calendar': False,
+                                                                     'user': 1})
         coursegrouphelper.verify_course_group_matches_data(self, course_groups[2], {'average_grade': 66.6667,
                                                                                     'start_date': '2017-01-06',
                                                                                     'end_date': '2017-05-08',
@@ -98,38 +110,7 @@ class TestCaseImportExportViews(TestCase):
                                                                    'current_grade': 66.6667, 'trend': None,
                                                                    'private_slug': None, 'teacher_name': 'My Teacher',
                                                                    'teacher_email': 'teacher@email.com',
-                                                                   'start_date': '2017-01-06',
-                                                                   'end_date': '2017-05-08',
-                                                                   'days_of_week': '0000000',
-                                                                   'sun_start_time': '12:00:00',
-                                                                   'sun_end_time': '12:00:00',
-                                                                   'mon_start_time': '12:00:00',
-                                                                   'mon_end_time': '12:00:00',
-                                                                   'tue_start_time': '12:00:00',
-                                                                   'tue_end_time': '12:00:00',
-                                                                   'wed_start_time': '12:00:00',
-                                                                   'wed_end_time': '12:00:00',
-                                                                   'thu_start_time': '12:00:00',
-                                                                   'thu_end_time': '12:00:00',
-                                                                   'fri_start_time': '12:00:00',
-                                                                   'fri_end_time': '12:00:00',
-                                                                   'sat_start_time': '12:00:00',
-                                                                   'sat_end_time': '12:00:00',
-                                                                   'days_of_week_alt': '0000000',
-                                                                   'sun_start_time_alt': '12:00:00',
-                                                                   'sun_end_time_alt': '12:00:00',
-                                                                   'mon_start_time_alt': '12:00:00',
-                                                                   'mon_end_time_alt': '12:00:00',
-                                                                   'tue_start_time_alt': '12:00:00',
-                                                                   'tue_end_time_alt': '12:00:00',
-                                                                   'wed_start_time_alt': '12:00:00',
-                                                                   'wed_end_time_alt': '12:00:00',
-                                                                   'thu_start_time_alt': '12:00:00',
-                                                                   'thu_end_time_alt': '12:00:00',
-                                                                   'fri_start_time_alt': '12:00:00',
-                                                                   'fri_end_time_alt': '12:00:00',
-                                                                   'sat_start_time_alt': '12:00:00',
-                                                                   'sat_end_time_alt': '12:00:00',
+                                                                   'start_date': '2017-01-06', 'end_date': '2017-05-08',
                                                                    'course_group': course_groups[2].pk})
         coursehelper.verify_course_matches_data(self, courses[3],
                                                 {'title': 'Test Course', 'room': 'DNC 201', 'credits': 5.0,
@@ -137,41 +118,44 @@ class TestCaseImportExportViews(TestCase):
                                                  'is_online': False, 'current_grade': -1.0, 'trend': None,
                                                  'private_slug': None, 'teacher_name': 'My Teacher',
                                                  'teacher_email': 'teacher@email.com',
-                                                 'start_date': '2017-01-06',
-                                                 'end_date': '2017-05-08', 'days_of_week': '0000000',
-                                                 'sun_start_time': '12:00:00',
-                                                 'sun_end_time': '12:00:00',
-                                                 'mon_start_time': '12:00:00',
-                                                 'mon_end_time': '12:00:00',
-                                                 'tue_start_time': '12:00:00',
-                                                 'tue_end_time': '12:00:00',
-                                                 'wed_start_time': '12:00:00',
-                                                 'wed_end_time': '12:00:00',
-                                                 'thu_start_time': '12:00:00',
-                                                 'thu_end_time': '12:00:00',
-                                                 'fri_start_time': '12:00:00',
-                                                 'fri_end_time': '12:00:00',
-                                                 'sat_start_time': '12:00:00',
-                                                 'sat_end_time': '12:00:00', 'days_of_week_alt': '0000000',
-                                                 'sun_start_time_alt': '12:00:00',
-                                                 'sun_end_time_alt': '12:00:00',
-                                                 'mon_start_time_alt': '12:00:00',
-                                                 'mon_end_time_alt': '12:00:00',
-                                                 'tue_start_time_alt': '12:00:00',
-                                                 'tue_end_time_alt': '12:00:00',
-                                                 'wed_start_time_alt': '12:00:00',
-                                                 'wed_end_time_alt': '12:00:00',
-                                                 'thu_start_time_alt': '12:00:00',
-                                                 'thu_end_time_alt': '12:00:00',
-                                                 'fri_start_time_alt': '12:00:00',
-                                                 'fri_end_time_alt': '12:00:00',
-                                                 'sat_start_time_alt': '12:00:00',
-                                                 'sat_end_time_alt': '12:00:00',
+                                                 'start_date': '2017-01-06', 'end_date': '2017-05-08',
                                                  'course_group': course_groups[3].pk})
-        categoryhelper.verify_category_matches_data(self, categories[2],
-                                                    {'title': 'Uncategorized', 'weight': 0.0, 'color': '#4986e7',
-                                                     'average_grade': 66.6667, 'grade_by_weight': 0.0, 'trend': None,
-                                                     'course': courses[0].pk})
+        courseschedulehelper.verify_course_schedule_matches(self, course_schedules[2], {'days_of_week': '0101010',
+                                                                                        'sun_start_time': '12:00:00',
+                                                                                        'sun_end_time': '12:00:00',
+                                                                                        'mon_start_time': '2:30:00',
+                                                                                        'mon_end_time': '3:00:00',
+                                                                                        'tue_start_time': '12:00:00',
+                                                                                        'tue_end_time': '12:00:00',
+                                                                                        'wed_start_time': '2:30:00',
+                                                                                        'wed_end_time': '3:00:00',
+                                                                                        'thu_start_time': '12:00:00',
+                                                                                        'thu_end_time': '12:00:00',
+                                                                                        'fri_start_time': '2:30:00',
+                                                                                        'fri_end_time': '5:00:00',
+                                                                                        'sat_start_time': '12:00:00',
+                                                                                        'sat_end_time': '12:00:00',
+                                                                                        'course': courses[2].pk})
+        courseschedulehelper.verify_course_schedule_matches(self, course_schedules[3], {'days_of_week': '0101010',
+                                                                                        'sun_start_time': '12:00:00',
+                                                                                        'sun_end_time': '12:00:00',
+                                                                                        'mon_start_time': '2:30:00',
+                                                                                        'mon_end_time': '3:00:00',
+                                                                                        'tue_start_time': '12:00:00',
+                                                                                        'tue_end_time': '12:00:00',
+                                                                                        'wed_start_time': '2:30:00',
+                                                                                        'wed_end_time': '3:00:00',
+                                                                                        'thu_start_time': '12:00:00',
+                                                                                        'thu_end_time': '12:00:00',
+                                                                                        'fri_start_time': '2:30:00',
+                                                                                        'fri_end_time': '5:00:00',
+                                                                                        'sat_start_time': '12:00:00',
+                                                                                        'sat_end_time': '12:00:00',
+                                                                                        'course': courses[3].pk})
+        categoryhelper.verify_category_matches_data(self, categories[1],
+                                                    {'title': 'Test Category 1', 'weight': 0.0, 'color': '#4986e7',
+                                                     'average_grade': -1.0, 'grade_by_weight': 0.0, 'trend': None,
+                                                     'course': courses[3].pk})
         categoryhelper.verify_category_matches_data(self, categories[3],
                                                     {'title': 'Uncategorized', 'weight': 0.0, 'color': '#4986e7',
                                                      'average_grade': 66.6667, 'grade_by_weight': 0.0, 'trend': None,
@@ -187,12 +171,12 @@ class TestCaseImportExportViews(TestCase):
                                               {'title': 'Test Event', 'all_day': False, 'show_end_time': True,
                                                'start': '2017-05-08T12:00:00Z', 'end': '2017-05-08T14:00:00Z',
                                                'priority': 75, 'url': None, 'comments': 'A comment on an event.',
-                                               'user': 1})
+                                               'owner_id': None, 'user': 1})
         eventhelper.verify_event_matches_data(self, events[3],
                                               {'title': 'Test Event', 'all_day': False, 'show_end_time': True,
                                                'start': '2017-05-08T12:00:00Z', 'end': '2017-05-08T14:00:00Z',
                                                'priority': 75, 'url': None, 'comments': 'A comment on an event.',
-                                               'user': 1})
+                                               'owner_id': None, 'user': 1})
         homeworkhelper.verify_homework_matches_data(self, homework[2],
                                                     {'title': 'Test Homework', 'all_day': False, 'show_end_time': True,
                                                      'start': '2017-05-08T16:00:00Z', 'end': '2017-05-08T18:00:00Z',
@@ -207,6 +191,18 @@ class TestCaseImportExportViews(TestCase):
                                                      'comments': 'A comment on a homework.', 'current_grade': '-1/100',
                                                      'completed': False, 'category': categories[1].pk,
                                                      'course': courses[3].pk, 'materials': []})
+        reminderhelper.verify_reminder_matches_data(self, reminders[2], {'id': 1, 'title': 'Test Homework Reminder',
+                                                                         'message': 'You need to do something now.',
+                                                                         'start_of_range': '2017-05-08T15:45:00Z',
+                                                                         'offset': 15, 'offset_type': 0, 'type': 2,
+                                                                         'sent': False, 'homework': 1, 'event': None,
+                                                                         'user': 1})
+        reminderhelper.verify_reminder_matches_data(self, reminders[3], {'id': 3, 'title': 'Test Homework Reminder',
+                                                                         'message': 'You need to do something now.',
+                                                                         'start_of_range': '2017-05-08T15:45Z',
+                                                                         'offset': 15, 'offset_type': 0, 'type': 2,
+                                                                         'sent': False, 'homework': 3, 'event': None,
+                                                                         'user': 1})
 
     def test_import_invalid_json(self):
         # GIVEN
@@ -228,6 +224,7 @@ class TestCaseImportExportViews(TestCase):
         self.assertEqual(ExternalCalendar.objects.count(), 0)
         self.assertEqual(CourseGroup.objects.count(), 0)
         self.assertEqual(Course.objects.count(), 0)
+        self.assertEqual(CourseSchedule.objects.count(), 0)
         self.assertEqual(Category.objects.count(), 0)
         self.assertEqual(MaterialGroup.objects.count(), 0)
         self.assertEqual(Material.objects.count(), 0)
@@ -240,7 +237,7 @@ class TestCaseImportExportViews(TestCase):
         userhelper.given_a_user_exists_and_is_logged_in(self.client)
 
         # WHEN
-        with open(os.path.join(os.path.dirname(__file__), os.path.join('resources', 'invalidsample.json'))) as fp:
+        with open(os.path.join(os.path.dirname(__file__), os.path.join('../../resources', 'invalidsample.json'))) as fp:
             data = {
                 'file[]': [fp]
             }
@@ -257,6 +254,7 @@ class TestCaseImportExportViews(TestCase):
         self.assertEqual(ExternalCalendar.objects.count(), 0)
         self.assertEqual(CourseGroup.objects.count(), 0)
         self.assertEqual(Course.objects.count(), 0)
+        self.assertEqual(CourseSchedule.objects.count(), 0)
         self.assertEqual(Category.objects.count(), 0)
         self.assertEqual(MaterialGroup.objects.count(), 0)
         self.assertEqual(Material.objects.count(), 0)
@@ -278,6 +276,9 @@ class TestCaseImportExportViews(TestCase):
         course1 = coursehelper.given_course_exists(course_group1, room='')
         course2 = coursehelper.given_course_exists(course_group2)
         course3 = coursehelper.given_course_exists(course_group3)
+        course_schedule1 = courseschedulehelper.given_course_schedule_exists(course1)
+        course_schedule2 = courseschedulehelper.given_course_schedule_exists(course2)
+        courseschedulehelper.given_course_schedule_exists(course3)
         category1 = categoryhelper.given_category_exists(course1, title='Uncategorized')
         category2 = categoryhelper.given_category_exists(course2)
         category3 = categoryhelper.given_category_exists(course3)
@@ -311,6 +312,8 @@ class TestCaseImportExportViews(TestCase):
         coursegrouphelper.verify_course_group_matches_data(self, course_group2, data['course_groups'][1])
         coursehelper.verify_course_matches_data(self, course1, data['courses'][0])
         coursehelper.verify_course_matches_data(self, course2, data['courses'][1])
+        courseschedulehelper.verify_course_schedule_matches(self, course_schedule1, data['course_schedules'][0])
+        courseschedulehelper.verify_course_schedule_matches(self, course_schedule2, data['course_schedules'][1])
         categoryhelper.verify_category_matches_data(self, category1, data['categories'][1])
         categoryhelper.verify_category_matches_data(self, category2, data['categories'][0])
         homeworkhelper.verify_homework_matches_data(self, homework1, data['homework'][0])
@@ -318,9 +321,6 @@ class TestCaseImportExportViews(TestCase):
         reminderhelper.verify_reminder_matches_data(self, reminder, data['reminders'][0])
 
     def test_user_registration_imports_example_schedule(self):
-        # GIVEN
-        userhelper.verify_user_not_logged_in(self)
-
         # WHEN
         self.client.post(reverse('register'),
                          {'email': 'test@test.com', 'username': 'my_test_user',
@@ -332,10 +332,12 @@ class TestCaseImportExportViews(TestCase):
         self.assertEqual(get_user_model().objects.count(), 1)
         self.assertEqual(CourseGroup.objects.count(), 1)
         self.assertEqual(Course.objects.count(), 2)
+        self.assertEqual(CourseSchedule.objects.count(), 2)
         self.assertEqual(Category.objects.count(), 11)
         self.assertEqual(MaterialGroup.objects.count(), 2)
         self.assertEqual(Material.objects.count(), 4)
         self.assertEqual(Homework.objects.count(), 22)
+        self.assertEqual(Reminder.objects.count(), 5)
         self.assertEqual(CourseGroup.objects.all()[0].start_date, start_of_current_month.date())
         self.assertEqual(Course.objects.all()[0].start_date, start_of_current_month.date())
         homework = Homework.objects.all()[0]

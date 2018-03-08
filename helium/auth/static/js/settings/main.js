@@ -6,7 +6,7 @@
  * FIXME: This implementation is pretty crude compared to modern standards and will be completely overhauled in favor of a framework once the open source migration is completed.
  *
  * @author Alex Laird
- * @version 1.2.0
+ * @version 1.3.7
  */
 
 /**
@@ -178,6 +178,8 @@ function HeliumSettings() {
 
                 helium.clear_form_errors("importexport-form");
 
+                Cookies.remove("filter_courses_" + helium.USER_PREFS.id, {path: "/"});
+
                 $("#status_importexport").html("Import successful.").addClass("alert-success").removeClass("hidden");
 
                 $("#loading-importexport").spin(false);
@@ -225,7 +227,7 @@ function HeliumSettings() {
                 data: data,
                 contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
                 type: 'PUT',
-                url: '/api/auth/users/' + helium.USER_PREFS.id + '/settings/',
+                url: '/api/auth/user/settings/',
                 error: function (xhr) {
                     $.each(xhr.responseJSON, function (key, value) {
                         helium.show_error("preferences", key, value);
@@ -262,7 +264,7 @@ function HeliumSettings() {
                 data: data,
                 contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
                 type: 'PUT',
-                url: '/api/auth/users/' + helium.USER_PREFS.id + '/profile/',
+                url: '/api/auth/user/profile/',
                 error: function (xhr) {
                     $.each(xhr.responseJSON, function (key, value) {
                         helium.show_error("personal", key, value);
@@ -271,13 +273,10 @@ function HeliumSettings() {
                     $("#loading-personal").spin(false);
                 },
                 success: function (data) {
-                    if (data.phone_changing || data.phone_carrier_changing) {
+                    if (data.phone_changing) {
                         self.phone_pending(data.phone_changing);
                     } else {
                         $("#id_phone").val(data.phone);
-                        $("#id_phone_carrier").val(data.phone_carrier);
-                        $("#id_phone_carrier").trigger("change");
-                        $("#id_phone_carrier").trigger("chosen:updated");
 
                         if (data.phone_verified) {
                             $($("#id_phone_verification_status").html('<i class="icon-ok bigger-110 green"></i> Verified'));
@@ -347,7 +346,7 @@ function HeliumSettings() {
                 data: data,
                 contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
                 type: 'PUT',
-                url: '/api/auth/users/' + helium.USER_PREFS.id + '/',
+                url: '/api/auth/user/',
                 error: function (xhr) {
                     $.each(xhr.responseJSON, function (key, value) {
                         helium.show_error("account", key, value);
@@ -371,7 +370,7 @@ function HeliumSettings() {
     });
 
     this.refresh_feeds = function () {
-        if (helium.USER_PREFS.settings.private_slug === null) {
+        if (helium.USER_PREFS.settings.private_slug === null || helium.USER_PREFS.settings.private_slug === "") {
             $("#enable-disable-feed").addClass("btn-success");
             $("#enable-disable-feed").removeClass("btn-warning");
             $("#enable-disable-feed").html('<i class="icon-check"></i>Enable Private Feeds');
@@ -385,14 +384,15 @@ function HeliumSettings() {
             var base_url = helium.SITE_URL + "feed/private/" + helium.USER_PREFS.settings.private_slug;
 
             $("#private-feed-urls").html("<strong>Events: </strong><a href=\"" + base_url + "/events.ics\">" + base_url + "/events.ics</a>" +
-                "<br /><strong>Homework: </strong><a href=\"" + base_url + "/homework.ics\">" + base_url + "/homework.ics</a>");
+                "<br /><strong>Homework: </strong><a href=\"" + base_url + "/homework.ics\">" + base_url + "/homework.ics</a>" +
+                "<br /><strong>Class Schedule: </strong><a href=\"" + base_url + "/coursescheduleevents.ics\">" + base_url + "/coursescheduleevents.ics</a>");
         }
     };
 
     $("#enable-disable-feed").on("click", function () {
         $("#loading-feed").spin(helium.SMALL_LOADING_OPTS);
 
-        if (helium.USER_PREFS.settings.private_slug === null) {
+        if (helium.USER_PREFS.settings.private_slug === null || helium.USER_PREFS.settings.private_slug === "") {
             $.ajax({
                 async: false,
                 type: 'PUT',
@@ -457,7 +457,7 @@ function HeliumSettings() {
                             async: false,
                             data: JSON.stringify(data),
                             type: 'DELETE',
-                            url: '/api/auth/users/' + helium.USER_PREFS.id + '/',
+                            url: '/api/auth/user/',
                             error: function () {
                                 $("#status_account").html('Sorry, an unknown error occurred while trying to delete your account. Please <a href="/contact">contact support</a>').addClass("alert-warning").removeClass("hidden");
 
@@ -512,9 +512,6 @@ $(document).ready(function () {
     $("#id_default_reminder_offset").val(helium.USER_PREFS.settings.default_reminder_offset);
     $("#id_default_reminder_offset_type").val(helium.USER_PREFS.settings.default_reminder_offset_type);
     $("#id_phone").val(helium.USER_PREFS.profile.phone);
-    $("#id_phone_carrier").val(helium.USER_PREFS.profile.phone_carrier);
-    $("#id_phone_carrier").trigger("change");
-    $("#id_phone_carrier").trigger("chosen:updated");
     $("#id_username").val(helium.USER_PREFS.username);
     $("#id_email").val(helium.USER_PREFS.email);
 
@@ -524,8 +521,7 @@ $(document).ready(function () {
         helium.settings.email_pending(helium.USER_PREFS.email_changing);
     }
 
-    if ((helium.USER_PREFS.profile.phone_changing !== null && helium.USER_PREFS.profile.phone_changing !== '') ||
-        (helium.USER_PREFS.profile.phone_carrier_changing !== null && helium.USER_PREFS.profile.phone_carrier_changing !== '')) {
+    if (helium.USER_PREFS.profile.phone_changing !== null && helium.USER_PREFS.profile.phone_changing !== '') {
         helium.settings.phone_pending(helium.USER_PREFS.profile.phone_changing);
     } else if (helium.USER_PREFS.profile.phone_verified) {
         ($("#id_phone_verification_status").html('<i class="icon-ok bigger-110 green"></i> Verified'));
