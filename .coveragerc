@@ -1,6 +1,7 @@
 [run]
 branch = True
 omit =
+    .venv/**
     conf/**
     */admin.py
     */apps.py
@@ -8,6 +9,7 @@ omit =
     */tests/**
     */migrations/**
     helium/common/utils/metricutils.py
+    helium/common/cache/locmemkeys.py
 
 [report]
 fail_under = 90
@@ -16,8 +18,8 @@ exclude_lines =
     pragma: no cover
     def __repr__
     if self\.debug
-    if settings.DEBUG
-    if settings.DISABLE_EMAILS
+    if settings\.DEBUG
+    if settings\.DISABLE_EMAILS
     raise AssertionError
     raise NotImplementedError
     if 0:

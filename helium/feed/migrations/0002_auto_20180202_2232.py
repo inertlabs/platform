@@ -6,7 +6,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ('feed', '0001_initial'),
     ]
@@ -15,6 +14,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='externalcalendar',
             name='shown_on_calendar',
-            field=models.BooleanField(db_index=True, default=True, help_text=b'Whether or not items should be shown on the calendar.'),
+            field=models.BooleanField(db_index=True, default=True,
+                                      help_text=b'Whether or not items should be shown on the calendar.'),
         ),
     ]

@@ -6,28 +6,34 @@ import os
 
 from boto.s3.connection import OrdinaryCallingFormat
 
-from .common import DEFAULT_TEMPLATES, DEFAULT_MIDDLEWARE, DEFAULT_INSTALLED_APPS, PROJECT_NAME, ADMIN_EMAIL_ADDRESS, \
-    DEBUG, PIPELINE
+from conf.configs import common
+from conf.settings import PROJECT_ID
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.8'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2023, Helium Edu"
+__version__ = "1.4.55"
 
 # Define the base working directory of the application
 BASE_DIR = os.path.normpath(os.path.join(os.path.abspath(os.path.dirname(__file__)), '..', '..'))
 
 # Application definition
 
-INSTALLED_APPS = DEFAULT_INSTALLED_APPS
+INSTALLED_APPS = common.INSTALLED_APPS
 
-MIDDLEWARE = DEFAULT_MIDDLEWARE
+MIDDLEWARE = common.MIDDLEWARE + (
+    'rollbar.contrib.django.middleware.RollbarNotifierMiddleware',
+)
 
-TEMPLATES = DEFAULT_TEMPLATES
+TEMPLATES = common.TEMPLATES
 
-if DEBUG:
+if common.DEBUG:
     TEMPLATES[0]['OPTIONS']['context_processors'] += (
         'django.template.context_processors.debug',
     )
+
+# API configuration
+
+common.REST_FRAMEWORK['EXCEPTION_HANDLER'] = 'rollbar.contrib.django_rest_framework.post_exception_handler'
 
 #############################
 # Django configuration
@@ -37,20 +43,22 @@ if DEBUG:
 
 SERVE_LOCAL = os.environ.get('PROJECT_SERVE_LOCAL', 'False') == 'True'
 
-# Application definition
-
-PREPEND_WWW = os.environ.get('PLATFORM_PREPEND_WWW', 'False') == 'True'
-
 # Security
 
 SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
-SESSION_CACHE_ALIAS = "default"
 
 # Logging
 
-if not DEBUG:
+ROLLBAR = {
+    'access_token': os.environ.get('PLATFORM_ROLLBAR_POST_SERVER_ITEM_ACCESS_TOKEN'),
+    'environment': os.environ.get('ENVIRONMENT'),
+    'branch': 'main',
+    'root': BASE_DIR,
+}
+
+if not common.DEBUG:
     ADMINS = (
-        (PROJECT_NAME, ADMIN_EMAIL_ADDRESS),
+        (common.PROJECT_NAME, common.ADMIN_EMAIL_ADDRESS),
     )
     MANAGERS = ADMINS
 
@@ -63,48 +71,69 @@ LOGGING = {
             'datefmt': '%Y-%m-%d %H:%M:%S'
         },
     },
+    'filters': {
+        'require_debug_false': {
+            '()': 'django.utils.log.RequireDebugFalse',
+        }
+    },
     'handlers': {
-        'django_log': {
+        'rollbar': {
+            'level': 'WARN',
+            'class': 'rollbar.logger.RollbarHandler',
+            'filters': ['require_debug_false'],
+        },
+        'django': {
             'level': 'ERROR',
             'class': 'logging.handlers.RotatingFileHandler',
-            'filename': '/var/log/helium/django.log',
+            'filename': f'/var/log/{PROJECT_ID}/django.log',
             'maxBytes': 50000000,
             'backupCount': 3,
             'formatter': 'standard',
         },
-        'mail_admins': {
+        'health_check': {
             'level': 'ERROR',
-            'class': 'django.utils.log.AdminEmailHandler',
-            'include_html': True,
-        },
-        'platform_common_log': {
-            'level': 'INFO',
             'class': 'logging.handlers.RotatingFileHandler',
-            'filename': '/var/log/helium/platform_common.log',
+            'filename': f'/var/log/{PROJECT_ID}/health_check.log',
             'maxBytes': 50000000,
             'backupCount': 3,
             'formatter': 'standard',
         },
-        'platform_auth_log': {
+        'platform_auth': {
             'level': 'INFO',
             'class': 'logging.handlers.RotatingFileHandler',
-            'filename': '/var/log/helium/platform_auth.log',
+            'filename': f'/var/log/{PROJECT_ID}/platform_auth.log',
             'maxBytes': 50000000,
             'backupCount': 3,
             'formatter': 'standard',
         },
-        'platform_planner_log': {
+        'platform_common': {
             'level': 'INFO',
             'class': 'logging.handlers.RotatingFileHandler',
-            'filename': '/var/log/helium/platform_planner.log',
+            'filename': f'/var/log/{PROJECT_ID}/platform_common.log',
             'maxBytes': 50000000,
             'backupCount': 3,
             'formatter': 'standard',
         },
-        'platform_feed_log': {
+        'platform_feed': {
             'level': 'INFO',
             'class': 'logging.handlers.RotatingFileHandler',
-            'filename': '/var/log/helium/platform_feed.log',
+            'filename': f'/var/log/{PROJECT_ID}/platform_feed.log',
+            'maxBytes': 50000000,
+            'backupCount': 3,
+            'formatter': 'standard',
+        },
+        'platform_importexport': {
+            'level': 'INFO',
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': f'/var/log/{PROJECT_ID}/platform_importexport.log',
+            'maxBytes': 50000000,
+            'backupCount': 3,
+            'formatter': 'standard',
+        },
+        'platform_planner': {
+            'level': 'INFO',
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': f'/var/log/{PROJECT_ID}/platform_planner.log',
             'maxBytes': 50000000,
             'backupCount': 3,
             'formatter': 'standard',
@@ -112,26 +141,39 @@ LOGGING = {
     },
     'loggers': {
         'django.request': {
-            'handlers': ['django_log', 'mail_admins'],
+            'handlers': ['django', 'rollbar'],
             'level': 'ERROR',
             'propagate': False,
         },
-        'helium.common': {
-            'handlers': ['platform_common_log', 'mail_admins'],
-            'level': 'INFO',
+        'django.security': {
+            'handlers': ['django', 'rollbar'],
+            'level': 'ERROR',
+            'propagate': False,
+        },
+        'health-check': {
+            'handlers': ['health_check', 'rollbar'],
+            'level': 'ERROR',
         },
         'helium.auth': {
-            'handlers': ['platform_auth_log', 'mail_admins'],
+            'handlers': ['platform_auth', 'rollbar'],
             'level': 'INFO',
         },
-        'helium.planner': {
-            'handlers': ['platform_planner_log', 'mail_admins'],
+        'helium.common': {
+            'handlers': ['platform_common', 'rollbar'],
             'level': 'INFO',
         },
         'helium.feed': {
-            'handlers': ['platform_feed_log', 'mail_admins'],
+            'handlers': ['platform_feed', 'rollbar'],
             'level': 'INFO',
-        }
+        },
+        'helium.importexport': {
+            'handlers': ['platform_importexport', 'rollbar'],
+            'level': 'INFO',
+        },
+        'helium.planner': {
+            'handlers': ['platform_planner', 'rollbar'],
+            'level': 'INFO',
+        },
     }
 }
 
@@ -173,8 +215,8 @@ if SERVE_LOCAL:
 
     # Pipelines
 
-    PIPELINE['CSS_COMPRESSOR'] = None
-    PIPELINE['JS_COMPRESSOR'] = None
+    common.PIPELINE['CSS_COMPRESSOR'] = None
+    common.PIPELINE['JS_COMPRESSOR'] = None
 else:
     # Storages
     INSTALLED_APPS += (
@@ -183,19 +225,21 @@ else:
 
     # Static
 
-    STATICFILES_STORAGE = 'conf.s3storages.S3StaticPipelineStorage'
+    STATICFILES_STORAGE = 'conf.storages.S3StaticPipelineStorage'
     AWS_S3_CALLING_FORMAT = OrdinaryCallingFormat()
     AWS_STORAGE_BUCKET_NAME = os.environ.get('PLATFORM_AWS_S3_STATIC_BUCKET_NAME')
-    AWS_S3_CUSTOM_DOMAIN = 's3.amazonaws.com/{}'.format(AWS_STORAGE_BUCKET_NAME)
-    STATIC_URL = "https://{}/".format(AWS_S3_CUSTOM_DOMAIN)
+    AWS_S3_CUSTOM_DOMAIN = f's3.amazonaws.com/{AWS_STORAGE_BUCKET_NAME}'
+    STATIC_URL = f"https://{AWS_S3_CUSTOM_DOMAIN}/"
 
     # Media
 
-    DEFAULT_FILE_STORAGE = 'conf.s3storages.S3MediaPipelineStorage'
+    DEFAULT_FILE_STORAGE = 'conf.storages.S3MediaPipelineStorage'
     AWS_MEDIA_STORAGE_BUCKET_NAME = os.environ.get('PLATFORM_AWS_S3_MEDIA_BUCKET_NAME')
-    AWS_S3_MEDIA_DOMAIN = 's3.amazonaws.com/{}'.format(AWS_STORAGE_BUCKET_NAME)
-    MEDIA_URL = "https://{}/".format(AWS_S3_MEDIA_DOMAIN)
+    AWS_S3_MEDIA_DOMAIN = f's3.amazonaws.com/{AWS_STORAGE_BUCKET_NAME}'
+    MEDIA_URL = f"https://{AWS_S3_MEDIA_DOMAIN}/"
 
 # Celery
 
 CELERY_BROKER_URL = os.environ.get('PLATFORM_REDIS_HOST')
+CELERY_RESULT_BACKEND = os.environ.get('PLATFORM_REDIS_HOST')
+CELERY_TASK_SOFT_TIME_LIMIT = os.environ.get('PLATFORM_REDIS_TASK_TIMEOUT', 60)

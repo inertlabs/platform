@@ -8,9 +8,9 @@ from rest_framework.test import APITestCase
 from helium.auth.models import UserSettings, UserProfile
 from helium.auth.tests.helpers import userhelper
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.6'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 
 class TestCaseUserViews(APITestCase):
@@ -20,8 +20,8 @@ class TestCaseUserViews(APITestCase):
 
         # WHEN
         responses = [
-            self.client.get(reverse('api_auth_user_detail')),
-            self.client.put(reverse('api_auth_user_detail'))
+            self.client.get(reverse('auth_user_detail')),
+            self.client.put(reverse('auth_user_detail'))
         ]
 
         # THEN
@@ -30,10 +30,10 @@ class TestCaseUserViews(APITestCase):
 
     def test_get_user(self):
         # GIVEN
-        user = userhelper.given_a_user_exists_and_is_logged_in(self.client)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
         # WHEN
-        response = self.client.get(reverse('api_auth_user_detail'))
+        response = self.client.get(reverse('auth_user_detail'))
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -43,6 +43,7 @@ class TestCaseUserViews(APITestCase):
         self.assertNotIn('phone_verification_code', response.data['profile'])
         self.assertEqual(user.profile.phone, response.data['profile']['phone'])
         self.assertEqual(user.profile.user.pk, response.data['profile']['user'])
+        self.assertEqual(user.settings.time_zone, response.data['settings']['time_zone'])
         self.assertEqual(user.settings.default_view, response.data['settings']['default_view'])
         self.assertEqual(user.settings.week_starts_on, response.data['settings']['week_starts_on'])
         self.assertEqual(user.settings.all_day_offset, response.data['settings']['all_day_offset'])
@@ -59,7 +60,7 @@ class TestCaseUserViews(APITestCase):
 
     def test_username_changes(self):
         # GIVEN
-        user = userhelper.given_a_user_exists_and_is_logged_in(self.client)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         self.assertEqual(user.email, 'user@test.com')
         self.assertIsNone(user.email_changing)
 
@@ -69,7 +70,7 @@ class TestCaseUserViews(APITestCase):
             # Intentionally NOT changing these value
             'email': user.email
         }
-        response = self.client.put(reverse('api_auth_user_detail'), json.dumps(data),
+        response = self.client.put(reverse('auth_user_detail'), json.dumps(data),
                                    content_type='application/json')
 
         # THEN
@@ -83,7 +84,7 @@ class TestCaseUserViews(APITestCase):
 
     def test_email_changing(self):
         # GIVEN
-        user = userhelper.given_a_user_exists_and_is_logged_in(self.client)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         self.assertEqual(user.email, 'user@test.com')
         self.assertIsNone(user.email_changing)
         self.assertEqual(user.username, 'test_user')
@@ -94,7 +95,7 @@ class TestCaseUserViews(APITestCase):
             # Intentionally NOT changing these value
             'username': user.username
         }
-        response = self.client.put(reverse('api_auth_user_detail'), json.dumps(data),
+        response = self.client.put(reverse('auth_user_detail'), json.dumps(data),
                                    content_type='application/json')
 
         # THEN
@@ -109,51 +110,49 @@ class TestCaseUserViews(APITestCase):
 
     def test_email_changes_after_verification(self):
         # GIVEN
-        user = userhelper.given_a_user_exists_and_is_logged_in(self.client)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         user.email_changing = 'new@email.com'
         user.verification_code = 'moo-moo-moo'
         user.save()
 
         response = self.client.get(
-            reverse('verify') + '?username={}&code={}'.format(user.username,
-                                                              user.verification_code))
+            reverse('auth_user_resource_verify') + f'?username={user.username}&code={user.verification_code}')
 
         # THEN
-        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
-        userhelper.verify_user_logged_in(self)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         user = get_user_model().objects.get(pk=user.id)
         self.assertEqual(user.email, 'new@email.com')
         self.assertIsNone(user.email_changing)
 
     def test_password_change(self):
         # GIVEN
-        user = userhelper.given_a_user_exists_and_is_logged_in(self.client)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
         # THEN
         data = {
             'old_password': 'test_pass_1!',
-            'new_password1': 'new_pass_1!',
-            'new_password2': 'new_pass_1!'
+            'password': 'new_pass_1!'
         }
-        response = self.client.put(reverse('api_auth_user_detail'), json.dumps(data),
+        response = self.client.put(reverse('auth_user_detail'),
+                                   json.dumps(data),
                                    content_type='application/json')
 
         # WHEN
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         user = get_user_model().objects.get(pk=user.id)
-        userhelper.verify_user_logged_in(self)
         self.assertTrue(user.check_password('new_pass_1!'))
 
-    def test_password_change_fails_missing_old_new_pass(self):
+    def test_password_change_fails_old_password(self):
         # GIVEN
-        userhelper.given_a_user_exists_and_is_logged_in(self.client)
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
         # THEN
         data = {
-            'old_password': '',
-            'new_password1': 'new_pass_1!',
+            'old_password': 'wrong',
+            'password': 'new_pass_1!',
         }
-        response = self.client.put(reverse('api_auth_user_detail'), json.dumps(data),
+        response = self.client.put(reverse('auth_user_detail'),
+                                   json.dumps(data),
                                    content_type='application/json')
 
         # WHEN
@@ -162,59 +161,43 @@ class TestCaseUserViews(APITestCase):
 
     def test_password_change_fails_blank_new_pass(self):
         # GIVEN
-        userhelper.given_a_user_exists_and_is_logged_in(self.client)
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
         # THEN
         data = {
             'old_password': 'test_pass_1!',
-            'new_password1': '',
-            'new_password2': '',
+            'password': '',
         }
-        response = self.client.put(reverse('api_auth_user_detail'), json.dumps(data),
+        response = self.client.put(reverse('auth_user_detail'),
+                                   json.dumps(data),
                                    content_type='application/json')
 
         # WHEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('new_password1', response.data)
-
-    def test_password_change_fails_mismatch(self):
-        # GIVEN
-        userhelper.given_a_user_exists_and_is_logged_in(self.client)
-
-        # THEN
-        data = {
-            'old_password': 'test_pass_1!',
-            'new_password1': 'new_pass_1!',
-            'new_password2': 'new_pass_1!oops',
-        }
-        response = self.client.put(reverse('api_auth_user_detail'), json.dumps(data),
-                                   content_type='application/json')
-
-        # WHEN
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('new_password2', response.data)
+        self.assertIn('password', response.data)
 
     def test_password_change_fails_to_meet_requirements(self):
         # GIVEN
-        userhelper.given_a_user_exists_and_is_logged_in(self.client)
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
         # THEN
         data = {
             'old_password': 'test_pass_1!',
-            'new_password1': 'blerg',
-            'new_password2': 'blerg',
+            'password': 'blerg',
         }
-        response = self.client.put(reverse('api_auth_user_detail'), json.dumps(data),
+        response = self.client.put(reverse('auth_user_detail'),
+                                   json.dumps(data),
                                    content_type='application/json')
 
         # WHEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('new_password2', response.data)
+        self.assertIn('password', response.data)
 
     def test_username_already_exists(self):
         # GIVEN
         user1 = userhelper.given_a_user_exists()
-        user2 = userhelper.given_a_user_exists_and_is_logged_in(self.client, username='user2', email='test2@email.com')
+        user2 = userhelper.given_a_user_exists_and_is_authenticated(self.client, username='user2',
+                                                                    email='test2@email.com')
 
         # WHEN
         data = {
@@ -222,7 +205,7 @@ class TestCaseUserViews(APITestCase):
             'username': user1.username,
             'email': user2.email
         }
-        response = self.client.put(reverse('api_auth_user_detail'), json.dumps(data),
+        response = self.client.put(reverse('auth_user_detail'), json.dumps(data),
                                    content_type='application/json')
 
         # THEN
@@ -232,7 +215,8 @@ class TestCaseUserViews(APITestCase):
     def test_email_already_exists(self):
         # GIVEN
         user1 = userhelper.given_a_user_exists()
-        user2 = userhelper.given_a_user_exists_and_is_logged_in(self.client, username='user2', email='test2@email.com')
+        user2 = userhelper.given_a_user_exists_and_is_authenticated(self.client, username='user2',
+                                                                    email='test2@email.com')
 
         # WHEN
         data = {
@@ -240,7 +224,7 @@ class TestCaseUserViews(APITestCase):
             'email': user1.email,
             'username': user2.username
         }
-        response = self.client.put(reverse('api_auth_user_detail'), json.dumps(data),
+        response = self.client.put(reverse('auth_user_detail'), json.dumps(data),
                                    content_type='application/json')
 
         # THEN
@@ -249,7 +233,7 @@ class TestCaseUserViews(APITestCase):
 
     def test_delete_user(self):
         # GIVEN
-        user = userhelper.given_a_user_exists_and_is_logged_in(self.client)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
         # WHEN
         data = {
@@ -258,7 +242,7 @@ class TestCaseUserViews(APITestCase):
             'username': user.username,
             'password': 'test_pass_1!'
         }
-        response = self.client.delete(reverse('api_auth_user_detail'), json.dumps(data),
+        response = self.client.delete(reverse('auth_user_resource_delete'), json.dumps(data),
                                       content_type='application/json')
 
         # THEN
@@ -269,7 +253,7 @@ class TestCaseUserViews(APITestCase):
 
     def test_delete_fails_bad_request(self):
         # GIVEN
-        user = userhelper.given_a_user_exists_and_is_logged_in(self.client)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
         # WHEN
         data = {
@@ -278,7 +262,7 @@ class TestCaseUserViews(APITestCase):
             'username': user.username,
             'password': 'wrong_pass'
         }
-        response = self.client.delete(reverse('api_auth_user_detail'), json.dumps(data),
+        response = self.client.delete(reverse('auth_user_resource_delete'), json.dumps(data),
                                       content_type='application/json')
 
         # THEN

@@ -6,9 +6,9 @@ from rest_framework import serializers
 from helium.common import enums
 from helium.planner.models.category import Category
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.8'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2019, Helium Edu"
+__version__ = "1.4.38"
 
 logger = logging.getLogger(__name__)
 
@@ -49,4 +49,4 @@ class CategorySerializer(serializers.ModelSerializer):
         if 'color' not in validated_data:
             validated_data['color'] = random.choice(enums.ALLOWED_COLORS)[0]
 
-        return super(CategorySerializer, self).create(validated_data)
+        return super().create(validated_data)

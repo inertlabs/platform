@@ -4,19 +4,17 @@ import time
 from django.conf import settings
 from django.db import models
 from django.utils.text import slugify
-from six import python_2_unicode_compatible
 
 from helium.common import enums
 from helium.common.models import BaseModel
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.2.1'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 logger = logging.getLogger(__name__)
 
 
-@python_2_unicode_compatible
 class UserSettings(BaseModel):
     time_zone = models.CharField(help_text='A valid time zone choice.',
                                  default='America/Los_Angeles', max_length=255, choices=enums.TIME_ZONE_CHOICES)
@@ -60,7 +58,7 @@ class UserSettings(BaseModel):
         verbose_name_plural = 'User settings'
 
     def __str__(self):  # pragma: no cover
-        return '{} ({})'.format(self.pk, self.user.get_username())
+        return f'{self.pk} ({self.user.get_username()})'
 
     def get_user(self):
         return self.user

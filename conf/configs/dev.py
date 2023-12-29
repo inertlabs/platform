@@ -1,30 +1,31 @@
 """
-Settings specific to a development environemnt using Django's `runserver` command, reading values from `.env`.
+Settings specific to a development environment using Django's `runserver` command, reading values from `.env`.
 """
 
 import os
 import warnings
 
-from .common import DEFAULT_MIDDLEWARE, DEFAULT_INSTALLED_APPS, PIPELINE, DEFAULT_TEMPLATES
+from conf.configs import common
+from conf.settings import PROJECT_ID
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.0'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 # Define the base working directory of the application
 BASE_DIR = os.path.normpath(os.path.join(os.path.abspath(os.path.dirname(__file__)), '..', '..'))
 
 # Application definition
 
-INSTALLED_APPS = DEFAULT_INSTALLED_APPS + (
+INSTALLED_APPS = common.INSTALLED_APPS + (
     'debug_toolbar',
 )
 
-MIDDLEWARE = DEFAULT_MIDDLEWARE + (
+MIDDLEWARE = common.MIDDLEWARE + (
     'debug_toolbar.middleware.DebugToolbarMiddleware',
 )
 
-TEMPLATES = DEFAULT_TEMPLATES
+TEMPLATES = common.TEMPLATES
 
 TEMPLATES[0]['OPTIONS']['context_processors'] += (
     'django.template.context_processors.debug',
@@ -33,6 +34,10 @@ TEMPLATES[0]['OPTIONS']['context_processors'] += (
 #############################
 # Django configuration
 #############################
+
+# Project configuration
+
+SERVE_LOCAL = os.environ.get('PROJECT_SERVE_LOCAL', 'True') == 'True'
 
 # Security
 
@@ -74,7 +79,11 @@ LOGGING = {
             'level': 'ERROR',
             'propagate': False,
         },
-        'helium': {
+        'health-check': {
+            'handlers': ['console'],
+            'level': 'ERROR',
+        },
+        str(PROJECT_ID): {
             'handlers': ['console'],
             'level': 'DEBUG',
         }
@@ -84,6 +93,21 @@ LOGGING = {
 # When in development, we want to be warned about dates that don't have a timezone
 warnings.filterwarnings('error', r"DateTimeField .* received a naive datetime", RuntimeWarning,
                         r'django\.db\.models\.fields')
+
+# Cache
+
+if os.environ.get('USE_IN_MEMORY_CACHE', 'True') == 'True':
+    CACHES = {
+        'default': {
+            'BACKEND': 'helium.common.cache.locmemkeys.LocMemKeysCache',
+            'LOCATION': 'unique-snowflake',
+        }
+    }
+else:
+    from conf.configs import deploy
+
+    SESSION_ENGINE = deploy.SESSION_ENGINE
+    CACHES = deploy.CACHES
 
 # Database
 
@@ -112,10 +136,21 @@ MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
 # Pipelines
 
-PIPELINE['CSS_COMPRESSOR'] = None
-PIPELINE['JS_COMPRESSOR'] = None
+common.PIPELINE['CSS_COMPRESSOR'] = None
+common.PIPELINE['JS_COMPRESSOR'] = None
 
 # Celery
 
-CELERY_TASK_ALWAYS_EAGER = True
-CELERY_TASK_EAGER_PROPAGATES = True
+if os.environ.get('USE_IN_MEMORY_WORKER', 'True') == 'True':
+    CELERY_TASK_ALWAYS_EAGER = True
+    CELERY_TASK_EAGER_PROPAGATES = True
+else:
+    from conf.configs import deploy
+
+    CELERY_BROKER_URL = deploy.CELERY_BROKER_URL
+    CELERY_RESULT_BACKEND = deploy.CELERY_RESULT_BACKEND
+    CELERY_TASK_SOFT_TIME_LIMIT = deploy.CELERY_TASK_SOFT_TIME_LIMIT
+
+# Server
+
+USE_NGROK = os.environ.get('USE_NGROK', 'False') == 'True' and os.environ.get('RUN_MAIN', None) != 'true'

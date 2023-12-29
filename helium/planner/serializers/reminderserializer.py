@@ -2,16 +2,23 @@ import logging
 
 from rest_framework import serializers
 
-from helium.planner.models import Reminder
+from helium.planner.models import Reminder, Homework, Event
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.2.1'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2019, Helium Edu"
+__version__ = "1.4.38"
 
 logger = logging.getLogger(__name__)
 
 
 class ReminderSerializer(serializers.ModelSerializer):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        if self.context.get('request', None):
+            self.fields['homework'].queryset = Homework.objects.for_user(self.context['request'].user.pk)
+            self.fields['event'].queryset = Event.objects.for_user(self.context['request'].user.pk)
+
     class Meta:
         model = Reminder
         fields = (
@@ -38,7 +45,7 @@ class ReminderExtendedSerializer(ReminderSerializer):
         depth = 2
 
     def to_representation(self, instance):
-        representation = super(ReminderExtendedSerializer, self).to_representation(instance)
+        representation = super().to_representation(instance)
 
         representation['user'] = representation['user']['id']
 

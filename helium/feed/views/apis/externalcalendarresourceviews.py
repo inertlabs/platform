@@ -1,23 +1,28 @@
 import logging
+from datetime import timezone
 
-from rest_framework.generics import GenericAPIView
+from dateutil import parser
+
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from helium.common.permissions import IsOwner
+from helium.common.views.views import HeliumAPIView
 from helium.feed.models import ExternalCalendar
 from helium.feed.schemas import ExternalCalendarIDSchema
 from helium.feed.services import icalexternalcalendarservice
+from helium.feed.services.icalexternalcalendarservice import HeliumICalError
 from helium.planner.serializers.eventserializer import EventSerializer
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.7'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2023, Helium Edu"
+__version__ = "1.4.51"
 
 logger = logging.getLogger(__name__)
 
 
-class ExternalCalendarAsEventsResourceView(GenericAPIView):
+class ExternalCalendarAsEventsResourceView(HeliumAPIView):
     """
     get:
     Return an external calendar's ICAL feed items as a list of event instances.
@@ -38,11 +43,18 @@ class ExternalCalendarAsEventsResourceView(GenericAPIView):
 
     def get(self, request, *args, **kwargs):
         external_calendar = self.get_object()
+        start = parser.parse(request.query_params["start__gte"]).astimezone(
+            timezone.utc) if "start__gte" in request.query_params else None
+        end = parser.parse(request.query_params["end__lt"]).astimezone(
+            timezone.utc) if "end__lt" in request.query_params else None
 
-        calendar = icalexternalcalendarservice.validate_url(external_calendar.url)
+        try:
+            events = icalexternalcalendarservice.calendar_to_events(external_calendar, start, end)
+        except HeliumICalError as ex:
+            external_calendar.shown_on_calendar = False
+            external_calendar.save()
 
-        # TODO: add support for filtering
-        events = icalexternalcalendarservice.calendar_to_events(external_calendar, calendar)
+            raise ValidationError(ex)
 
         serializer = self.get_serializer(events, many=True)
 

@@ -1,8 +1,8 @@
 import logging
 
 import pytz
-from celery.schedules import crontab
 from django.conf import settings
+from django.db import IntegrityError
 from django.utils import timezone
 
 from conf.celery import app
@@ -14,27 +14,36 @@ from helium.planner.models import Reminder
 from helium.planner.services import gradingservice
 from helium.planner.services import reminderservice
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.8'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2023, Helium Edu"
+__version__ = "1.4.51"
 
 logger = logging.getLogger(__name__)
 
 
 @app.task
-def recalculate_course_group_grade(course_group_id):
+def recalculate_course_group_grade(course_group_id, retries=0):
     metricutils.increment('task.grading.recalculate.course-group')
 
     # The instance may no longer exist by the time this request is processed, in which case we can simply and safely
     # skip it
     try:
         gradingservice.recalculate_course_group_grade(CourseGroup.objects.get(pk=course_group_id))
-    except Category.DoesNotExist:
-        pass
+    except IntegrityError as ex:  # pragma: no cover
+        if retries < settings.DB_INTEGRITY_RETRIES:
+            # This error is common when importing schedules, as async tasks may come in different orders
+            logger.warning("Integrity error occurred, delaying before retrying `recalculate_course_group_grade` task")
+
+            recalculate_course_group_grade.apply_async((course_group_id, retries + 1),
+                                                       countdown=settings.INTEGRITY_RETRY_BACKOFF)
+        else:
+            raise ex
+    except CourseGroup.DoesNotExist:
+        logger.info(f"CourseGroup {course_group_id} does not exist. Nothing to do.")
 
 
 @app.task
-def recalculate_course_grade(course_id):
+def recalculate_course_grade(course_id, retries=0):
     metricutils.increment('task.grading.recalculate.course')
 
     # The instance may no longer exist by the time this request is processed, in which case we can simply and safely
@@ -44,13 +53,44 @@ def recalculate_course_grade(course_id):
 
         gradingservice.recalculate_course_grade(course)
 
-        recalculate_course_group_grade.delay(course.course_group.pk)
+        recalculate_course_group_grade(course.course_group.pk)
+    except IntegrityError as ex:  # pragma: no cover
+        if retries < settings.DB_INTEGRITY_RETRIES:
+            # This error is common when importing schedules, as async tasks may come in different orders
+            logger.warning("Integrity error occurred, delaying before retrying `recalculate_course_grade` task")
+
+            recalculate_course_grade.apply_async((course_id, retries + 1), countdown=settings.INTEGRITY_RETRY_BACKOFF)
+        else:
+            raise ex
     except Course.DoesNotExist:
-        pass
+        logger.info(f"Course {course_id} does not exist. Nothing to do.")
 
 
 @app.task
-def recalculate_category_grade(category_id):
+def recalculate_category_grades_for_course(course_id, retries=0):
+    # The instance may no longer exist by the time this request is processed, in which case we can simply and safely
+    # skip it
+    try:
+        course = Course.objects.get(pk=course_id)
+
+        for category in course.categories.iterator():
+            recalculate_category_grade(category.pk)
+    except IntegrityError as ex:  # pragma: no cover
+        if retries < settings.DB_INTEGRITY_RETRIES:
+            # This error is common when importing schedules, as async tasks may come in different orders
+            logger.warning(
+                "Integrity error occurred, delaying before retrying `recalculate_category_grades_for_course` task")
+
+            recalculate_category_grades_for_course.apply_async((course_id, retries + 1),
+                                                               countdown=settings.INTEGRITY_RETRY_BACKOFF)
+        else:
+            raise ex
+    except Course.DoesNotExist:
+        logger.info(f"Course {course_id} does not exist. Nothing to do.")
+
+
+@app.task
+def recalculate_category_grade(category_id, retries=0):
     metricutils.increment('task.grading.recalculate.category')
 
     # The instance may no longer exist by the time this request is processed, in which case we can simply and safely
@@ -60,15 +100,24 @@ def recalculate_category_grade(category_id):
 
         gradingservice.recalculate_category_grade(category)
 
-        recalculate_course_grade.delay(category.course.pk)
+        recalculate_course_grade(category.course.pk)
+    except IntegrityError as ex:  # pragma: no cover
+        if retries < settings.DB_INTEGRITY_RETRIES:
+            # This error is common when importing schedules, as async tasks may come in different orders
+            logger.warning("Integrity error occurred, delaying before retrying `recalculate_category_grade` task")
+
+            recalculate_category_grade.apply_async((category_id, retries + 1),
+                                                   countdown=settings.INTEGRITY_RETRY_BACKOFF)
+        else:
+            raise ex
     except Category.DoesNotExist:
-        pass
+        logger.info(f"Category {category_id} does not exist. Nothing to do.")
 
 
 @app.task
 def adjust_reminder_times(calendar_item_id, calendar_item_type):
     for reminder in Reminder.objects.for_calendar_item(calendar_item_id, calendar_item_type).iterator():
-        logger.info('Adjusting start_of_range for reminder {}.'.format(reminder.pk))
+        logger.info(f'Adjusting start_of_range for reminder {reminder.pk}.')
 
         # Forcing a reminder to save will recalculate its start_of_range, if necessary
         reminder.save()
@@ -99,12 +148,12 @@ def send_email_reminder(email, subject, reminder_id, calendar_item_id, calendar_
     try:
         reminder = Reminder.objects.get(pk=reminder_id)
     except Reminder.DoesNotExist:
-        logger.info('Reminder {} does not exist. Nothing to do.'.format(reminder_id))
+        logger.info(f'Reminder {reminder_id} does not exist. Nothing to do.')
 
         return
 
     if settings.DISABLE_EMAILS:
-        logger.warning('Emails disabled. Reminder {} not being sent.'.format(reminder.pk))
+        logger.warning(f'Emails disabled. Reminder {reminder.pk} not being sent.')
         return
 
     try:
@@ -113,11 +162,11 @@ def send_email_reminder(email, subject, reminder_id, calendar_item_id, calendar_
         elif calendar_item_type == enums.HOMEWORK:
             calendar_item = Homework.objects.get(pk=calendar_item_id)
         else:
-            logger.info('Nothing to do here, as a calendar_item_type of {} does not exist.'.format(calendar_item_type))
+            logger.info(f'Nothing to do here, as a calendar_item_type of {calendar_item_type} does not exist.')
 
             return
     except (Event.DoesNotExist, Homework.DoesNotExist):
-        logger.info('calendar_item_id {} does not exist. Nothing to do.'.format(calendar_item_id))
+        logger.info(f'calendar_item_id {calendar_item_id} does not exist. Nothing to do.')
 
         return
 
@@ -127,12 +176,14 @@ def send_email_reminder(email, subject, reminder_id, calendar_item_id, calendar_
         settings.NORMALIZED_DATE_FORMAT if calendar_item.all_day else settings.NORMALIZED_DATE_TIME_FORMAT)
     end = timezone.localtime(calendar_item.end).strftime(
         settings.NORMALIZED_DATE_FORMAT if calendar_item.all_day else settings.NORMALIZED_DATE_TIME_FORMAT)
-    normalized_datetime = '{} to {}'.format(start, end) if calendar_item.show_end_time else start
+    normalized_datetime = f'{start} to {end}' if calendar_item.show_end_time else start
 
     normalized_materials = None
     if reminder.homework:
         normalized_materials = calendar_item.materials.values_list('title', flat=True)
         normalized_materials = ', '.join(normalized_materials)
+
+    comments = calendar_item.comments if calendar_item.comments.strip() != '' else None
 
     commonutils.send_multipart_email('email/reminder',
                                      {
@@ -141,7 +192,7 @@ def send_email_reminder(email, subject, reminder_id, calendar_item_id, calendar_
                                          'calendar_item': calendar_item,
                                          'normalized_datetime': normalized_datetime,
                                          'normalized_materials': normalized_materials,
-                                         'comments': calendar_item.comments if calendar_item.comments.strip() != '' else None,
+                                         'comments': comments,
                                      },
                                      subject, [email])
 
@@ -152,8 +203,8 @@ def send_email_reminder(email, subject, reminder_id, calendar_item_id, calendar_
 
 @app.on_after_finalize.connect
 def setup_periodic_tasks(sender, **kwargs):  # pragma: no cover
-    # Add schedule for email reminders every minute
-    sender.add_periodic_task(crontab(), email_reminders.s())
+    # Add schedule for email reminders periodically
+    sender.add_periodic_task(settings.REMINDERS_FREQUENCY_SEC, email_reminders.s())
 
-    # Add schedule for text reminders every minute
-    sender.add_periodic_task(crontab(), text_reminders.s())
+    # Add schedule for text reminders periodically
+    sender.add_periodic_task(settings.REMINDERS_FREQUENCY_SEC, text_reminders.s())

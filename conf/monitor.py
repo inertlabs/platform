@@ -1,5 +1,5 @@
 """
-Restart the WSGI daemon process in development when files have changed.
+Detects changes and restarts the WSGI daemon process. Should only be used in development.
 """
 
 import atexit
@@ -9,9 +9,9 @@ import signal
 import sys
 import threading
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.0.0'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 _interval = 1.0
 _times = {}
@@ -25,8 +25,8 @@ _lock = threading.Lock()
 def _restart(path):
     _queue.put(True)
     prefix = 'monitor (pid=%d):' % os.getpid()
-    print('{} Change detected to "{}".'.format(prefix, path))
-    print('{} Triggering process restart.'.format(prefix))
+    print(f'{prefix} Change detected to "{path}".')
+    print(f'{prefix} Triggering process restart.')
     os.kill(os.getpid(), signal.SIGINT)
 
 
@@ -121,7 +121,7 @@ def start(interval=0.5):
     global _running
     _lock.acquire()
     if not _running:
-        print('Monitoring codebase for changes: (pid={})'.format(os.getpid()))
+        print(f'Monitoring codebase for changes: (pid={os.getpid()})')
         _running = True
         _thread.start()
     _lock.release()

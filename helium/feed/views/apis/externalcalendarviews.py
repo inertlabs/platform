@@ -1,24 +1,23 @@
 import logging
 
-from rest_framework.generics import GenericAPIView
 from rest_framework.mixins import CreateModelMixin, ListModelMixin, UpdateModelMixin, RetrieveModelMixin, \
     DestroyModelMixin
 from rest_framework.permissions import IsAuthenticated
 
 from helium.common.permissions import IsOwner
-from helium.common.utils import metricutils
+from helium.common.views.views import HeliumAPIView
 from helium.feed.models import ExternalCalendar
 from helium.feed.schemas import ExternalCalendarIDSchema
 from helium.feed.serializers.externalcalendarserializer import ExternalCalendarSerializer
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.7'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 logger = logging.getLogger(__name__)
 
 
-class ExternalCalendarsApiListView(GenericAPIView, ListModelMixin, CreateModelMixin):
+class ExternalCalendarsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
     """
     get:
     Return a list of all external calendar instances for the authenticated user.
@@ -51,14 +50,12 @@ class ExternalCalendarsApiListView(GenericAPIView, ListModelMixin, CreateModelMi
         response = self.create(request, *args, **kwargs)
 
         logger.info(
-            'ExternalCalendar {} created for user {}'.format(response.data['id'], request.user.get_username()))
-
-        metricutils.increment('action.externalcalendar.created', request)
+            f"ExternalCalendar {response.data['id']} created for user {request.user.get_username()}")
 
         return response
 
 
-class ExternalCalendarsApiDetailView(GenericAPIView, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin):
+class ExternalCalendarsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin):
     """
     get:
     Return the given external calendar instance.
@@ -89,9 +86,7 @@ class ExternalCalendarsApiDetailView(GenericAPIView, RetrieveModelMixin, UpdateM
         response = self.update(request, *args, **kwargs)
 
         logger.info(
-            'ExternalCalendar {} update for user {}'.format(kwargs['pk'], request.user.get_username()))
-
-        metricutils.increment('action.externalcalendar.updated', request)
+            f"ExternalCalendar {kwargs['pk']} update for user {request.user.get_username()}")
 
         return response
 
@@ -99,8 +94,6 @@ class ExternalCalendarsApiDetailView(GenericAPIView, RetrieveModelMixin, UpdateM
         response = self.destroy(request, *args, **kwargs)
 
         logger.info(
-            'ExternalCalendar {} deleted for user {}'.format(kwargs['pk'], request.user.get_username()))
-
-        metricutils.increment('action.externalcalendar.deleted', request)
+            f"ExternalCalendar {kwargs['pk']} deleted for user {request.user.get_username()}")
 
         return response

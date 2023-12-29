@@ -2,24 +2,22 @@ import datetime
 
 from django.core import validators
 from django.db import models
-from six import python_2_unicode_compatible
 
 from helium.common.models import BaseModel
 from helium.planner.managers.courseschedulemanager import CourseScheduleManager
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.0'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 
-@python_2_unicode_compatible
 class CourseSchedule(BaseModel):
     days_of_week = models.CharField(help_text='Seven booleans (0 or 1) indicating which days of the week the course is '
                                               'on (week starts on Sunday).',
                                     max_length=7, default='0000000', validators=[
             validators.RegexValidator(r'^[0-1]+$',
-                                      'Seven booleans (0 or 1) indicating which days of the week the course is on (week '
-                                      'starts on Sunday).',
+                                      'Seven booleans (0 or 1) indicating which days of the week the course is on '
+                                      '(week starts on Sunday).',
                                       'invalid'),
             validators.MinLengthValidator(7,
                                           'Seven booleans (0 or 1) indicating which days of the week the course is on '
@@ -59,7 +57,7 @@ class CourseSchedule(BaseModel):
     objects = CourseScheduleManager()
 
     def __str__(self):  # pragma: no cover
-        return str('{}-{} ({})'.format(self.course.title, self.pk, self.get_user().get_username()))
+        return str(f'{self.course.title}-{self.pk} ({self.get_user().get_username()})')
 
     def get_user(self):
         return self.course.get_user()

@@ -1,51 +1,190 @@
 import datetime
+import json
 import logging
 
 import pytz
+from dateutil import parser
+from django.core.cache import cache
 from django.utils.timezone import make_aware
 
 from helium.common import enums
+from helium.common.utils.commonutils import HeliumError
 from helium.planner.models import Event
+from helium.planner.serializers.eventserializer import EventSerializer
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.5'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2023, Helium Edu"
+__version__ = "1.4.50"
 
 logger = logging.getLogger(__name__)
 
+_SUNDAY = 0
+_MONDAY = 1
+_TUESDAY = 2
+_WEDNESDAY = 3
+_THURSDAY = 4
+_FRIDAY = 5
+_SATURDAY = 6
 
-def __get_start_time_for_weekday(course_schedule, weekday):
-    if weekday == 0:
+
+class HeliumCourseScheduleError(HeliumError):
+    pass
+
+
+def _get_start_time_for_weekday(course_schedule, weekday):
+    if _SUNDAY < weekday > _SATURDAY:
+        raise HeliumCourseScheduleError(f'"{weekday}" is an invalid weekday value. Allowed values are [0-6].')
+
+    if course_schedule.days_of_week[weekday] != "1":
+        return None
+
+    if weekday == _SUNDAY:
         return course_schedule.sun_start_time
-    elif weekday == 1:
+    elif weekday == _MONDAY:
         return course_schedule.mon_start_time
-    elif weekday == 2:
+    elif weekday == _TUESDAY:
         return course_schedule.tue_start_time
-    elif weekday == 3:
+    elif weekday == _WEDNESDAY:
         return course_schedule.wed_start_time
-    elif weekday == 4:
+    elif weekday == _THURSDAY:
         return course_schedule.thu_start_time
-    elif weekday == 5:
+    elif weekday == _FRIDAY:
         return course_schedule.fri_start_time
-    elif weekday == 6:
+    elif weekday == _SATURDAY:
         return course_schedule.sat_start_time
 
 
-def __get_end_time_for_weekday(course_schedule, weekday):
-    if weekday == 0:
+def _get_end_time_for_weekday(course_schedule, weekday):
+    if _SUNDAY < weekday > _SATURDAY:
+        raise HeliumCourseScheduleError(f'"{weekday}" is an invalid weekday value. Allowed values are [0-6].')
+
+    if course_schedule.days_of_week[weekday] != "1":
+        return None
+
+    if weekday == _SUNDAY:
         return course_schedule.sun_end_time
-    elif weekday == 1:
+    elif weekday == _MONDAY:
         return course_schedule.mon_end_time
-    elif weekday == 2:
+    elif weekday == _TUESDAY:
         return course_schedule.tue_end_time
-    elif weekday == 3:
+    elif weekday == _WEDNESDAY:
         return course_schedule.wed_end_time
-    elif weekday == 4:
+    elif weekday == _THURSDAY:
         return course_schedule.thu_end_time
-    elif weekday == 5:
+    elif weekday == _FRIDAY:
         return course_schedule.fri_end_time
-    elif weekday == 6:
+    elif weekday == _SATURDAY:
         return course_schedule.sat_end_time
+
+
+def _get_comments(course):
+    title = course.title
+    if course.website:
+        title = f"<a href=\"{course.website}\">{title}</a>"
+
+    if not course.is_online and course.room:
+        return f"{title} in {course.room}"
+    elif course.website:
+        return title
+    else:
+        return ""
+
+
+def _get_cache_prefix(course):
+    return f"users:{course.get_user().pk}:courses:{course.pk}:coursescheduleevents:"
+
+
+def _get_events_from_cache(cached_keys):
+    events = []
+    invalid_data = False
+
+    for key, event in cache.get_many(cached_keys).items():
+        try:
+            event = json.loads(event)
+            event = Event(id=event['id'],
+                          title=event['title'],
+                          all_day=event['all_day'],
+                          show_end_time=event['show_end_time'],
+                          start=parser.parse(event['start']),
+                          end=parser.parse(event['end']),
+                          owner_id=event['owner_id'],
+                          user_id=event['user'],
+                          calendar_item_type=event['calendar_item_type'],
+                          comments=event['comments'])
+            events.append(event)
+        except:
+            invalid_data = True
+
+            break
+
+    if invalid_data:
+        events = []
+        cache.delete_many(cached_keys)
+
+    return events, not invalid_data
+
+
+def _create_events_from_course_schedules(course, course_schedules):
+    events = []
+    cache_prefix = _get_cache_prefix(course)
+
+    day = course.start_date
+    while day <= course.end_date:
+        for course_schedule in course_schedules.iterator():
+            if course_schedule.days_of_week[enums.PYTHON_TO_HELIUM_DAY_OF_WEEK[day.weekday()]] == "1":
+                start_time = _get_start_time_for_weekday(course_schedule,
+                                                         enums.PYTHON_TO_HELIUM_DAY_OF_WEEK[day.weekday()])
+                end_time = _get_end_time_for_weekday(course_schedule,
+                                                     enums.PYTHON_TO_HELIUM_DAY_OF_WEEK[day.weekday()])
+
+                start = pytz.timezone(course.get_user().settings.time_zone).localize(
+                    datetime.datetime.combine(day, start_time))
+                if start.dst():
+                    start = (start + datetime.timedelta(hours=1))
+                start = start.astimezone(pytz.utc)
+
+                end = pytz.timezone(course.get_user().settings.time_zone).localize(
+                    datetime.datetime.combine(day, end_time))
+                if end.dst():
+                    end = (end + datetime.timedelta(hours=1))
+                end = end.astimezone(pytz.utc)
+
+                comments = _get_comments(course)
+
+                unique_str = str(course.get_user().pk) + str(
+                    course_schedule.pk) + start.isoformat() + end.isoformat()
+                event = Event(id=abs(hash(unique_str)) % (10 ** 8),
+                              title=course.title,
+                              all_day=False,
+                              show_end_time=True,
+                              start=start,
+                              end=end,
+                              owner_id=course.pk,
+                              user=course.get_user(),
+                              calendar_item_type=enums.COURSE,
+                              comments=comments)
+                events.append(event)
+
+                serializer = EventSerializer(event)
+                cache.set(cache_prefix + str(event.id), json.dumps(serializer.data))
+
+                break
+
+        day += datetime.timedelta(days=1)
+
+    return events
+
+
+def clear_cached_course_schedule(course):
+    """
+    For a given course, clear all cached keys for course schedule events.
+
+    :param course: The course to clear keys for.
+    """
+    cache_prefix = _get_cache_prefix(course)
+    cached_keys = cache.keys(cache_prefix + "*")
+
+    cache.delete_many(cached_keys)
 
 
 def course_schedules_to_events(course, course_schedules):
@@ -58,30 +197,12 @@ def course_schedules_to_events(course, course_schedules):
     """
     events = []
 
-    # TODO: responses should, in the future, be cached for at least a few minutes
-    day = course.start_date
-    while day <= course.end_date:
-        for course_schedule in course_schedules.iterator():
-            if course_schedule.days_of_week[enums.PYTHON_TO_HELIUM_DAY_OF_WEEK[day.weekday()]] == "1":
-                start_time = __get_start_time_for_weekday(course_schedule, day.weekday())
-                end_time = __get_end_time_for_weekday(course_schedule, day.weekday())
+    cached = False
+    cached_keys = cache.keys(_get_cache_prefix(course) + "*")
+    if cached_keys:
+        events, cached = _get_events_from_cache(cached_keys)
 
-                event = Event(id=len(events),
-                              title=course.title,
-                              all_day=False,
-                              show_end_time=True,
-                              start=make_aware(datetime.datetime.combine(day, start_time),
-                                               pytz.timezone(course.get_user().settings.time_zone)).astimezone(
-                                  pytz.utc),
-                              end=make_aware(datetime.datetime.combine(day, end_time),
-                                             pytz.timezone(course.get_user().settings.time_zone)).astimezone(pytz.utc),
-                              owner_id=course.pk,
-                              user=course.get_user(),
-                              calendar_item_type=enums.COURSE)
-                events.append(event)
-
-                break
-
-        day += datetime.timedelta(days=1)
+    if not cached:
+        events = _create_events_from_course_schedules(course, course_schedules)
 
     return events

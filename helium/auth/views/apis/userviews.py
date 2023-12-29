@@ -1,36 +1,35 @@
 import logging
 
-from django.contrib.auth import update_session_auth_hash, get_user_model
+from django import forms
+from django.contrib.auth import get_user_model
 from rest_framework import status
-from rest_framework.generics import GenericAPIView
+from rest_framework.exceptions import NotFound
 from rest_framework.mixins import RetrieveModelMixin
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from helium.auth.forms.userdeleteform import UserDeleteForm
-from helium.auth.forms.userpasswordchangeform import UserPasswordChangeForm
+from helium.auth.schemas import UserDeleteSchema
 from helium.auth.serializers.userserializer import UserSerializer
 from helium.auth.tasks import delete_user
 from helium.common.permissions import IsOwner
-from helium.common.utils import metricutils
+from helium.common.views.views import HeliumAPIView
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.7'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 logger = logging.getLogger(__name__)
 
 
-class UserApiDetailView(GenericAPIView, RetrieveModelMixin):
+class UserApiDetailView(HeliumAPIView, RetrieveModelMixin):
     """
     get:
     Return the authenticated user instance, including profile and settings details.
 
     put:
-    Update the authenticated user instance.
-
-    delete:
-    Delete the authenticated user instance.
+    Update the authenticated user instance. This endpoint only updates the fields given (i.e. no need to PATCH
+    for partials data).
     """
     queryset = get_user_model().objects.all()
     serializer_class = UserSerializer
@@ -49,42 +48,31 @@ class UserApiDetailView(GenericAPIView, RetrieveModelMixin):
     def put(self, request, *args, **kwargs):
         user = self.get_object()
 
-        # Process password change (if present) first, as we're going to use a form-based mechanism to do (this allows us
-        # to use Django's built-in auth functionality for this, and we obviously never want to serializer passwords)
-        response_data = {}
-        errors = {}
-        if 'old_password' in request.data or 'new_password1' in request.data or 'new_password2' in request.data:
-            form = UserPasswordChangeForm(user=user, data=request.data)
+        serializer = self.get_serializer(user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
 
-            if form.is_valid():
-                form.save()
-                update_session_auth_hash(request, form.user)
+        logger.info(f'User {user.get_username()} updated')
 
-                logger.info('Password updated for {}'.format(user.get_username()))
-            else:
-                errors.update(list(form.errors.items()))
+        return Response(serializer.data)
 
-        # Process remaining attributes (if any) using serializers
-        if 'username' in request.data and 'email' in request.data:
-            serializer = self.get_serializer(user, data=request.data, context={'request': request})
 
-            if serializer.is_valid():
-                serializer.save()
+class UserDeleteResourceView(HeliumAPIView):
+    """
+    delete:
+    Delete the given user instance.
+    """
+    serializer_class = UserSerializer
+    schema = UserDeleteSchema()
 
-                logger.info('Details updated for user {}'.format(user.get_username()))
+    def get_object(self):
+        try:
+            if 'username' not in self.request.data:
+                raise forms.ValidationError("'username' is required")
 
-                response_data.update(serializer.data)
-            else:
-                errors.update(serializer.errors)
-
-        if len(errors) > 0:
-            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
-        elif len(response_data) > 0:
-            metricutils.increment('action.user.updated', request)
-
-            return Response(response_data)
-        else:
-            return Response(status=status.HTTP_204_NO_CONTENT)
+            return get_user_model().objects.get(username=self.request.data['username'])
+        except get_user_model().DoesNotExist:
+            raise NotFound('User not found.')
 
     def delete(self, request, *args, **kwargs):
         user = self.get_object()
@@ -92,12 +80,14 @@ class UserApiDetailView(GenericAPIView, RetrieveModelMixin):
         form = UserDeleteForm(user=user, data=request.data)
 
         if form.is_valid():
-            logger.info('User {} deleted'.format(user.get_username()))
-
-            metricutils.increment('action.user.deleted', request)
+            logger.info(f'User {user.get_username()} deleted')
 
             delete_user.delay(form.user.pk)
 
-            return Response(status=status.HTTP_204_NO_CONTENT)
+            data = None
+            status_code = status.HTTP_204_NO_CONTENT
+        else:
+            data = dict(list(form.errors.items()))
+            status_code = status.HTTP_400_BAD_REQUEST
 
-        return Response(dict(list(form.errors.items())), status=status.HTTP_400_BAD_REQUEST)
+        return Response(data, status=status_code)

@@ -1,14 +1,12 @@
 from django.db import models
-from six import python_2_unicode_compatible
 
 from helium.common.models import BaseModel
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.0.2'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 
-@python_2_unicode_compatible
 class BaseCalendar(BaseModel):
     title = models.CharField(help_text='A display name.',
                              max_length=255, db_index=True)
@@ -39,7 +37,7 @@ class BaseCalendar(BaseModel):
         ordering = ('start',)
 
     def __str__(self):  # pragma: no cover
-        return '{} ({})'.format(self.title, self.get_user().get_username())
+        return f'{self.title} ({self.get_user().get_username()})'
 
     @property
     def calendar_item_type(self):

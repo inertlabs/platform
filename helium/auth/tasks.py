@@ -1,15 +1,17 @@
 import logging
+from datetime import datetime, timedelta
 
+import pytz
+from celery.schedules import crontab
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.urls import reverse
 
 from conf.celery import app
-from helium.common.utils import commonutils, metricutils
+from helium.common.utils import commonutils
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.8'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +19,7 @@ logger = logging.getLogger(__name__)
 @app.task
 def send_verification_email(email, username, verification_code):
     if settings.DISABLE_EMAILS:
-        logger.warning('Emails disabled. Verification code: {}'.format(verification_code))
+        logger.warning(f'Emails disabled. Verification code: {verification_code}')
         return
 
     commonutils.send_multipart_email('email/verification',
@@ -25,8 +27,7 @@ def send_verification_email(email, username, verification_code):
                                          'PROJECT_NAME': settings.PROJECT_NAME,
                                          'username': username,
                                          'verification_code': verification_code,
-                                         'site_url': settings.PLATFORM_HOST,
-                                         'verify_url': reverse('verify'),
+                                         'verify_url': f"{settings.PROJECT_APP_HOST}/verify",
                                      },
                                      'Verify Your Email Address with Helium', [email])
 
@@ -40,8 +41,7 @@ def send_registration_email(email):
     commonutils.send_multipart_email('email/register',
                                      {
                                          'PROJECT_NAME': settings.PROJECT_NAME,
-                                         'site_url': settings.PLATFORM_HOST,
-                                         'login_url': reverse('login'),
+                                         'login_url': f"{settings.PROJECT_APP_HOST}/login",
                                      },
                                      'Welcome to Helium', [email], [settings.DEFAULT_FROM_EMAIL])
 
@@ -49,17 +49,14 @@ def send_registration_email(email):
 @app.task
 def send_password_reset_email(email, temp_password):
     if settings.DISABLE_EMAILS:
-        logger.warning('Emails disabled. Reset password: {}'.format(temp_password))
+        logger.warning(f'Emails disabled. Reset password: {temp_password}')
         return
-
-    metricutils.increment('task.user.password-reset')
 
     commonutils.send_multipart_email('email/forgot',
                                      {
                                          'password': temp_password,
-                                         'site_url': settings.PLATFORM_HOST,
-                                         'settings_url': reverse('settings'),
-                                         'support_url': reverse('support'),
+                                         'settings': f"{settings.PROJECT_APP_HOST}/settings",
+                                         'support': f"{settings.PROJECT_APP_HOST}/support",
                                      },
                                      'Your Helium Password Has Been Reset', [email])
 
@@ -73,6 +70,20 @@ def delete_user(user_id):
 
         user.delete()
     except get_user_model().DoesNotExist:
-        logger.info('User {} does not exist. Nothing to do.'.format(user_id))
+        logger.info(f'User {user_id} does not exist. Nothing to do.')
 
         return
+
+
+@app.task
+def expire_auth_tokens():
+    from rest_framework.authtoken.models import Token
+
+    Token.objects.filter(
+        created__lte=datetime.now().replace(tzinfo=pytz.utc) - timedelta(days=settings.AUTH_TOKEN_TTL_DAYS)).delete()
+
+
+@app.on_after_finalize.connect
+def setup_periodic_tasks(sender, **kwargs):  # pragma: no cover
+    # Add schedule to check for expired auth tokens periodically
+    sender.add_periodic_task(crontab(hour=settings.AUTH_TOKEN_EXPIRE_FREQUENCY_HOUR, minute=0), expire_auth_tokens.s())

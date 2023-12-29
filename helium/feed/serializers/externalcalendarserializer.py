@@ -1,17 +1,14 @@
-from future.standard_library import install_aliases
-
-from helium.feed.services import icalexternalcalendarservice
-from helium.feed.services.icalexternalcalendarservice import HeliumICalError
-
-install_aliases()
 import logging
+
 from rest_framework import serializers
 
 from helium.feed.models import ExternalCalendar
+from helium.feed.services import icalexternalcalendarservice
+from helium.feed.services.icalexternalcalendarservice import HeliumICalError
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.2.0'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 logger = logging.getLogger(__name__)
 
@@ -37,12 +34,12 @@ class ExternalCalendarSerializer(serializers.ModelSerializer):
             try:
                 icalexternalcalendarservice.validate_url(url)
             except HeliumICalError:
-                logger.info("Unable to validate external ICAL URL {}, so disabling the calendar.")
+                logger.info(f"Unable to validate external ICAL URL {url}, so disabling the calendar.")
 
                 if self.instance:
                     self.instance.shown_on_calendar = False
                     self.instance.save()
-                else:
-                    attrs['shown_on_calendar'] = False
+
+                attrs['shown_on_calendar'] = False
 
         return attrs

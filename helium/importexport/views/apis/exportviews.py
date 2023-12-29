@@ -2,26 +2,24 @@ import logging
 
 from django.contrib.auth import get_user_model
 from django.http import HttpResponse
-from rest_framework.generics import GenericAPIView
-from rest_framework.mixins import RetrieveModelMixin
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.renderers import JSONRenderer
 from rest_framework.viewsets import ViewSet
 
-from helium.common.utils import metricutils
+from helium.common.views.views import HeliumAPIView
 from helium.feed.models import ExternalCalendar
 from helium.importexport.serializers.exportserializer import ExportSerializer
 from helium.planner.models import CourseGroup, Course, CourseSchedule, Category, MaterialGroup, Material, Event, \
     Homework, Reminder
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.7'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2019, Helium Edu"
+__version__ = "1.4.38"
 
 logger = logging.getLogger(__name__)
 
 
-class ExportView(ViewSet):
+class ExportResourceView(ViewSet, HeliumAPIView):
     """
     export_data:
     Return an export of all non-sensitive data for the user. The response will contain a `Content-Disposition` of
@@ -50,8 +48,6 @@ class ExportView(ViewSet):
         })
 
         json_str = JSONRenderer().render(serializer.data)
-
-        metricutils.increment('action.user.exported', request)
 
         response = HttpResponse(json_str, content_type='application/json; charset=utf-8')
         response['Filename'] = 'Helium_' + user.username + '.json'

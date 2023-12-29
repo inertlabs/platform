@@ -2,18 +2,16 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import models
-from six import python_2_unicode_compatible
 
 from helium.common import enums
 from helium.common.models import BaseModel
 from helium.planner.managers.remindermanager import ReminderManager
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.2.0'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 
-@python_2_unicode_compatible
 class Reminder(BaseModel):
     title = models.CharField(help_text='A display name.',
                              max_length=255, db_index=True)
@@ -40,7 +38,7 @@ class Reminder(BaseModel):
     event = models.ForeignKey('Event', help_text='The event with which to associate.',
                               related_name='reminders', blank=True, null=True, on_delete=models.CASCADE)
 
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='reminders', db_index=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='reminders', on_delete=models.CASCADE)
 
     objects = ReminderManager()
 
@@ -48,7 +46,7 @@ class Reminder(BaseModel):
         ordering = ('title',)
 
     def __str__(self):  # pragma: no cover
-        return '{} ({})'.format(self.title, self.get_user().get_username())
+        return f'{self.title} ({self.get_user().get_username()})'
 
     def get_user(self):
         return self.user
@@ -66,4 +64,4 @@ class Reminder(BaseModel):
             self.start_of_range = calendar_item.start - timedelta(
                 **{enums.REMINDER_OFFSET_TYPE_CHOICES[self.offset_type][1]: int(self.offset)})
 
-        super(Reminder, self).save(*args, **kwargs)
+        super().save(*args, **kwargs)

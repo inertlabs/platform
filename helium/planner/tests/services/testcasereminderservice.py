@@ -1,6 +1,6 @@
 import datetime
+from unittest import mock
 
-import mock
 import pytz
 from django.test import TestCase
 
@@ -10,14 +10,14 @@ from helium.planner.models import Reminder
 from helium.planner.services import reminderservice
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, homeworkhelper, eventhelper, reminderhelper
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.3.8'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2019, Helium Edu"
+__version__ = "1.4.38"
 
 
 class TestCaseReminderService(TestCase):
     @mock.patch('helium.planner.tasks.commonutils.send_multipart_email')
-    def test_process_email_reminders(self, send_multipart_email):
+    def test_process_email_reminders(self, mock_send_multipart_email):
         # GIVEN
         user = userhelper.given_a_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
@@ -42,16 +42,16 @@ class TestCaseReminderService(TestCase):
         reminderservice.process_email_reminders()
 
         # THEN
-        self.assertEqual(send_multipart_email.call_count, 2)
+        self.assertEqual(mock_send_multipart_email.call_count, 2)
         self.assertTrue(Reminder.objects.get(pk=reminder1.pk).sent)
         self.assertTrue(Reminder.objects.get(pk=reminder2.pk).sent)
         self.assertFalse(Reminder.objects.get(pk=reminder3.pk).sent)
 
     @mock.patch('helium.common.tasks.send_sms')
-    def test_process_text_reminders(self, send_text):
+    def test_process_text_reminders(self, mock_send_sms):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        user.profile.phone = '555-5555'
+        user.profile.phone = '5555555'
         user.profile.phone_verified = True
         user.profile.save()
         course_group = coursegrouphelper.given_course_group_exists(user)
@@ -76,7 +76,7 @@ class TestCaseReminderService(TestCase):
         reminderservice.process_text_reminders()
 
         # THEN
-        self.assertEqual(send_text.call_count, 2)
+        self.assertEqual(mock_send_sms.call_count, 2)
         self.assertTrue(Reminder.objects.get(pk=reminder1.pk).sent)
         self.assertTrue(Reminder.objects.get(pk=reminder2.pk).sent)
         self.assertFalse(Reminder.objects.get(pk=reminder3.pk).sent)

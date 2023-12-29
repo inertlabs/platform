@@ -2,22 +2,21 @@ from django.conf import settings
 from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
-from six import python_2_unicode_compatible
 
 from helium.common.models import BaseModel
 from helium.common.utils.commonutils import HeliumError
+from helium.planner.managers.attachmentmanager import AttachmentManager
 from helium.planner.utils.attachmentutils import get_path_for_attachment
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.0.0'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 
 class AttachmentError(HeliumError):
     pass
 
 
-@python_2_unicode_compatible
 class Attachment(BaseModel):
     title = models.CharField(help_text='A display name.',
                              max_length=255, db_index=True)
@@ -38,11 +37,13 @@ class Attachment(BaseModel):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='attachments', on_delete=models.CASCADE)
 
+    objects = AttachmentManager()
+
     class Meta:
         ordering = ('title',)
 
     def __str__(self):  # pragma: no cover
-        return '{} ({})'.format(self.title, self.get_user().get_username())
+        return f'{self.title} ({self.get_user().get_username()})'
 
     def get_user(self):
         if self.course:
@@ -52,7 +53,7 @@ class Attachment(BaseModel):
         elif self.homework:
             return self.homework.get_user()
 
-        raise AttachmentError('Attachment {} is not associated with any models.'.format(self.pk))
+        raise AttachmentError(f'Attachment {self.pk} is not associated with any models.')
 
     def save(self, *args, **kwargs):
         """
@@ -60,7 +61,7 @@ class Attachment(BaseModel):
         """
         self.size = self.attachment.size if self.attachment else 0
 
-        super(Attachment, self).save(*args, **kwargs)
+        super().save(*args, **kwargs)
 
 
 @receiver(post_delete, sender=Attachment)

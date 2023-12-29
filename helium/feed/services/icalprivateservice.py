@@ -10,57 +10,57 @@ from helium.planner.models import Homework, Course
 from helium.planner.services import coursescheduleservice
 
 __author__ = "Alex Laird"
-__copyright__ = "Copyright 2018, Helium Edu"
-__version__ = '1.3.3'
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 logger = logging.getLogger(__name__)
 
 
-def __create_calendar(user):
+def _create_calendar(user):
     calendar = icalendar.Calendar()
 
-    calendar.add("PRODID", "-//Helium Edu//{}//EN".format(settings.PROJECT_VERSION))
+    calendar.add("PRODID", f"-//Helium Edu//{settings.PROJECT_VERSION}//EN")
     calendar.add("VERSION", "2.0")
     calendar.add("CALSCALE", "GREGORIAN")
     calendar.add("METHOD", "PUBLISH")
-    calendar.add("X-WR-CALNAME", "{} for {}".format(settings.PROJECT_NAME, user.username))
-    calendar.add("X-WR-CALDESC", "{} for {}".format(settings.PROJECT_NAME, user.username))
+    calendar.add("X-WR-CALNAME", f"{settings.PROJECT_NAME} for {user.username}")
+    calendar.add("X-WR-CALDESC", f"{settings.PROJECT_NAME} for {user.username}")
 
     return calendar
 
 
-def __create_event_description(event):
-    description = "Comments: {}".format(event.comments)
+def _create_event_description(event):
+    description = f"Comments: {event.comments}"
 
     if event.url:
-        description = "URL: {}\n".format(event.url) + description
+        description = f"URL: {event.url}\n" + description
 
     return description
 
 
-def __create_homework_description(homework):
+def _create_homework_description(homework):
     class_info = homework.course.title
     if homework.category and homework.category.title != "Uncategorized":
-        class_info = "{} for {}".format(homework.category.title, class_info)
+        class_info = f"{homework.category.title} for {class_info}"
     if homework.course.room:
-        class_info += " in {}".format(homework.course.room)
+        class_info += f" in {homework.course.room}"
 
     materials = []
     for material in homework.materials.iterator():
         materials.append(material.title)
 
-    description = "Class Info: {}\n".format(class_info)
+    description = f"Class Info: {class_info}\n"
 
     if len(materials) > 0:
-        description += "Materials: {}\n".format(",".join(materials))
+        description += f"Materials: {','.join(materials)}\n"
 
     if homework.url:
-        description += "URL: {}\n".format(homework.url)
+        description += f"URL: {homework.url}\n"
 
     if homework.completed and homework.current_grade != "-1/100":
-        description += "Grade: {}\n".format(homework.current_grade)
+        description += f"Grade: {homework.current_grade}\n"
 
-    description += "Comments: {}".format(homework.comments)
+    description += f"Comments: {homework.comments}"
 
     return description
 
@@ -72,15 +72,13 @@ def events_to_private_ical_feed(user):
     :param user: The user to generate an ICAL feed for.
     :return: An ICAL string of all the user's events.
     """
-    # TODO: responses should, in the future, be cached for at least a few minutes
-
     timezone.activate(pytz.timezone(user.settings.time_zone))
 
-    calendar = __create_calendar(user)
+    calendar = _create_calendar(user)
 
     for event in user.events.iterator():
         calendar_event = icalendar.Event()
-        calendar_event["UID"] = "he-{}-{}".format(user.pk, event.pk)
+        calendar_event["UID"] = f"he-{user.pk}-{event.pk}"
         calendar_event["SUMMARY"] = event.title
         calendar_event["DTSTAMP"] = icalendar.vDatetime(timezone.localtime(event.created_at))
         if not event.all_day:
@@ -89,7 +87,7 @@ def events_to_private_ical_feed(user):
         else:
             calendar_event["DTSTART"] = icalendar.vDate(event.start)
             calendar_event["DTEND"] = icalendar.vDate((event.end + datetime.timedelta(days=1)))
-        calendar_event["DESCRIPTION"] = __create_event_description(event)
+        calendar_event["DESCRIPTION"] = _create_event_description(event)
 
         calendar.add_component(calendar_event)
 
@@ -105,15 +103,13 @@ def homework_to_private_ical_feed(user):
     :param user: The user to generate an ICAL feed for.
     :return: An ICAL string of all the user's homework.
     """
-    # TODO: responses should, in the future, be cached for at least a few minutes
-
     timezone.activate(pytz.timezone(user.settings.time_zone))
 
-    calendar = __create_calendar(user)
+    calendar = _create_calendar(user)
 
     for homework in Homework.objects.for_user(user.pk).iterator():
         calendar_event = icalendar.Event()
-        calendar_event["UID"] = "he-{}-{}".format(user.pk, homework.pk)
+        calendar_event["UID"] = f"he-{user.pk}-{homework.pk}"
         calendar_event["SUMMARY"] = homework.title
         calendar_event["DTSTAMP"] = icalendar.vDatetime(timezone.localtime(homework.created_at))
         if not homework.all_day:
@@ -122,7 +118,7 @@ def homework_to_private_ical_feed(user):
         else:
             calendar_event["DTSTART"] = icalendar.vDate(homework.start)
             calendar_event["DTEND"] = icalendar.vDate((homework.end + datetime.timedelta(days=1)))
-        calendar_event["DESCRIPTION"] = __create_homework_description(homework)
+        calendar_event["DESCRIPTION"] = _create_homework_description(homework)
 
         calendar.add_component(calendar_event)
 
@@ -141,19 +137,17 @@ def courseschedules_to_private_ical_feed(user):
     :param user: The user to generate an ICAL feed for.
     :return: An ICAL string of all the user's course schedules.
     """
-    # TODO: responses should, in the future, be cached for at least a few minutes
-
-    calendar = __create_calendar(user)
+    calendar = _create_calendar(user)
 
     events = []
-    for course in Course.objects.for_user(user.pk):
+    for course in Course.objects.for_user(user.pk).iterator():
         events += coursescheduleservice.course_schedules_to_events(course, course.schedules)
 
     timezone.activate(pytz.timezone(user.settings.time_zone))
 
     for event in events:
         calendar_event = icalendar.Event()
-        calendar_event["UID"] = "he-{}-{}".format(user.pk, event.pk)
+        calendar_event["UID"] = f"he-{user.pk}-{event.pk}"
         calendar_event["SUMMARY"] = event.title
         calendar_event["DTSTAMP"] = icalendar.vDatetime(timezone.localtime(event.created_at))
         if not event.all_day:
@@ -162,7 +156,7 @@ def courseschedules_to_private_ical_feed(user):
         else:
             calendar_event["DTSTART"] = icalendar.vDate(event.start)
             calendar_event["DTEND"] = icalendar.vDate((event.end + datetime.timedelta(days=1)))
-        calendar_event["DESCRIPTION"] = __create_event_description(event)
+        calendar_event["DESCRIPTION"] = _create_event_description(event)
 
         calendar.add_component(calendar_event)
 

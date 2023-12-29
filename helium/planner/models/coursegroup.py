@@ -2,17 +2,15 @@ import datetime
 
 from django.conf import settings
 from django.db import models
-from six import python_2_unicode_compatible
 
 from helium.common.models import BaseModel
 from helium.planner.managers.coursegroupmanager import CourseGroupManager
 
-__author__ = 'Alex Laird'
-__copyright__ = 'Copyright 2018, Helium Edu'
-__version__ = '1.0.2'
+__author__ = "Alex Laird"
+__copyright__ = "Copyright 2021, Helium Edu"
+__version__ = "1.4.46"
 
 
-@python_2_unicode_compatible
 class CourseGroup(BaseModel):
     title = models.CharField(help_text='A display name.',
                              max_length=255, db_index=True)
@@ -37,10 +35,10 @@ class CourseGroup(BaseModel):
     objects = CourseGroupManager()
 
     class Meta:
-        ordering = ('start_date',)
+        ordering = ('start_date', 'title')
 
     def __str__(self):  # pragma: no cover
-        return '{} ({})'.format(self.title, self.get_user().get_username())
+        return f'{self.title} ({self.get_user().get_username()})'
 
     def get_user(self):
         return self.user

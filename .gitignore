@@ -5,13 +5,15 @@
 /static
 /media
 db.sqlite3
-db.test.sqlite3
+db.sqlite3-journal
 .coverage
 *.log
 .env
 .venv
-htmlcov
+_build
 docs/_build
 docs/_static
 docs/_templates
 celerybeat*
+maintenance_mode_state.txt
+src
