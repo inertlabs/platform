@@ -1,3 +1,7 @@
+__copyright__ = "Copyright (c) 2018 Helium Edu"
+__license__ = "MIT"
+__version__ = "1.5.3"
+
 import json
 from unittest import mock
 
@@ -8,10 +12,6 @@ from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
 from helium.common.services.phoneservice import HeliumPhoneError
-
-__author__ = "Alex Laird"
-__copyright__ = "Copyright 2019, Helium Edu"
-__version__ = "1.4.38"
 
 
 class TestCaseUserProfileViews(APITestCase):
@@ -29,9 +29,9 @@ class TestCaseUserProfileViews(APITestCase):
         for response in responses:
             self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    @mock.patch('helium.common.services.phoneservice.client.api.account.messages.create')
+    @mock.patch('helium.common.services.phoneservice._get_client')
     @mock.patch('helium.auth.serializers.userprofileserializer.verify_number', return_value='+15555555555')
-    def test_put_user_profile(self, mock_verify_number, mock_sms_messages_create):
+    def test_put_user_profile(self, mock_verify_number, mock_get_client):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         self.assertIsNone(user.profile.phone)
@@ -46,7 +46,7 @@ class TestCaseUserProfileViews(APITestCase):
 
         # THEN
         mock_verify_number.assert_called_once()
-        mock_sms_messages_create.assert_called_once()
+        mock_get_client.assert_called_once()
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsNone(response.data['phone'])
         self.assertEqual(response.data['phone_changing'], '+15555555555')

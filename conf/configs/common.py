@@ -2,16 +2,16 @@
 Settings common to all deployment methods.
 """
 
+__copyright__ = "Copyright 2024, Helium Edu"
+__license__ = "MIT"
+__version__ = "1.5.3"
+
 import os
 import socket
 
 from corsheaders.defaults import default_headers
 
 from conf.settings import PROJECT_ID
-
-__author__ = "Alex Laird"
-__copyright__ = "Copyright 2023, Helium Edu"
-__version__ = "1.4.58"
 
 # ############################
 # Project configuration
@@ -275,3 +275,7 @@ PIPELINE = {
 
 DATADOG_API_KEY = os.environ.get('PROJECT_DATADOG_API_KEY', None)
 DATADOG_APP_KEY = os.environ.get('PROJECT_DATADOG_APP_KEY', None)
+
+# Server
+
+USE_NGROK = os.environ.get("USE_NGROK", "False") == "True" and os.environ.get("RUN_MAIN", None) != "true"

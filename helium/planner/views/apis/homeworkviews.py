@@ -1,3 +1,7 @@
+__copyright__ = "Copyright (c) 2018 Helium Edu"
+__license__ = "MIT"
+__version__ = "1.5.1"
+
 import logging
 
 from django_filters.rest_framework import DjangoFilterBackend
@@ -15,10 +19,6 @@ from helium.planner.permissions import IsCourseGroupOwner, IsCourseOwner
 from helium.planner.schemas import SubCourseListSchema, HomeworkDetailSchema
 from helium.planner.serializers.homeworkserializer import HomeworkSerializer, HomeworkExtendedSerializer
 
-__author__ = "Alex Laird"
-__copyright__ = "Copyright 2021, Helium Edu"
-__version__ = "1.4.46"
-
 logger = logging.getLogger(__name__)
 
 
@@ -31,7 +31,7 @@ class UserHomeworkApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
     serializer_class = HomeworkExtendedSerializer
     permission_classes = (IsAuthenticated,)
     filter_backends = (DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter,)
-    filter_class = HomeworkFilter
+    filterset_class = HomeworkFilter
     search_fields = ('title', 'comments', 'category__title', 'course__title',)
     order_fields = ('title', 'start', 'completed', 'priority', 'category__title', 'course__title',)
     schema = SubCourseListSchema()
@@ -62,7 +62,7 @@ class CourseGroupCourseHomeworkApiListView(HeliumAPIView, ListModelMixin, Create
     """
     serializer_class = HomeworkSerializer
     permission_classes = (IsAuthenticated, IsCourseGroupOwner, IsCourseOwner)
-    filter_class = HomeworkFilter
+    filterset_class = HomeworkFilter
     schema = SubCourseListSchema()
 
     def get_queryset(self):
@@ -94,8 +94,8 @@ class CourseGroupCourseHomeworkApiListView(HeliumAPIView, ListModelMixin, Create
 
         response = self.create(request, *args, **kwargs)
 
-        logger.info('Category {} created in Course {} for user {}'.format(response.data['id'], kwargs['course'],
-                                                                          request.user.get_username()))
+        logger.info(
+            f"Category {response.data['id']} created in Course {kwargs['course']} for user {request.user.get_username()}")
 
         return response
 

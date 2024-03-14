@@ -1,3 +1,7 @@
+__copyright__ = "Copyright (c) 2018 Helium Edu"
+__license__ = "MIT"
+__version__ = "1.5.1"
+
 import logging
 
 from rest_framework.mixins import RetrieveModelMixin, DestroyModelMixin, CreateModelMixin, \
@@ -11,10 +15,6 @@ from helium.planner.filters import ReminderFilter
 from helium.planner.models import Reminder
 from helium.planner.schemas import ReminderDetailSchema
 from helium.planner.serializers.reminderserializer import ReminderSerializer, ReminderExtendedSerializer
-
-__author__ = "Alex Laird"
-__copyright__ = "Copyright 2021, Helium Edu"
-__version__ = "1.4.46"
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ class RemindersApiListView(HeliumAPIView, CreateModelMixin, ListModelMixin):
     """
     serializer_class = ReminderSerializer
     permission_classes = (IsAuthenticated,)
-    filter_class = ReminderFilter
+    filterset_class = ReminderFilter
 
     def get_queryset(self):
         if hasattr(self.request, 'user'):

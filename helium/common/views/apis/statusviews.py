@@ -1,3 +1,7 @@
+__copyright__ = "Copyright (c) 2018 Helium Edu"
+__license__ = "MIT"
+__version__ = "1.5.1"
+
 import copy
 import sys
 import time
@@ -5,16 +9,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 import psutil
 from django.http import JsonResponse
-from django.utils.translation import ugettext_lazy as _
+from django.utils.decorators import method_decorator
+from django.utils.translation import gettext_lazy as _
 from django.views.decorators.cache import never_cache
 from health_check.contrib.psutil.backends import MemoryUsage, DiskUsage
 from health_check.plugins import plugin_dir
 from rest_framework import status
 from rest_framework.viewsets import ViewSet
-
-__author__ = "Alex Laird"
-__copyright__ = "Copyright 2021, Helium Edu"
-__version__ = "1.4.46"
 
 
 def _run_checks(plugins):
@@ -59,7 +60,7 @@ class StatusResourceView(ViewSet):
     Check the status of the system and its dependencies.
     """
 
-    @never_cache
+    @method_decorator(never_cache)
     def status(self, request, *args, **kwargs):
         plugins = sorted((
             plugin_class(**copy.deepcopy(options))
@@ -87,7 +88,7 @@ class HealthResourceView(ViewSet):
     Check the health of this node and its dependencies.
     """
 
-    @never_cache
+    @method_decorator(never_cache)
     def health(self, request, *args, **kwargs):
         plugins = sorted((
             plugin_class(**copy.deepcopy(options))
