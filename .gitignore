@@ -9,11 +9,10 @@ db.sqlite3-journal
 .coverage
 *.log
 .env
-.venv
+venv
 build
 docs/_build
 docs/_static
 docs/_templates
 celerybeat*
-maintenance_mode_state.txt
 src

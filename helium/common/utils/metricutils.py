@@ -1,8 +1,7 @@
 __copyright__ = "Copyright (c) 2018 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.5.1"
+__version__ = "1.7.2"
 
-import os
 import re
 
 from django.conf import settings
@@ -23,7 +22,7 @@ if settings.DATADOG_API_KEY:
     from datadog import statsd as datadog_statsd
 
     DATADOG_METRICS = True
-    DATADOG_TAGS = [f"env:{os.environ.get('ENVIRONMENT')}"]
+    DATADOG_TAGS = [f"env:{settings.ENVIRONMENT}"]
 
 
 def increment(metric, request=None, ignore_staff=True, ignore_anonymous=False):

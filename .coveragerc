@@ -1,13 +1,14 @@
 [run]
 branch = True
 omit =
-    .venv/**
+    venv/**
     conf/**
     */admin.py
     */apps.py
     */schemas.py
     */tests/**
     */migrations/**
+    **/__init__.py
     helium/common/utils/metricutils.py
     helium/common/cache/locmemkeys.py
 

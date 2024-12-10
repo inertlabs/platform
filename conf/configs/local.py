@@ -4,13 +4,13 @@ Settings specific to a development environment using Django's `runserver` comman
 
 __copyright__ = "Copyright (c) 2018 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.6.4"
+__version__ = "1.7.10"
 
 import os
 import warnings
 
+from conf.configcache import config
 from conf.configs import common
-from conf.settings import PROJECT_ID
 
 # Define the base working directory of the application
 BASE_DIR = os.path.normpath(os.path.join(os.path.abspath(os.path.dirname(__file__)), '..', '..'))
@@ -37,7 +37,7 @@ TEMPLATES[0]['OPTIONS']['context_processors'] += (
 
 # Project configuration
 
-SERVE_LOCAL = os.environ.get('PROJECT_SERVE_LOCAL', 'True') == 'True'
+SERVE_LOCAL = config('PROJECT_SERVE_LOCAL', 'True') == 'True'
 
 # Security
 
@@ -45,15 +45,9 @@ INTERNAL_IPS = (
     '127.0.0.1',
 )
 
-ALLOWED_HOSTS = common.ALLOWED_HOSTS + [
-    '.ngrok.io',
-    '.ngrok.app'
-]
+ALLOWED_HOSTS = common.ALLOWED_HOSTS
 
-CSRF_TRUSTED_ORIGINS = common.CSRF_TRUSTED_ORIGINS + [
-    'https://*.ngrok.io',
-    'https://*.ngrok.app'
-]
+CSRF_TRUSTED_ORIGINS = common.CSRF_TRUSTED_ORIGINS
 
 # Logging
 
@@ -93,7 +87,7 @@ LOGGING = {
             'handlers': ['console'],
             'level': 'ERROR',
         },
-        str(PROJECT_ID): {
+        'helium': {
             'handlers': ['console'],
             'level': 'DEBUG',
         }
@@ -106,7 +100,7 @@ warnings.filterwarnings('error', r"DateTimeField .* received a naive datetime", 
 
 # Cache
 
-if os.environ.get('USE_IN_MEMORY_CACHE', 'True') == 'True':
+if config('USE_IN_MEMORY_CACHE', 'True') == 'True':
     CACHES = {
         'default': {
             'BACKEND': 'helium.common.cache.locmemkeys.LocMemKeysCache',
@@ -121,7 +115,7 @@ else:
 
 # Database
 
-if os.environ.get('USE_IN_MEMORY_DB', 'True') == 'True':
+if config('USE_IN_MEMORY_DB', 'True') == 'True':
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
@@ -151,12 +145,15 @@ common.PIPELINE['JS_COMPRESSOR'] = None
 
 # Celery
 
-if os.environ.get('USE_IN_MEMORY_WORKER', 'True') == 'True':
+if config('USE_IN_MEMORY_WORKER', 'True') == 'True':
     CELERY_TASK_ALWAYS_EAGER = True
     CELERY_TASK_EAGER_PROPAGATES = True
+    CELERY_TASK_CALENDAR_SYNC_SOFT_TIME_LIMIT = 15
 else:
     from conf.configs import deploy
 
     CELERY_BROKER_URL = deploy.CELERY_BROKER_URL
     CELERY_RESULT_BACKEND = deploy.CELERY_RESULT_BACKEND
     CELERY_TASK_SOFT_TIME_LIMIT = deploy.CELERY_TASK_SOFT_TIME_LIMIT
+    CELERY_TASK_CALENDAR_SYNC_SOFT_TIME_LIMIT = deploy.CELERY_TASK_CALENDAR_SYNC_SOFT_TIME_LIMIT
+    CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = deploy.CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP
