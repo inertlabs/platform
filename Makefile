@@ -63,7 +63,7 @@ migrate: install
 test: install-dev
 	@( \
 		source $(PLATFORM_VENV)/bin/activate; \
-		coverage run manage.py test && coverage report && coverage html && coverage xml; \
+		coverage run -m pytest && coverage report && coverage html && coverage xml; \
 	)
 
 build-docker:
