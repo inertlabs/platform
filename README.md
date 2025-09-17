@@ -6,7 +6,12 @@
 [![Code Quality](https://app.codacy.com/project/badge/Grade/0cb1b256044e43739735987214f3a796)](https://app.codacy.com/gh/HeliumEdu/platform/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
 ![GitHub License](https://img.shields.io/github/license/heliumedu/platform)
 
-# Helium Platform Project
+# Helium Platform
+
+The backend `platform` for [Helium Edu](https://www.heliumedu.com/), which includes both API and worker functionality. Docs for
+integrating with the API can be found [here](https://api.heliumedu.com/docs/).
+
+Released container images are published to [Helium's AWS ECR](https://gallery.ecr.aws/heliumedu/).
 
 ## Prerequisites
 
@@ -24,6 +29,7 @@ This project is configured to work with a [Virtualenv](https://virtualenv.pypa.i
 for development includes [LocalStack](https://www.localstack.cloud/) to emulate AWS services locally.
 
 ## Development
+
 ### Docker Setup
 
 To provision the Docker container with the Python/Django `platform` build and all dependencies, execute:
@@ -34,19 +40,27 @@ bin/runserver
 
 This builds and starts two containers, one for the API (named `helium_platform_api`), and one for the Worker
 (named `helium_platform_worker`). Once running, the `platform` API is available at http://localhost:8000, and the
-`platform` Worker is running to execute async and scheduled tasks. The shell of containers can be accessed using their
-name, like:
+`platform` Worker is running to execute async and scheduled tasks.
+
+To create a superuser, you can run:
+
+```sh
+docker exec -it platform-api-1 python manage.py createsuperuser
+```
+
+A superuser extends a basic user (when you register from [the `frontend` website](http://localhost:3000/register)), and
+also has access to [the admin site](http://localhost:8000/admin).
+
+The shell of containers can be accessed using their name, like:
 
 ```shell
 docker exec -it platform-api-1 /bin/bash
 ```
 
-Inside the `platform` container, you can run Django commands against the app, like:
+#### Image Architecture
 
-```sh
-python manage.py migrate
-python manage.py createsuperuser
-```
+By default, the Docker image will be built for `linux/arm64`. To build a native image on an `x86` architecture
+instead, set `PLATFORM=amd64`.
 
 ### Project Information
 
@@ -86,8 +100,8 @@ make test
 ### Frontend
 
 The `frontend` is served from a separate repository and can be found [here](https://github.com/HeliumEdu/frontend#readme).
-Using Docker, the `frontend` and `platform` containers can be started alongside each other using to almost entirely
-emulate a prod-like environment locally using [the deploy project](https://github.com/HeliumEdu/deploy). For
+Using Docker, the `frontend` and `platform` containers can be started alongside each other to almost entirely
+emulate a `prod`-like environment locally using [the `deploy` project](https://github.com/HeliumEdu/deploy). For
 functionality that still requires Internet-connected external services (ex. emails and text messages), provision
 [the `dev-local` Terraform Workspace](https://github.com/HeliumEdu/deploy/tree/main/terraform/environments/dev-local),
 which is meant to work alongside local Docker development. 

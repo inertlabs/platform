@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2018 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.7.0"
+__version__ = "1.10.27"
 
 import json
 
@@ -117,6 +117,7 @@ class TestCaseMaterialViews(APITestCase):
         material_group1 = materialgrouphelper.given_material_group_exists(user)
         material_group2 = materialgrouphelper.given_material_group_exists(user)
         material = materialhelper.given_material_exists(material_group1, courses=[course1])
+        self.assertEqual(material.title, '📘 Test Material')
 
         # WHEN
         data = {
@@ -325,7 +326,7 @@ class TestCaseMaterialViews(APITestCase):
                 self.assertEqual(len(response.data), 0)
             else:
                 self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-                self.assertIn('not found', response.data['detail'].lower())
+                self.assertIn('matches the given query', response.data['detail'].lower())
 
     def test_courses_filter_query(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)

@@ -4,7 +4,7 @@ Settings specific to prod-like deployable code, reading values from system envir
 
 __copyright__ = "Copyright (c) 2018 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.7.21"
+__version__ = "1.10.21"
 
 import os
 import sys
@@ -46,6 +46,7 @@ SERVE_LOCAL = config('PROJECT_SERVE_LOCAL', 'False') == 'True'
 
 # Security
 
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
 
 if 'celery' not in sys.argv[0]:
@@ -156,6 +157,9 @@ DATABASES = {
         'HOST': config('PLATFORM_DB_HOST'),
         'USER': config('PLATFORM_DB_USER'),
         'PASSWORD': config('PLATFORM_DB_PASSWORD'),
+        'OPTIONS': {
+            'charset': 'utf8mb4',
+        },
     }
 }
 
@@ -190,7 +194,11 @@ else:
     STATICFILES_STORAGE = 'conf.storages.S3StaticPipelineStorage'
     AWS_STORAGE_BUCKET_NAME = f'heliumedu.{ENVIRONMENT}.static'
     AWS_S3_CUSTOM_DOMAIN = f'{S3_ENDPOINT_URL}/{AWS_STORAGE_BUCKET_NAME}'
-    STATIC_URL = f'https://{AWS_S3_CUSTOM_DOMAIN}/'
+    if 'local' in ENVIRONMENT:
+        AWS_S3_URL_PROTOCOL = "http:"
+        STATIC_URL = f'{AWS_S3_URL_PROTOCOL}//{AWS_S3_CUSTOM_DOMAIN}/'
+    else:
+        STATIC_URL = f'https://{AWS_S3_CUSTOM_DOMAIN}/'
 
     # Media
 
@@ -204,5 +212,5 @@ else:
 CELERY_BROKER_URL = config('PLATFORM_REDIS_HOST')
 CELERY_RESULT_BACKEND = config('PLATFORM_REDIS_HOST')
 CELERY_TASK_SOFT_TIME_LIMIT = config('PLATFORM_REDIS_TASK_TIMEOUT', 60)
-CELERY_TASK_CALENDAR_SYNC_SOFT_TIME_LIMIT = config('PLATFORM_REDIS_CALENDAR_SYNC_TASK_TIMEOUT', 60 * 5)
+CELERY_TASK_REINDEX_FEEDS_SOFT_TIME_LIMIT = config('PLATFORM_REDIS_TASK_REINDEX_FEEDS_TIMEOUT', 60 * 5)
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True

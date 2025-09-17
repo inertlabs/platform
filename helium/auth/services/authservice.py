@@ -1,10 +1,11 @@
 __copyright__ = "Copyright (c) 2018 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.5.1"
+__version__ = "1.10.33"
 
 import logging
 
 from django.contrib.auth import get_user_model
+from rest_framework import status
 from rest_framework.exceptions import ValidationError, NotFound
 from rest_framework.response import Response
 
@@ -20,7 +21,7 @@ def forgot_password(request):
     the email exists in the system or not, the same response "success" will be shown the user.
 
     :param request: the request being processed
-    :return: a 200 Response upon success
+    :return: a 204 Response upon success
     """
     if 'email' not in request.data:
         raise ValidationError("'email' is required")
@@ -43,7 +44,7 @@ def forgot_password(request):
     except get_user_model().DoesNotExist:
         logger.info(f'A visitor tried to reset the password for an unknown email address of {request.data["email"]}')
 
-    return Response()
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def verify_email(request):
@@ -51,7 +52,7 @@ def verify_email(request):
     Process the code for the given user, verifying their email address and marking them as active (if not already).
 
     :param request: the request being processed
-    :return: a 200 Response upon success
+    :return: a 204 Response upon success
     """
     if 'username' not in request.GET or 'code' not in request.GET:
         raise ValidationError("'username' and 'password' must be given as query parameters")
@@ -80,6 +81,6 @@ def verify_email(request):
 
             logger.info(f'Verified new email for user {user.username}')
 
-        return Response()
+        return Response(status=status.HTTP_204_NO_CONTENT)
     except get_user_model().DoesNotExist:
-        raise NotFound('User not found.')
+        raise NotFound('No User matches the given query.')

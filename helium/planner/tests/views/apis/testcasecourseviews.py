@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2018 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.7.0"
+__version__ = "1.10.27"
 
 import datetime
 import json
@@ -124,6 +124,7 @@ class TestCaseCourseViews(APITestCase):
         course_group1 = coursegrouphelper.given_course_group_exists(user)
         course_group2 = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group1)
+        self.assertEqual(course.title, '🧪 Test Course')
 
         # WHEN
         data = {
@@ -346,7 +347,7 @@ class TestCaseCourseViews(APITestCase):
                 self.assertEqual(len(response.data), 0)
             else:
                 self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-                self.assertIn('not found', response.data['detail'].lower())
+                self.assertIn('matches the given query', response.data['detail'].lower())
 
     def test_range_query(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)

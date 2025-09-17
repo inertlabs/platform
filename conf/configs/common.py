@@ -4,11 +4,11 @@ Settings common to all deployment methods.
 
 __copyright__ = "Copyright (c) 2018, Helium Edu"
 __license__ = "MIT"
-__version__ = "1.9.5"
+__version__ = "1.10.35"
 
 import os
 import socket
-import warnings
+from datetime import timedelta
 from urllib.parse import urlparse
 
 from corsheaders.defaults import default_headers
@@ -16,6 +16,7 @@ from corsheaders.defaults import default_headers
 from conf.configcache import config
 from conf.settings import PROJECT_ID
 from conf.utils import strip_www
+from helium.common import enums
 
 # ############################
 # Project configuration
@@ -53,6 +54,22 @@ TWILIO_ACCOUNT_SID = config('PLATFORM_TWILIO_ACCOUNT_SID')
 TWILIO_AUTH_TOKEN = config('PLATFORM_TWILIO_AUTH_TOKEN')
 TWILIO_SMS_FROM = config('PLATFORM_TWILIO_SMS_FROM')
 
+# Firebase
+
+FIREBASE_CREDENTIALS = {
+    'type': 'service_account',
+    'project_id': config('PLATFORM_FIREBASE_PROJECT_ID'),
+    'private_key_id': config('PLATFORM_FIREBASE_PRIVATE_KEY_ID'),
+    'private_key': config('PLATFORM_FIREBASE_PRIVATE_KEY').replace('\\n', '\n'),
+    'client_email': config('PLATFORM_FIREBASE_CLIENT_EMAIL'),
+    'client_id': config('PLATFORM_FIREBASE_CLIENT_ID'),
+    'auth_uri': 'https://accounts.google.com/o/oauth2/auth',
+    'token_uri': config('PLATFORM_FIREBASE_TOKEN_URI'),
+    'auth_provider_x509_cert_url': 'https://www.googleapis.com/oauth2/v1/certs',
+    'client_x509_cert_url': config('PLATFORM_FIREBASE_CLIENT_X509_CERT_URL'),
+    'universe_domain': 'googleapis.com'
+} if config('PLATFORM_FIREBASE_PROJECT_ID') else None
+
 #############################
 # Default lists for host-specific configurations
 #############################
@@ -72,7 +89,11 @@ INSTALLED_APPS = (
     # Third-party modules
     'pipeline',
     'rest_framework',
+    'rest_framework_simplejwt.token_blacklist',
+    # The legacy authtoken app can be removed once the frontend is migrated to use JWTs
     'rest_framework.authtoken',
+    'drf_spectacular',
+    'drf_spectacular_sidecar',
     'django_filters',
     'corsheaders',
     # Project modules
@@ -117,24 +138,26 @@ TEMPLATES = [{
 
 SERVE_LOCAL = False
 
-AUTH_TOKEN_EXPIRE_FREQUENCY_HOUR = 5
+AUTH_TOKEN_EXPIRY_HOUR = 5
 
 AUTH_TOKEN_TTL_DAYS = 30
 
 FEED_MAX_CACHEABLE_SIZE = 3000000
 
-# Cache feeds for 3 hours
-FEED_CACHE_TTL = 60 * 60 * 3
-# Refresh cache 10 mins before it expires
-FEED_CACHE_REFRESH_TTL = FEED_CACHE_TTL - (60 * 10)
+FEED_CACHE_TTL_SECONDS = 60 * 60 * 3
+# Refresh cache before it expires
+FEED_CACHE_REFRESH_TTL_SECONDS = FEED_CACHE_TTL_SECONDS - (60 * 10)
+REINDEX_FEED_FREQUENCY_SEC = 75
 
 DB_INTEGRITY_RETRIES = 2
 
 DB_INTEGRITY_RETRY_DELAY = 2
 
-REMINDERS_FREQUENCY_SEC = 30
+REMINDERS_FREQUENCY_SEC = 60
 
-EXTERNAL_CALENDAR_REINDEX_FREQUENCY_SEC = 60
+PURGE_UNVERIFIED_USERS_FREQUENCY_SEC = 60 * 60 * 12
+# Purge users that never finish setting up their account after 7 days
+UNVERIFIED_USER_TTL_DAYS = 7
 
 # Application definition
 
@@ -161,8 +184,8 @@ HEALTHCHECK_CELERY_TIMEOUT = 10
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework.authentication.SessionAuthentication',
-        'rest_framework.authentication.BasicAuthentication',
         'rest_framework.authentication.TokenAuthentication',
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
     'DEFAULT_THROTTLE_CLASSES': (
         'rest_framework.throttling.AnonRateThrottle',
@@ -173,7 +196,27 @@ REST_FRAMEWORK = {
         'user': '1000/min'
     },
     'DEFAULT_FILTER_BACKENDS': ('django_filters.rest_framework.DjangoFilterBackend',),
-    'DEFAULT_SCHEMA_CLASS': 'rest_framework.schemas.coreapi.AutoSchema'
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+}
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=int(config('PLATFORM_ACCESS_TOKEN_TTL_MINUTES', '15'))),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=int(config('PLATFORM_ACCESS_TOKEN_TTL_DAYS', '30'))),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': "Helium API Documentation",
+    'VERSION': PROJECT_VERSION,
+    'SERVE_INCLUDE_SCHEMA': False,
+    'SWAGGER_UI_DIST': 'SIDECAR',
+    'SWAGGER_UI_FAVICON_HREF': 'SIDECAR',
+    'ENUM_NAME_OVERRIDES': {
+        'ColorEnum': enums.ALLOWED_COLORS,
+        'ReminderOffsetTypeEnum': enums.REMINDER_OFFSET_TYPE_CHOICES,
+        'ReminderTypeEnum': enums.REMINDER_TYPE_CHOICES,
+    }
 }
 
 # Internationalization
@@ -199,6 +242,8 @@ MAX_UPLOAD_SIZE = 10485760
 # Email settings
 
 DISABLE_EMAILS = config('PROJECT_DISABLE_EMAILS', 'False') == 'True'
+DISABLE_TEXTS = config('PROJECT_DISABLE_TEXTS', 'False') == 'True'
+DISABLE_PUSH = config('PROJECT_DISABLE_PUSH', 'False') == 'True'
 
 ADMIN_EMAIL_ADDRESS = f'admin@{ENVIRONMENT_PREFIX}heliumedu.com'
 SERVER_EMAIL = ADMIN_EMAIL_ADDRESS
@@ -269,12 +314,6 @@ if 'local' in ENVIRONMENT:
 # Logging
 
 DEBUG = config('PLATFORM_DEBUG', 'False') == 'True'
-
-# Ignore warnings related to schema generation; this is related to DRF migrating to OpenAPI as its standard,
-# but this project still implements CoreAPI. If this project ever refactors to OpenAPI schemas, this
-# warnings filter can be removed: https://www.django-rest-framework.org/community/3.10-announcement/#continuing-to-use-coreapi
-warnings.filterwarnings('ignore', r"<class '.*'> is not compatible with schema generation",
-                        module=r'django_filters\.rest_framework')
 
 # Static files (CSS, JavaScript, Images)
 

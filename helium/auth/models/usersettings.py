@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2018 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.5.1"
+__version__ = "1.10.30"
 
 import logging
 import time
@@ -31,7 +31,7 @@ class UserSettings(BaseModel):
                                                default=True)
 
     events_color = models.CharField(
-        help_text='A valid hex color code choice to determine the color events will be shown on the calendar',
+        help_text='A valid hex color code choice to determine the color events will be shown on the calendar.',
         max_length=7, choices=enums.ALLOWED_COLORS, default='#ffad46')
 
     default_reminder_offset = models.PositiveIntegerField(help_text='The default offset when creating a new reminder.',
@@ -51,6 +51,9 @@ class UserSettings(BaseModel):
         default=True)
 
     private_slug = models.SlugField(blank=True, null=True)
+
+    mobile_default_view = models.PositiveIntegerField(help_text='A valid default mobile calendar view choice.',
+                                                      choices=enums.VIEW_CHOICES, default=enums.WEEK)
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, related_name='settings', on_delete=models.CASCADE)
 
