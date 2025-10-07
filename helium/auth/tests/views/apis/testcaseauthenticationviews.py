@@ -1,6 +1,6 @@
-__copyright__ = "Copyright (c) 2018 Helium Edu"
+__copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.10.32"
+__version__ = "1.11.54"
 
 import json
 
@@ -23,11 +23,11 @@ class TestCaseAuthenticationViews(TestCase):
         response = self.client.put(reverse('auth_user_resource_forgot'),
                                    json.dumps({'email': user.email}),
                                    content_type='application/json')
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
         temp_pass = response.context['password']
 
         # THEN
-        response = self.client.post(reverse('auth_legacy_token_resource_obtain'),
+        response = self.client.post(reverse('auth_token_obtain'),
                                     json.dumps({'username': user.get_username(), 'password': temp_pass}),
                                     content_type='application/json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -42,7 +42,7 @@ class TestCaseAuthenticationViews(TestCase):
                                    content_type='application/json')
 
         # WHEN
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
 
     def test_registration_success(self):
         # WHEN
@@ -58,11 +58,10 @@ class TestCaseAuthenticationViews(TestCase):
         # THEN
         self.assertEqual(response1.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response1.data['settings']['time_zone'], 'America/Chicago')
-        response2 = self.client.post(reverse('auth_legacy_token_resource_obtain'),
+        response2 = self.client.post(reverse('auth_token_obtain'),
                                      json.dumps({'username': 'my_test_user', 'password': 'test_pass_1!'}),
                                      content_type='application/json')
-        self.assertEqual(response2.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('account is not active', response2.data['non_field_errors'][0])
+        self.assertContains(response2, 'account is not active', status_code=status.HTTP_403_FORBIDDEN)
         user = get_user_model().objects.get(email='test@test.com')
         self.assertFalse(user.is_active)
         self.assertEqual(user.username, 'my_test_user')
@@ -84,6 +83,37 @@ class TestCaseAuthenticationViews(TestCase):
         self.assertFalse(get_user_model().objects.filter(username='my_test_user').exists())
         self.assertIn('email', response.data)
 
+    def test_registration_succeeds_reserved_usernames_in_helium_domain(self):
+        # WHEN
+        response1 = self.client.post(reverse('auth_user_resource_register'),
+                                     json.dumps({'email': 'heliumedu-cluster+1@heliumedu.dev',
+                                                 'username': 'heliumedu-cluster-1',
+                                                 'password': 'test_pass_1!',
+                                                 'time_zone': 'America/Chicago'}),
+                                     content_type='application/json')
+        response2 = self.client.post(reverse('auth_user_resource_register'),
+                                     json.dumps({'email': 'heliumedu-cluster+2@heliumedu.com',
+                                                 'username': 'heliumedu-cluster-2',
+                                                 'password': 'test_pass_1!',
+                                                 'time_zone': 'America/Chicago'}),
+                                     content_type='application/json')
+
+        # THEN
+        self.assertEqual(response1.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response2.status_code, status.HTTP_201_CREATED)
+
+    def test_registration_fails_reserved_username_not_in_helium_domain(self):
+        # WHEN
+        response = self.client.post(reverse('auth_user_resource_register'),
+                                    json.dumps({'email': 'test@otherdomain.com',
+                                                'username': 'heliumedu-cluster-1',
+                                                'password': 'test_pass_1!',
+                                                'time_zone': 'America/Chicago'}),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertContains(response, 'username is reserved', status_code=status.HTTP_400_BAD_REQUEST)
+
     def test_verification_success(self):
         # GIVEN
         user = userhelper.given_an_inactive_user_exists()
@@ -93,7 +123,7 @@ class TestCaseAuthenticationViews(TestCase):
             reverse('auth_user_resource_verify') + f'?username={user.username}&code={user.verification_code}')
 
         # THEN
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
         user = get_user_model().objects.get(email=user.email)
         self.assertEqual(get_user_model().objects.count(), 1)
         self.assertEqual(user.get_username(), 'test_user')

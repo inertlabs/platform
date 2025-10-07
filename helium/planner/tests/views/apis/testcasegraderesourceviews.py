@@ -1,6 +1,6 @@
-__copyright__ = "Copyright (c) 2018 Helium Edu"
+__copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.10.7"
+__version__ = "1.11.57"
 
 from django.urls import reverse
 from rest_framework import status
@@ -22,7 +22,7 @@ class TestCaseGradeResourceViews(APITestCase):
 
         # THEN
         for response in responses:
-            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_get_grades(self):
         # GIVEN
@@ -70,6 +70,7 @@ class TestCaseGradeResourceViews(APITestCase):
         self.assertIn('num_homework_graded', response.data['course_groups'][0])
 
         self.assertIn('title', response.data['course_groups'][0]['courses'][0])
+        self.assertIn('color', response.data['course_groups'][0]['courses'][0])
         self.assertEqual(float(response.data['course_groups'][0]['courses'][0]['overall_grade']), 62.5)
         self.assertIn('trend', response.data['course_groups'][0]['courses'][0])
         self.assertIn('num_homework_graded', response.data['course_groups'][0]['courses'][0])

@@ -1,6 +1,6 @@
-__copyright__ = "Copyright (c) 2018 Helium Edu"
+__copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.5.1"
+__version__ = "1.11.54"
 
 import logging
 
@@ -10,6 +10,7 @@ from helium.auth.models import UserProfile
 from helium.auth.utils.userutils import generate_phone_verification_code
 from helium.common.services.phoneservice import verify_number, HeliumPhoneError
 from helium.common.tasks import send_text
+from helium.common.utils import metricutils
 
 logger = logging.getLogger(__name__)
 
@@ -41,9 +42,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     def validate_phone_verification_code(self, phone_verification_code):
         """
-        Ensure the email the user isn't already taken by another user.
+        Ensure the phone verification code matches our records.
 
-        :param phone_verification_code: the new email address
+        :param phone_verification_code: the verification code
         """
         if phone_verification_code != self.instance.phone_verification_code:
             raise serializers.ValidationError("The verification code does not match our records")
@@ -54,6 +55,11 @@ class UserProfileSerializer(serializers.ModelSerializer):
         # Manually process fields that require shuffling before relying on the serializer's internals to save the rest
         if 'phone_verification_code' in validated_data and validated_data.get('phone_verification_code'):
             self.__process_phone_verification_code(instance, validated_data)
+
+            logger.debug(f"User {instance.user} has verified their phone number as {instance.phone}")
+
+            metricutils.increment('action.user.phone-changed', request=self.context.get('request'),
+                                  user=instance.user)
         elif 'phone' in validated_data and not validated_data.get('phone'):
             self.__clear_phone_fields(instance, validated_data)
         else:
@@ -89,4 +95,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
         if instance.phone != phone and phone:
             instance.phone_verification_code = generate_phone_verification_code()
 
-            send_text.delay(phone, f'Enter this verification code on Helium\'s "Settings" page: {instance.phone_verification_code}')
+            send_text.delay(phone,
+                            f'Enter this verification code on Helium\'s "Settings" page: {instance.phone_verification_code}')
+
+            logger.debug(f"Verification text with code \"{instance.phone_verification_code}\" sent to {instance.phone}")

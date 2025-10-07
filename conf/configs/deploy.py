@@ -2,9 +2,9 @@
 Settings specific to prod-like deployable code, reading values from system environment variables.
 """
 
-__copyright__ = "Copyright (c) 2018 Helium Edu"
+__copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.10.21"
+__version__ = "1.11.54"
 
 import os
 import sys
@@ -131,7 +131,7 @@ LOGGING = {
         },
         'helium': {
             'handlers': ['console', 'rollbar'],
-            'level': 'INFO',
+            'level': config('PLATFORM_LOG_LEVEL', 'INFO'),
         }
     }
 }
@@ -192,7 +192,7 @@ else:
     # Static
 
     STATICFILES_STORAGE = 'conf.storages.S3StaticPipelineStorage'
-    AWS_STORAGE_BUCKET_NAME = f'heliumedu.{ENVIRONMENT}.static'
+    AWS_STORAGE_BUCKET_NAME = f'heliumedu.{ENVIRONMENT}.platform.static'
     AWS_S3_CUSTOM_DOMAIN = f'{S3_ENDPOINT_URL}/{AWS_STORAGE_BUCKET_NAME}'
     if 'local' in ENVIRONMENT:
         AWS_S3_URL_PROTOCOL = "http:"

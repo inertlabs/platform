@@ -2,9 +2,9 @@
 Settings common to all deployment methods.
 """
 
-__copyright__ = "Copyright (c) 2018, Helium Edu"
+__copyright__ = "Copyright (c) 2025, Helium Edu"
 __license__ = "MIT"
-__version__ = "1.10.35"
+__version__ = "1.11.62"
 
 import os
 import socket
@@ -12,6 +12,7 @@ from datetime import timedelta
 from urllib.parse import urlparse
 
 from corsheaders.defaults import default_headers
+from django.core.exceptions import ImproperlyConfigured
 
 from conf.configcache import config
 from conf.settings import PROJECT_ID
@@ -90,8 +91,6 @@ INSTALLED_APPS = (
     'pipeline',
     'rest_framework',
     'rest_framework_simplejwt.token_blacklist',
-    # The legacy authtoken app can be removed once the frontend is migrated to use JWTs
-    'rest_framework.authtoken',
     'drf_spectacular',
     'drf_spectacular_sidecar',
     'django_filters',
@@ -112,6 +111,7 @@ MIDDLEWARE = (
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'helium.common.middleware.InternalServerErrorMiddleware',
 )
 
 TEMPLATES = [{
@@ -138,9 +138,7 @@ TEMPLATES = [{
 
 SERVE_LOCAL = False
 
-AUTH_TOKEN_EXPIRY_HOUR = 5
-
-AUTH_TOKEN_TTL_DAYS = 30
+REFRESH_TOKEN_PURGE_FREQUENCY_SEC = 60 * 60
 
 FEED_MAX_CACHEABLE_SIZE = 3000000
 
@@ -151,13 +149,15 @@ REINDEX_FEED_FREQUENCY_SEC = 75
 
 DB_INTEGRITY_RETRIES = 2
 
-DB_INTEGRITY_RETRY_DELAY = 2
+DB_INTEGRITY_RETRY_DELAY_SECS = 2
 
 REMINDERS_FREQUENCY_SEC = 60
 
 PURGE_UNVERIFIED_USERS_FREQUENCY_SEC = 60 * 60 * 12
-# Purge users that never finish setting up their account after 7 days
+# Purge users that never finish setting up their account
 UNVERIFIED_USER_TTL_DAYS = 7
+
+BLACKLIST_REFRESH_TOKEN_DELAY_SECS = 30
 
 # Application definition
 
@@ -172,8 +172,7 @@ WSGI_APPLICATION = 'conf.wsgi.application'
 
 HOSTNAME = socket.gethostname()
 
-SUPPORT_REDIRECT_URL = "https://github.com/HeliumEdu/platform/wiki"
-BUG_REPORT_REDIRECT_URL = "https://github.com/HeliumEdu/platform/issues/new?assignees=&labels=bug&projects=&template=bug-report.yml"
+SUPPORT_URL = f"https://support.{ENVIRONMENT_PREFIX}.heliumedu.com" if 'local' not in ENVIRONMENT else "https://support.heliumedu.com"
 
 # Healthcheck
 
@@ -183,8 +182,6 @@ HEALTHCHECK_CELERY_TIMEOUT = 10
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework.authentication.SessionAuthentication',
-        'rest_framework.authentication.TokenAuthentication',
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
     'DEFAULT_THROTTLE_CLASSES': (
@@ -199,9 +196,18 @@ REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
+ACCESS_TOKEN_TTL_MINUTES = int(config('PLATFORM_ACCESS_TOKEN_TTL_MINUTES', '16'))
+ACCESS_TOKEN_TTL_DAYS = int(config('PLATFORM_ACCESS_TOKEN_TTL_DAYS', '30'))
+
+if ACCESS_TOKEN_TTL_MINUTES < 3:
+    raise ImproperlyConfigured("ACCESS_TOKEN_TTL_MINUTES cannot be less than 3")
+
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=int(config('PLATFORM_ACCESS_TOKEN_TTL_MINUTES', '15'))),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=int(config('PLATFORM_ACCESS_TOKEN_TTL_DAYS', '30'))),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=ACCESS_TOKEN_TTL_MINUTES),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=ACCESS_TOKEN_TTL_DAYS),
+    'TOKEN_OBTAIN_SERIALIZER': 'helium.auth.serializers.tokenserializer.TokenObtainSerializer',
+    'TOKEN_REFRESH_SERIALIZER': 'helium.auth.serializers.tokenserializer.TokenRefreshSerializer',
+    'TOKEN_BLACKLIST_SERIALIZER': 'helium.auth.serializers.tokenserializer.TokenBlacklistSerializer',
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True
 }
@@ -245,7 +251,7 @@ DISABLE_EMAILS = config('PROJECT_DISABLE_EMAILS', 'False') == 'True'
 DISABLE_TEXTS = config('PROJECT_DISABLE_TEXTS', 'False') == 'True'
 DISABLE_PUSH = config('PROJECT_DISABLE_PUSH', 'False') == 'True'
 
-ADMIN_EMAIL_ADDRESS = f'admin@{ENVIRONMENT_PREFIX}heliumedu.com'
+ADMIN_EMAIL_ADDRESS = f'support@{ENVIRONMENT_PREFIX}heliumedu.com'
 SERVER_EMAIL = ADMIN_EMAIL_ADDRESS
 EMAIL_USE_TLS = True
 EMAIL_PORT = 587
@@ -345,8 +351,7 @@ PIPELINE = {
 
 # Metrics
 
-DATADOG_API_KEY = config('PROJECT_DATADOG_API_KEY')
-DATADOG_APP_KEY = config('PROJECT_DATADOG_APP_KEY')
+DATADOG_STATSD_HOST = config('PROJECT_DATADOG_STATSD_HOST', 'localhost')
 
 # Server
 

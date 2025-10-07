@@ -1,11 +1,12 @@
-__copyright__ = "Copyright (c) 2018 Helium Edu"
+__copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.10.34"
+__version__ = "1.11.61"
 
 import logging
 
 import pytz
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError
 from django.utils import timezone
 
@@ -23,33 +24,37 @@ logger = logging.getLogger(__name__)
 
 @app.task
 def recalculate_course_group_grade(course_group_id, retries=0):
-    metricutils.increment('task.grading.recalculate.course-group')
 
     # The instance may no longer exist by the time this request is processed, in which case we can simply and safely
     # skip it
     try:
-        gradingservice.recalculate_course_group_grade(CourseGroup.objects.get(pk=course_group_id))
+        course_group = CourseGroup.objects.get(pk=course_group_id)
+
+        metricutils.increment('task.grading.recalculate.course-group', user=course_group.user)
+        gradingservice.recalculate_course_group_grade(course_group)
     except IntegrityError as ex:  # pragma: no cover
         if retries < settings.DB_INTEGRITY_RETRIES:
             # This error is common when importing schedules, as async tasks may come in different orders
             logger.warning("Integrity error occurred, delaying before retrying `recalculate_course_group_grade` task")
 
             recalculate_course_group_grade.apply_async((course_group_id, retries + 1),
-                                                       countdown=settings.INTEGRITY_RETRY_BACKOFF)
+                                                       countdown=settings.DB_INTEGRITY_RETRY_DELAY_SECS)
         else:
             raise ex
+    except get_user_model().DoesNotExist:
+        logger.info(f"User does not exist. Nothing to do.")
     except CourseGroup.DoesNotExist:
         logger.info(f"CourseGroup {course_group_id} does not exist. Nothing to do.")
 
 
 @app.task
 def recalculate_course_grade(course_id, retries=0):
-    metricutils.increment('task.grading.recalculate.course')
-
     # The instance may no longer exist by the time this request is processed, in which case we can simply and safely
     # skip it
     try:
         course = Course.objects.get(pk=course_id)
+
+        metricutils.increment('task.grading.recalculate.course', user=course.get_user())
 
         gradingservice.recalculate_course_grade(course)
 
@@ -59,9 +64,12 @@ def recalculate_course_grade(course_id, retries=0):
             # This error is common when importing schedules, as async tasks may come in different orders
             logger.warning("Integrity error occurred, delaying before retrying `recalculate_course_grade` task")
 
-            recalculate_course_grade.apply_async((course_id, retries + 1), countdown=settings.INTEGRITY_RETRY_BACKOFF)
+            recalculate_course_grade.apply_async((course_id, retries + 1),
+                                                 countdown=settings.DB_INTEGRITY_RETRY_DELAY_SECS)
         else:
             raise ex
+    except get_user_model().DoesNotExist:
+        logger.info(f"User does not exist. Nothing to do.")
     except Course.DoesNotExist:
         logger.info(f"Course {course_id} does not exist. Nothing to do.")
 
@@ -82,21 +90,23 @@ def recalculate_category_grades_for_course(course_id, retries=0):
                 "Integrity error occurred, delaying before retrying `recalculate_category_grades_for_course` task")
 
             recalculate_category_grades_for_course.apply_async((course_id, retries + 1),
-                                                               countdown=settings.INTEGRITY_RETRY_BACKOFF)
+                                                               countdown=settings.DB_INTEGRITY_RETRY_DELAY_SECS)
         else:
             raise ex
+    except Category.DoesNotExist:
+        logger.info(f"Category does not exist. Nothing to do.")
     except Course.DoesNotExist:
         logger.info(f"Course {course_id} does not exist. Nothing to do.")
 
 
 @app.task
 def recalculate_category_grade(category_id, retries=0):
-    metricutils.increment('task.grading.recalculate.category')
-
     # The instance may no longer exist by the time this request is processed, in which case we can simply and safely
     # skip it
     try:
         category = Category.objects.get(pk=category_id)
+
+        metricutils.increment('task.grading.recalculate.category', user=category.get_user())
 
         gradingservice.recalculate_category_grade(category)
 
@@ -107,9 +117,15 @@ def recalculate_category_grade(category_id, retries=0):
             logger.warning("Integrity error occurred, delaying before retrying `recalculate_category_grade` task")
 
             recalculate_category_grade.apply_async((category_id, retries + 1),
-                                                   countdown=settings.INTEGRITY_RETRY_BACKOFF)
+                                                   countdown=settings.DB_INTEGRITY_RETRY_DELAY_SECS)
         else:
             raise ex
+    except get_user_model().DoesNotExist:
+        logger.info(f"User does not exist. Nothing to do.")
+    except CourseGroup.DoesNotExist:
+        logger.info(f"CourseGroup does not exist. Nothing to do.")
+    except Course.DoesNotExist:
+        logger.info(f"Course does not exist. Nothing to do.")
     except Category.DoesNotExist:
         logger.info(f"Category {category_id} does not exist. Nothing to do.")
 
@@ -181,31 +197,34 @@ def send_email_reminder(email, subject, reminder_id, calendar_item_id, calendar_
 
     timezone.activate(pytz.timezone(reminder.user.settings.time_zone))
 
-    start = timezone.localtime(calendar_item.start).strftime(
-        settings.NORMALIZED_DATE_FORMAT if calendar_item.all_day else settings.NORMALIZED_DATE_TIME_FORMAT)
-    end = timezone.localtime(calendar_item.end).strftime(
-        settings.NORMALIZED_DATE_FORMAT if calendar_item.all_day else settings.NORMALIZED_DATE_TIME_FORMAT)
-    normalized_datetime = f'{start} to {end}' if calendar_item.show_end_time else start
+    try:
+        start = timezone.localtime(calendar_item.start).strftime(
+            settings.NORMALIZED_DATE_FORMAT if calendar_item.all_day else settings.NORMALIZED_DATE_TIME_FORMAT)
+        end = timezone.localtime(calendar_item.end).strftime(
+            settings.NORMALIZED_DATE_FORMAT if calendar_item.all_day else settings.NORMALIZED_DATE_TIME_FORMAT)
+        normalized_datetime = f'{start} to {end}' if calendar_item.show_end_time else start
 
-    normalized_materials = None
-    if reminder.homework:
-        normalized_materials = calendar_item.materials.values_list('title', flat=True)
-        normalized_materials = ', '.join(normalized_materials)
+        normalized_materials = None
+        if reminder.homework:
+            normalized_materials = calendar_item.materials.values_list('title', flat=True)
+            normalized_materials = ', '.join(normalized_materials)
 
-    comments = calendar_item.comments if calendar_item.comments.strip() != '' else None
+        comments = calendar_item.comments if calendar_item.comments.strip() != '' else None
 
-    commonutils.send_multipart_email('email/reminder',
-                                     {
-                                         'PROJECT_NAME': settings.PROJECT_NAME,
-                                         'reminder': reminder,
-                                         'calendar_item': calendar_item,
-                                         'normalized_datetime': normalized_datetime,
-                                         'normalized_materials': normalized_materials,
-                                         'comments': comments,
-                                     },
-                                     subject, [email])
+        commonutils.send_multipart_email('email/reminder',
+                                         {
+                                             'PROJECT_NAME': settings.PROJECT_NAME,
+                                             'reminder': reminder,
+                                             'calendar_item': calendar_item,
+                                             'normalized_datetime': normalized_datetime,
+                                             'normalized_materials': normalized_materials,
+                                             'comments': comments,
+                                         },
+                                         subject, [email])
 
-    metricutils.increment('action.reminder.sent.email')
+        metricutils.increment('task.email.reminder.sent', user=reminder.user)
+    except:
+        logger.error("An unknown error occurred.", exc_info=True)
 
     timezone.deactivate()
 

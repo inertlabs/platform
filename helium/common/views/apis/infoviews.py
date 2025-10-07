@@ -1,6 +1,6 @@
-__copyright__ = "Copyright (c) 2018 Helium Edu"
+__copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.10.27"
+__version__ = "1.11.55"
 
 import logging
 
@@ -9,11 +9,12 @@ from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
 from helium.common.serializers.infoserializer import InfoSerializer
+from helium.common.views.views import HeliumAPIView
 
 logger = logging.getLogger(__name__)
 
 
-class InfoResourceView(GenericViewSet):
+class InfoResourceView(GenericViewSet, HeliumAPIView):
     serializer_class = InfoSerializer
 
     def info(self, request, *args, **kwargs):
@@ -25,8 +26,6 @@ class InfoResourceView(GenericViewSet):
             'tagline': settings.PROJECT_TAGLINE,
             'version': settings.PROJECT_VERSION,
             'support_email': settings.EMAIL_ADDRESS,
-            'support_url': settings.SUPPORT_REDIRECT_URL,
-            'bug_report_url': settings.BUG_REPORT_REDIRECT_URL,
             'max_upload_size': settings.MAX_UPLOAD_SIZE
         })
 

@@ -1,6 +1,6 @@
-__copyright__ = "Copyright (c) 2018 Helium Edu"
+__copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.7.0"
+__version__ = "1.11.54"
 
 import logging
 import re
@@ -9,6 +9,7 @@ from django.conf import settings
 from twilio.base.exceptions import TwilioRestException
 from twilio.rest import Client
 
+from helium.common.utils import metricutils
 from helium.common.utils.commonutils import HeliumError
 
 logger = logging.getLogger(__name__)
@@ -26,6 +27,10 @@ def send_sms(phone, message):
         from_=settings.TWILIO_SMS_FROM,
         body=message)
 
+    logger.debug(f"SMS sent to {phone}")
+
+    metricutils.increment('action.text.sent')
+
 
 def verify_number(phone):
     client = _get_client()
@@ -39,6 +44,8 @@ def verify_number(phone):
 
         return number.phone_number
     except TwilioRestException:
+        logger.info(f"Number {phone} did not pass validation")
+
         raise HeliumPhoneError("Oops, that looks like an invalid phone number.")
 
 

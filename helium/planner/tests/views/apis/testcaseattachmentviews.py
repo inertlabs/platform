@@ -1,6 +1,6 @@
-__copyright__ = "Copyright (c) 2018 Helium Edu"
+__copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.10.27"
+__version__ = "1.11.62"
 
 import os
 
@@ -34,7 +34,7 @@ class TestCaseAttachmentViews(APITestCase):
 
         # THEN
         for response in responses:
-            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_get_attachments(self):
         # GIVEN
@@ -271,7 +271,7 @@ class TestCaseAttachmentViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('details', response.data)
+        self.assertIn('error occurred', response.data['details'])
         self.assertEqual(Attachment.objects.count(), 0)
 
     def test_not_found(self):

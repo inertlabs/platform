@@ -1,6 +1,6 @@
-__copyright__ = "Copyright (c) 2018 Helium Edu"
+__copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.10.28"
+__version__ = "1.11.54"
 
 import json
 
@@ -26,7 +26,7 @@ class TestCaseUserViews(APITestCase):
 
         # THEN
         for response in responses:
-            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_get_user(self):
         # GIVEN
@@ -66,9 +66,7 @@ class TestCaseUserViews(APITestCase):
 
         # WHEN
         data = {
-            'username': 'new_username',
-            # Intentionally NOT changing these value
-            'email': user.email
+            'username': 'new_username'
         }
         response = self.client.put(reverse('auth_user_detail'), json.dumps(data),
                                    content_type='application/json')
@@ -91,9 +89,7 @@ class TestCaseUserViews(APITestCase):
 
         # WHEN
         data = {
-            'email': 'new@email.com',
-            # Intentionally NOT changing these value
-            'username': user.username
+            'email': 'new@email.com'
         }
         response = self.client.put(reverse('auth_user_detail'), json.dumps(data),
                                    content_type='application/json')
@@ -119,7 +115,7 @@ class TestCaseUserViews(APITestCase):
             reverse('auth_user_resource_verify') + f'?username={user.username}&code={user.verification_code}')
 
         # THEN
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
         user = get_user_model().objects.get(pk=user.id)
         self.assertEqual(user.email, 'new@email.com')
         self.assertIsNone(user.email_changing)
@@ -202,8 +198,7 @@ class TestCaseUserViews(APITestCase):
         # WHEN
         data = {
             # Trying to change username to match user1's email
-            'username': user1.username,
-            'email': user2.email
+            'username': user1.username
         }
         response = self.client.put(reverse('auth_user_detail'), json.dumps(data),
                                    content_type='application/json')
@@ -211,6 +206,20 @@ class TestCaseUserViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('username', response.data)
+
+    def test_reserved_username_not_in_helium_domain(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        data = {
+            'username': 'heliumedu-cluster-hello'
+        }
+        response = self.client.put(reverse('auth_user_detail'), json.dumps(data),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertContains(response, 'username is reserved', status_code=status.HTTP_400_BAD_REQUEST)
 
     def test_email_already_exists(self):
         # GIVEN
@@ -221,8 +230,7 @@ class TestCaseUserViews(APITestCase):
         # WHEN
         data = {
             # Trying to change email to match user1's email
-            'email': user1.email,
-            'username': user2.username
+            'email': user1.email
         }
         response = self.client.put(reverse('auth_user_detail'), json.dumps(data),
                                    content_type='application/json')
@@ -257,6 +265,60 @@ class TestCaseUserViews(APITestCase):
             'password': 'wrong_pass'
         }
         response = self.client.delete(reverse('auth_user_resource_delete'), json.dumps(data),
+                                      content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(get_user_model().objects.filter(pk=user.pk).exists())
+        self.assertTrue(UserSettings.objects.filter(user_id=user.pk).exists())
+        self.assertTrue(UserProfile.objects.filter(user_id=user.pk).exists())
+
+    def test_delete_user_inactive(self):
+        # GIVEN
+        user = userhelper.given_an_inactive_user_exists()
+
+        # WHEN
+        data = {
+            'username': user.username,
+            'password': 'test_pass_1!'
+        }
+        response = self.client.delete(reverse('auth_user_resource_delete_inactive'), json.dumps(data),
+                                      content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(get_user_model().objects.filter(pk=user.pk).exists())
+        self.assertFalse(UserSettings.objects.filter(user_id=user.pk).exists())
+        self.assertFalse(UserProfile.objects.filter(user_id=user.pk).exists())
+
+    def test_delete_user_inactive_fails_bad_request(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+
+        # WHEN
+        data = {
+            'username': user.username,
+            'password': 'wrong_pass'
+        }
+        response = self.client.delete(reverse('auth_user_resource_delete_inactive'), json.dumps(data),
+                                      content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(get_user_model().objects.filter(pk=user.pk).exists())
+        self.assertTrue(UserSettings.objects.filter(user_id=user.pk).exists())
+        self.assertTrue(UserProfile.objects.filter(user_id=user.pk).exists())
+
+    def test_delete_user_inactive_with_active_user(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+
+        # WHEN
+        data = {
+            'username': user.username,
+            'password': 'test_pass_1!'
+        }
+        response = self.client.delete(reverse('auth_user_resource_delete_inactive'), json.dumps(data),
                                       content_type='application/json')
 
         # THEN

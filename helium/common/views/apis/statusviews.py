@@ -1,6 +1,6 @@
-__copyright__ = "Copyright (c) 2018 Helium Edu"
+__copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.10.27"
+__version__ = "1.11.60"
 
 import copy
 import sys
@@ -12,12 +12,12 @@ from django.http import JsonResponse
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.cache import never_cache
-from rest_framework.serializers import BaseSerializer
+from rest_framework import status
+from rest_framework.viewsets import GenericViewSet
 
 from health_check.contrib.psutil.backends import MemoryUsage, DiskUsage
 from health_check.plugins import plugin_dir
-from rest_framework import status
-from rest_framework.viewsets import GenericViewSet
+from helium.common.views.views import HeliumAPIView
 
 
 def _run_checks(plugins):
@@ -56,7 +56,7 @@ def _build_components_status(plugins):
     return components, system_status
 
 
-class StatusResourceView(GenericViewSet):
+class StatusResourceView(GenericViewSet, HeliumAPIView):
     @method_decorator(never_cache)
     def status(self, request, *args, **kwargs):
         """
@@ -66,6 +66,10 @@ class StatusResourceView(GenericViewSet):
             plugin_class(**copy.deepcopy(options))
             for plugin_class, options in plugin_dir._registry
         ), key=lambda plugin: plugin.identifier())
+
+        plugins = [plugin for plugin in plugins if
+                   plugin.__class__.__name__ not in self.request.query_params or self.request.query_params.get(
+                       plugin.__class__.__name__) == 'true']
 
         errors = _run_checks(plugins)
 
@@ -82,7 +86,7 @@ class StatusResourceView(GenericViewSet):
         )
 
 
-class HealthResourceView(GenericViewSet):
+class HealthResourceView(GenericViewSet, HeliumAPIView):
     @method_decorator(never_cache)
     def health(self, request, *args, **kwargs):
         """

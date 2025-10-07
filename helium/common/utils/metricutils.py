@@ -1,94 +1,108 @@
-__copyright__ = "Copyright (c) 2018 Helium Edu"
+__copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.10.34"
+__version__ = "1.11.54"
 
+import logging
 import re
+import time
 
 from django.conf import settings
-from statsd.defaults.django import statsd
 
-DATADOG_METRICS = False
-DATADOG_TAGS = None
-if settings.DATADOG_API_KEY:
-    from datadog import initialize
+logger = logging.getLogger(__name__)
 
-    options = {
-        'api_key': settings.DATADOG_API_KEY,
-        'app_key': settings.DATADOG_APP_KEY
-    }
+from datadog import initialize, statsd
 
-    initialize(**options)
+initialize(statsd_host=settings.DATADOG_STATSD_HOST)
 
-    from datadog import statsd as datadog_statsd
-
-    DATADOG_METRICS = True
-    DATADOG_TAGS = [f"env:{settings.ENVIRONMENT}"]
+DATADOG_METRICS = True
+DATADOG_BASE_TAGS = [f"version:{settings.PROJECT_VERSION}", f"env:{settings.ENVIRONMENT}"]
 
 
-def increment(metric, request=None, ignore_staff=True, ignore_anonymous=False, value=1):
-    if request and ignore_staff and request.user.is_authenticated and request.user.is_staff:
-        return
+def increment(metric, request=None, response=None, user=None, value=1, extra_tags=None):
+    if user:
+        user = user
+    elif request and hasattr(request, 'user'):
+        user = request.user
+    else:
+        user = None
 
-    if request and ignore_anonymous and not request.user.is_authenticated:
-        return
+    try:
+        tags = DATADOG_BASE_TAGS.copy() + (extra_tags if extra_tags else [])
 
-    statsd.incr(f"platform.{metric}")
-    if DATADOG_METRICS:
-        datadog_statsd.increment(f"platform.{metric}", value=value, tags=DATADOG_TAGS)
+        if user:
+            tags.append(f"authenticated:{str(user.is_authenticated).lower()}")
+            if user.is_authenticated:
+                is_staff = user.is_staff or user.email.endswith("heliumedu.com") or user.email.endswith("heliumedu.dev")
+                tags.append(f"staff:{str(is_staff).lower()}")
+
+        if request:
+            tags.append(f"method:{request.method}")
+            if request.headers and 'User-Agent' in request.headers:
+                tags.append(f"user_agent:{request.headers.get('User-Agent')}")
+        if response:
+            tags.append(f"status_code:{response.status_code}")
+
+        metric_id = f"platform.{metric}"
+        statsd.increment(metric_id, value=value, tags=tags)
+
+        logger.debug(f"Metric: {metric_id} incremented {value}, with tags {tags}")
+    except Exception as e:
+        logger.error("An error occurred while emitting metrics", exc_info=True)
+
+
+def timing(metric, value, extra_tags=None):
+    try:
+        tags = DATADOG_BASE_TAGS.copy() + (extra_tags if extra_tags else [])
+
+        metric_id = f"platform.{metric}"
+        statsd.timing(metric_id, value=value, tags=tags)
+        logger.debug(f"Metric: {metric_id} took {value}ms, emitted with tags {tags}")
+    except Exception as e:
+        logger.error("An error occurred while emitting metrics", exc_info=True)
 
 
 def request_start(request):
-    metric_id = f"platform.request.{re.sub('[^a-zA-Z]+', '', request.path)}.{request.method}"
-    timer = statsd.timer(metric_id, rate=1)
-    timer.start()
+    try:
+        metric_id = f"request{re.sub('[^a-zA-Z.]+', '', request.path.replace('/', '.'))}".rstrip(".")
 
-    return {
-        'Request-Timer': timer,
-        'Request-Metric-ID': metric_id,
-        'Request-Metric-Start': int(round(timer._start_time * 1000))
-    }
+        return {
+            'Request-Metric-ID': metric_id,
+            'Request-Metric-Start': int(round(time.time() * 1000))
+        }
+    except Exception as e:
+        logger.error("An error occurred while emitting metrics", exc_info=True)
 
 
-def request_stop(metrics, response):
-    metrics['Request-Timer'].stop()
-    metrics['Request-Metric-Millis'] = metrics['Request-Timer'].ms
+def request_stop(metrics, request, response):
+    try:
+        metrics['Request-Metric-Millis'] = int(time.time() * 1000) - metrics['Request-Metric-Start']
 
-    statsd.incr(metrics['Request-Metric-ID'])
-    statsd.incr(f"{metrics['Request-Metric-ID']}.{response.status_code}")
+        increment(metrics['Request-Metric-ID'], request=request, response=response)
+        timing(metrics['Request-Metric-ID'], metrics['Request-Metric-Millis'])
 
-    if DATADOG_METRICS:
-        datadog_statsd.increment(metrics['Request-Metric-ID'], tags=DATADOG_TAGS)
-        datadog_statsd.increment(f"{metrics['Request-Metric-ID']}.{response.status_code}", tags=DATADOG_TAGS)
-
-        datadog_statsd.timing(metrics['Request-Metric-ID'] + ".time", metrics['Request-Timer'].ms, tags=DATADOG_TAGS)
-
-    metrics.pop('Request-Timer')
-
-    for name, value in metrics.items():
-        response.headers[name] = (name, str(value))
+        for name, value in metrics.items():
+            response.headers[name] = (name, str(value))
+    except Exception as e:
+        logger.error("An error occurred while emitting metrics", exc_info=True)
 
 
 def task_start(task_name):
-    metric_id = f"platform.task.{task_name}"
-    timer = statsd.timer(metric_id, rate=1)
-    timer.start()
+    try:
+        metric_id = f"task.{task_name}"
 
-    return {
-        'Task-Timer': timer,
-        'Task-Metric-ID': metric_id,
-        'Task-Metric-Start': int(round(timer._start_time * 1000))
-    }
+        return {
+            'Task-Metric-ID': metric_id,
+            'Task-Metric-Start': int(round(time.time() * 1000))
+        }
+    except Exception as e:
+        logger.error("An error occurred while emitting metrics", exc_info=True)
 
 
 def task_stop(metrics):
-    metrics['Task-Timer'].stop()
-    metrics['Task-Metric-Millis'] = metrics['Task-Timer'].ms
+    try:
+        metrics['Task-Metric-Millis'] = int(time.time() * 1000) - metrics['Task-Metric-Start']
 
-    statsd.incr(metrics['Task-Metric-ID'])
-
-    if DATADOG_METRICS:
-        datadog_statsd.increment(metrics['Task-Metric-ID'], tags=DATADOG_TAGS)
-
-        datadog_statsd.timing(metrics['Task-Metric-ID'] + ".time", metrics['Task-Timer'].ms, tags=DATADOG_TAGS)
-
-    metrics.pop('Task-Timer')
+        increment(metrics['Task-Metric-ID'])
+        timing(metrics['Task-Metric-ID'], metrics['Task-Metric-Millis'])
+    except Exception as e:
+        logger.error("An error occurred while emitting metrics", exc_info=True)
