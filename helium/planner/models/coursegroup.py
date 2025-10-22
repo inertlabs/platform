@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.11.54"
+__version__ = "1.13.29"
 
 import datetime
 
@@ -52,6 +52,10 @@ class CourseGroup(BaseModel):
         return (datetime.datetime.now().date() - self.start_date).days
 
     @property
+    def num_courses(self) -> int:
+        return self.courses.count()
+
+    @property
     def num_homework(self) -> int:
         return self.courses.num_homework()
 
@@ -62,3 +66,7 @@ class CourseGroup(BaseModel):
     @property
     def num_homework_graded(self) -> int:
         return self.courses.num_homework_graded()
+
+    @property
+    def num_attachments(self):
+        return self.courses.num_attachments()

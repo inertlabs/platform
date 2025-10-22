@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.12.30"
+__version__ = "1.13.4"
 
 import datetime
 import json
@@ -339,17 +339,24 @@ class TestCaseImportExportViews(APITestCase):
                                                 'time_zone': 'America/Chicago'}),
                                     content_type='application/json')
 
+        # GIVEN
+        adjusted_month = timezone.now().replace(month=timezone.now().month, day=1, hour=0, minute=0, second=0, microsecond=0)
+        days_ahead = 0 - adjusted_month.weekday()
+        if days_ahead < 0:
+            days_ahead += 7
+        first_monday = adjusted_month + datetime.timedelta(days_ahead)
+
         # THEN
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        start_of_month = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0) - relativedelta(
+        start_of_month = timezone.now().replace(day=first_monday.day, hour=0, minute=0, second=0, microsecond=0) - relativedelta(
             months=0)
         self.assertEqual(get_user_model().objects.count(), 1)
         self.assertEqual(CourseGroup.objects.count(), 1)
         self.assertEqual(Course.objects.count(), 2)
         self.assertEqual(CourseSchedule.objects.count(), 2)
         self.assertEqual(Category.objects.count(), 11)
-        self.assertEqual(MaterialGroup.objects.count(), 1)
-        self.assertEqual(Material.objects.count(), 4)
+        self.assertEqual(MaterialGroup.objects.count(), 2)
+        self.assertEqual(Material.objects.count(), 5)
         self.assertEqual(Homework.objects.count(), 22)
         self.assertEqual(Reminder.objects.count(), 5)
         self.assertEqual(Event.objects.count(), 0)
