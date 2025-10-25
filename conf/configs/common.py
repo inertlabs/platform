@@ -4,7 +4,7 @@ Settings common to all deployment methods.
 
 __copyright__ = "Copyright (c) 2025, Helium Edu"
 __license__ = "MIT"
-__version__ = "1.13.31"
+__version__ = "1.14.7"
 
 import os
 import socket
@@ -61,7 +61,7 @@ FIREBASE_CREDENTIALS = {
     'client_email': config('PLATFORM_FIREBASE_CLIENT_EMAIL'),
     'client_id': config('PLATFORM_FIREBASE_CLIENT_ID'),
     'auth_uri': 'https://accounts.google.com/o/oauth2/auth',
-    'token_uri': config('PLATFORM_FIREBASE_TOKEN_URI'),
+    'token_uri': 'https://oauth2.googleapis.com/token',
     'auth_provider_x509_cert_url': 'https://www.googleapis.com/oauth2/v1/certs',
     'client_x509_cert_url': config('PLATFORM_FIREBASE_CLIENT_X509_CERT_URL'),
     'universe_domain': 'googleapis.com'
@@ -324,7 +324,7 @@ if 'local' in ENVIRONMENT:
         'https://*.ngrok.dev'
     ]
     CORS_ALLOWED_ORIGIN_REGEXES = [
-        'https://\w+\.ngrok\.dev'
+        r"https://\w+\.ngrok\.dev"
     ]
 
 # Logging
