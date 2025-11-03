@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.13.7"
+__version__ = "1.15.14"
 
 import logging
 import time
@@ -32,6 +32,14 @@ class UserSettings(BaseModel):
 
     events_color = models.CharField(
         help_text='A valid hex color code choice to determine the color events will be shown on the calendar.',
+        max_length=7, choices=enums.ALLOWED_COLORS, default='#ff7537')
+
+    grade_color = models.CharField(
+        help_text='A valid hex color code choice to determine the color grade badges will be.',
+        max_length=7, choices=enums.ALLOWED_COLORS, default='#9a9cff')
+
+    material_color = models.CharField(
+        help_text='A valid hex color code choice to determine the color material badges will be.',
         max_length=7, choices=enums.ALLOWED_COLORS, default='#ffad46')
 
     default_reminder_offset = models.PositiveIntegerField(help_text='The default offset when creating a new reminder.',
@@ -39,7 +47,7 @@ class UserSettings(BaseModel):
 
     calendar_event_limit = models.BooleanField(
         help_text='Whether or not calendar events should collapse to "+ more" when a day is full.',
-        default=True)
+        default=False)
 
     default_reminder_offset_type = models.PositiveIntegerField(
         help_text='A valid default type of time offset choice when creating a new reminder.',

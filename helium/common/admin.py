@@ -1,10 +1,11 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.11.54"
+__version__ = "1.15.16"
 
 from django.conf import settings
 from django.contrib.admin import ModelAdmin
 from django.contrib.admin.sites import AdminSite
+from django_celery_results.models import TaskResult, GroupResult
 
 
 class PlatformAdminSite(AdminSite):
@@ -33,3 +34,13 @@ class BaseModelAdmin(ModelAdmin):
 
 # Instantiate the Admin site
 admin_site = PlatformAdminSite()
+
+
+class TaskResultAdmin(ModelAdmin):
+    list_display = ('task_id', 'task_name', 'date_done', 'status', 'worker')
+    list_filter = ('status', 'date_done')
+    search_fields = ('task_id', 'task_name')
+    ordering = ('-date_done',)
+
+
+admin_site.register(TaskResult, TaskResultAdmin)

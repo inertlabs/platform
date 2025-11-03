@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.13.29"
+__version__ = "1.15.15"
 
 from django import forms
 from django.contrib.admin import SimpleListFilter
@@ -8,6 +8,7 @@ from django.contrib.auth import admin, password_validation
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from django.core import exceptions
+from django.db.models import Q
 from rest_framework_simplejwt.token_blacklist.admin import OutstandingTokenAdmin, BlacklistedTokenAdmin
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
 
@@ -61,6 +62,29 @@ class HasWeightedGradingFilter(SimpleListFilter):
             return queryset
 
 
+class HasCourseScheduleFilter(SimpleListFilter):
+    title = 'Has Course Schedule'
+    parameter_name = 'has_course_schedule'
+
+    def lookups(self, request, model_admin):
+        return (
+            ('yes', 'Yes'),
+            ('no', 'No'),
+        )
+
+    def queryset(self, request, queryset):
+        if self.value() == 'yes':
+            return queryset.filter(
+                Q(course_groups__courses__schedules__isnull=False) & ~Q(
+                    course_groups__courses__schedules__days_of_week="0000000")).distinct()
+        elif self.value() == 'no':
+            return queryset.exclude(
+                Q(course_groups__courses__schedules__isnull=False) & ~Q(
+                    course_groups__courses__schedules__days_of_week="0000000")).distinct()
+        else:
+            return queryset
+
+
 class UserAdmin(admin.UserAdmin, BaseModelAdmin):
     form = UserChangeForm
     add_form = AdminUserCreationForm
@@ -68,8 +92,9 @@ class UserAdmin(admin.UserAdmin, BaseModelAdmin):
     list_display = ('email', 'username', 'created_at', 'last_login', 'num_course_groups', 'num_courses',
                     'num_homework', 'num_events', 'num_attachments', 'num_external_calendars', 'is_active')
     list_filter = ('is_active', 'profile__phone_verified', 'settings__default_view', 'settings__remember_filter_state',
-                   'settings__calendar_event_limit', 'settings__default_reminder_type', HasWeightedGradingFilter)
-    search_fields = ('email', 'username')
+                   'settings__calendar_event_limit', 'settings__default_reminder_type', HasWeightedGradingFilter,
+                   HasCourseScheduleFilter)
+    search_fields = ('id', 'email', 'username')
     ordering = ('-last_login',)
     add_fieldsets = (
         (None, {
@@ -88,7 +113,7 @@ class UserAdmin(admin.UserAdmin, BaseModelAdmin):
 
 class UserProfileAdmin(BaseModelAdmin):
     list_display = ['get_user', 'phone', 'phone_verified', 'get_last_login']
-    search_fields = ('user__email', 'user__username')
+    search_fields = ('user__id', 'user__email', 'user__username')
     ordering = ('-user__last_login',)
     readonly_fields = ('user',)
 
@@ -118,7 +143,7 @@ class UserSettingsAdmin(BaseModelAdmin):
                     'get_last_login']
     list_filter = ['default_view', 'week_starts_on', 'remember_filter_state', 'calendar_event_limit',
                    'default_reminder_type', 'receive_emails_from_admin']
-    search_fields = ('user__email', 'user__username')
+    search_fields = ('user__id', 'user__email', 'user__username')
     ordering = ('-user__last_login',)
     readonly_fields = ('user',)
 
@@ -145,15 +170,26 @@ class UserSettingsAdmin(BaseModelAdmin):
 
 class UserPushTokenAdmin(BaseModelAdmin):
     list_display = ['get_user', 'device_id', 'token', 'get_last_login']
-    search_fields = ('user__email', 'user__username')
+    search_fields = ('user__id', 'user__email', 'user__username')
     ordering = ('-user__last_login',)
-    readonly_fields = ('user',)
+    autocomplete_fields = ('user',)
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly_fields = super().get_readonly_fields(request, obj)
+
+        if obj:
+            return readonly_fields + self.readonly_fields + ('user',)
+
+        return readonly_fields + self.readonly_fields
 
     def get_user(self, obj):
-        if obj.user:
-            return obj.user.get_username()
+        if obj.get_user():
+            return obj.get_user().get_username()
         else:
             return ''
+
+    get_user.short_description = 'User'
+    get_user.admin_order_field = 'user__username'
 
     def get_last_login(self, obj):
         if obj.user:
@@ -161,10 +197,22 @@ class UserPushTokenAdmin(BaseModelAdmin):
         else:
             return ''
 
-    get_user.short_description = 'User'
-    get_user.admin_order_field = 'user__username'
     get_last_login.short_description = 'Last Login'
     get_last_login.admin_order_field = 'user__last_login'
+
+
+class HeliumBlacklistedTokenAdmin(BlacklistedTokenAdmin):
+    search_fields = ('token__jti', 'tokne__user__id', 'token__user__email', 'token__user__username')
+    ordering = ('-token__user__last_login',)
+    autocomplete_fields = ('token',)
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly_fields = super().get_readonly_fields(request, obj)
+
+        if obj:
+            return readonly_fields + self.readonly_fields + ('token',)
+
+        return readonly_fields + self.readonly_fields
 
 
 # Register the models in the Admin
@@ -173,4 +221,4 @@ admin_site.register(UserProfile, UserProfileAdmin)
 admin_site.register(UserSettings, UserSettingsAdmin)
 admin_site.register(UserPushToken, UserPushTokenAdmin)
 admin_site.register(OutstandingToken, OutstandingTokenAdmin)
-admin_site.register(BlacklistedToken, BlacklistedTokenAdmin)
+admin_site.register(BlacklistedToken, HeliumBlacklistedTokenAdmin)
