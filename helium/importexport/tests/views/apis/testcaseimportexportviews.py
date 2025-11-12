@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.15.19"
+__version__ = "1.16.24"
 
 import datetime
 import json
@@ -32,8 +32,8 @@ class TestCaseImportExportViews(APITestCase):
 
         # WHEN
         responses = [
-            self.client.get(reverse('importexport_resource_import')),
-            self.client.post(reverse('importexport_resource_export'))
+            self.client.get(reverse('importexport_import')),
+            self.client.post(reverse('importexport_export'))
         ]
 
         # THEN
@@ -50,7 +50,7 @@ class TestCaseImportExportViews(APITestCase):
                 'file[]': [fp]
             }
             response1 = self.client.post(
-                reverse('importexport_resource_import'),
+                reverse('importexport_import'),
                 data)
         self.assertEqual(response1.status_code, status.HTTP_200_OK)
         self.assertEqual(
@@ -63,7 +63,7 @@ class TestCaseImportExportViews(APITestCase):
                 'file[]': [fp]
             }
             response2 = self.client.post(
-                reverse('importexport_resource_import'),
+                reverse('importexport_import'),
                 data)
 
         # THEN
@@ -226,7 +226,7 @@ class TestCaseImportExportViews(APITestCase):
                 'file[]': [fp]
             }
             response = self.client.post(
-                reverse('importexport_resource_import'),
+                reverse('importexport_import'),
                 data)
 
         # THEN
@@ -253,7 +253,7 @@ class TestCaseImportExportViews(APITestCase):
                 'file[]': [fp]
             }
             response = self.client.post(
-                reverse('importexport_resource_import'),
+                reverse('importexport_import'),
                 data)
 
         # THEN
@@ -304,7 +304,7 @@ class TestCaseImportExportViews(APITestCase):
         reminder = reminderhelper.given_reminder_exists(user1, homework=homework1)
 
         # WHEN
-        response = self.client.get(reverse('importexport_resource_export'))
+        response = self.client.get(reverse('importexport_export'))
         data = json.loads(response.content.decode('utf-8'))
 
         # THEN
@@ -340,7 +340,8 @@ class TestCaseImportExportViews(APITestCase):
                                     content_type='application/json')
 
         # GIVEN
-        adjusted_month = timezone.now().replace(month=timezone.now().month, day=1, hour=0, minute=0, second=0, microsecond=0)
+        adjusted_month = timezone.now().replace(month=timezone.now().month - 1, day=1, hour=0, minute=0, second=0,
+                                                microsecond=0)
         days_ahead = 0 - adjusted_month.weekday()
         if days_ahead < 0:
             days_ahead += 7
@@ -348,34 +349,71 @@ class TestCaseImportExportViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        start_of_month = timezone.now().replace(day=first_monday.day, hour=0, minute=0, second=0, microsecond=0) - relativedelta(
-            months=0)
+        start_of_month = adjusted_month.replace(day=first_monday.day, hour=0, minute=0, second=0, microsecond=0)
         self.assertEqual(get_user_model().objects.count(), 1)
         self.assertEqual(CourseGroup.objects.count(), 1)
-        self.assertEqual(Course.objects.count(), 2)
-        self.assertEqual(CourseSchedule.objects.count(), 2)
-        self.assertEqual(Category.objects.count(), 11)
-        self.assertEqual(MaterialGroup.objects.count(), 2)
+        self.assertEqual(Course.objects.count(), 3)
+        self.assertEqual(CourseSchedule.objects.count(), 3)
+        self.assertEqual(Category.objects.count(), 15)
+        self.assertEqual(MaterialGroup.objects.count(), 3)
         self.assertEqual(Material.objects.count(), 5)
-        self.assertEqual(Homework.objects.count(), 22)
-        self.assertEqual(Reminder.objects.count(), 5)
-        self.assertEqual(Event.objects.count(), 0)
+        self.assertEqual(Homework.objects.count(), 53)
+        self.assertEqual(Reminder.objects.count(), 7)
+        self.assertEqual(Event.objects.count(), 9)
 
         homework1 = Homework.objects.all()[0]
-        reminder = Reminder.objects.all()[0]
         self.assertEqual(CourseGroup.objects.all()[0].start_date, start_of_month.date())
         self.assertEqual(Course.objects.all()[0].start_date, start_of_month.date())
         self.assertEqual(homework1.start.date(), homework1.course.start_date + datetime.timedelta(
             days=(homework1.start.date() - homework1.course.start_date).days))
-        self.assertEqual(reminder.start_of_range.date(), reminder.homework.start.date())
+        reminder = Reminder.objects.all()[2]
+        self.assertEqual(reminder.start_of_range.date(), reminder.event.start.date())
+
+        fourth_friday = first_monday + relativedelta(days=4, weeks=3)
+        event = Event.objects.all()[5]
+        self.assertEqual(event.start.date(), fourth_friday.date())
+        self.assertEqual(event.end.date(), fourth_friday.date() + relativedelta(days=3))
 
         course_group = CourseGroup.objects.all()[0]
         course = Course.objects.for_course_group(course_group.pk)[1]
-        category = Category.objects.for_course(course.pk)[2]
-        self.assertEqual(float(course_group.overall_grade), 86.2193)
-        self.assertEqual(round(float(course_group.trend), 10), -0.0004999191)
-        self.assertEqual(float(course.current_grade), 90.3571)
-        self.assertEqual(round(float(course.trend), 10), 0.0048988364)
-        self.assertEqual(float(category.average_grade), 91.5)
-        self.assertEqual(float(category.grade_by_weight), 13.725)
-        self.assertEqual(round(float(category.trend), 10), -0.0275)
+        category1 = Category.objects.for_course(course.pk)[2]
+        category2 = Category.objects.for_course(course.pk)[4]
+        self.assertEqual(float(course_group.overall_grade), 87.7934)
+        self.assertEqual(float(course_group.trend), 0.0010061923076923659)
+        self.assertEqual(float(course.current_grade), 89.0833)
+        self.assertEqual(float(course.trend), 0.006485167832167846)
+        self.assertEqual(float(category1.average_grade), 110)
+        self.assertEqual(float(category1.grade_by_weight), 16.5)
+        self.assertIsNone(category1.trend)
+        self.assertEqual(float(category2.average_grade), 87.6)
+        self.assertEqual(float(category2.grade_by_weight), 17.52)
+        self.assertEqual(float(category2.trend), 0.011699999999999875)
+
+    def test_import_exampleschedule(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self.client.post(reverse('importexport_import_exampleschedule'))
+
+        # GIVEN
+        adjusted_month = timezone.now().replace(month=timezone.now().month - 1, day=1, hour=0, minute=0, second=0,
+                                                microsecond=0)
+        days_ahead = 0 - adjusted_month.weekday()
+        if days_ahead < 0:
+            days_ahead += 7
+        first_monday = adjusted_month + datetime.timedelta(days_ahead)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        start_of_month = adjusted_month.replace(day=first_monday.day, hour=0, minute=0, second=0, microsecond=0)
+        self.assertEqual(get_user_model().objects.count(), 1)
+        self.assertEqual(CourseGroup.objects.count(), 1)
+        self.assertEqual(Course.objects.count(), 3)
+        self.assertEqual(CourseSchedule.objects.count(), 3)
+        self.assertEqual(Category.objects.count(), 15)
+        self.assertEqual(MaterialGroup.objects.count(), 3)
+        self.assertEqual(Material.objects.count(), 5)
+        self.assertEqual(Homework.objects.count(), 53)
+        self.assertEqual(Reminder.objects.count(), 7)
+        self.assertEqual(Event.objects.count(), 9)

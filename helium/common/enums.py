@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.15.0"
+__version__ = "1.16.9"
 
 PYTHON_TO_HELIUM_DAY_OF_WEEK = {0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 0}
 
@@ -225,31 +225,21 @@ REMINDER_OFFSET_TYPE_CHOICES = (
     (WEEKS, 'weeks')
 )
 
-ALLOWED_COLORS = (
-    ('#ac725e', '#ac725e'),
-    ('#d06b64', '#d06b64'),
-    ('#f83a22', '#f83a22'),
-    ('#fa573c', '#fa573c'),
-    ('#ff7537', '#ff7537'),
-    ('#ffad46', '#ffad46'),
-    ('#42d692', '#42d692'),
-    ('#16a765', '#16a765'),
-    ('#7bd148', '#7bd148'),
-    ('#b3dc6c', '#b3dc6c'),
-    ('#fad165', '#fad165'),
-    ('#92e1c0', '#92e1c0'),
-    ('#9fe1e7', '#9fe1e7'),
-    ('#9fc6e7', '#9fc6e7'),
-    ('#4986e7', '#4986e7'),
-    ('#9a9cff', '#9a9cff'),
-    ('#b99aff', '#b99aff'),
-    ('#c2c2c2', '#c2c2c2'),
-    ('#cabdbf', '#cabdbf'),
-    ('#cca6ac', '#cca6ac'),
-    ('#f691b2', '#f691b2'),
-    ('#cd74e6', '#cd74e6'),
-    ('#a47ae2', '#a47ae2'),
-    ('#555', '#555')
+PREFERRED_COLORS = (
+    "#EC6F92", "#E74674", "#E21D55",
+    "#B91846", "#901336", "#5E0C23",
+    "#DC7D50", "#D5602A", "#AF4F23",
+    "#7B3718", "#622C13", "#3C1B0C",
+    "#CFA25E", "#C48D3B", "#A17430",
+    "#7E5A26", "#5A411B", "#372810",
+    "#33FABE", "#06F9B0", "#05CC90",
+    "#049F71", "#037251", "#024B35",
+    "#5658D7", "#3033CF", "#282AA9",
+    "#1F2184", "#16175F", "#0D0E38",
+    "#C964B5", "#BD42A4", "#9B3687",
+    "#792A69", "#571E4C", "#3C1534",
+    "#C09BC0", "#AE7EAE", "#9D629D",
+    "#815181", "#643F64", "#553555"
 )
 
 OWNED = 0
@@ -279,6 +269,7 @@ USED_GOOD = 4
 USED_ACCEPTABLE = 5
 USED_POOR = 6
 BROKEN = 7
+DIGITAL = 8
 CONDITION_CHOICES = (
     (BRAND_NEW, 'Brand New'),
     (REFURBISHED, 'Refurbished'),
@@ -287,7 +278,8 @@ CONDITION_CHOICES = (
     (USED_GOOD, 'Used - Good'),
     (USED_ACCEPTABLE, 'Used - Acceptable'),
     (USED_POOR, 'Used - Poor'),
-    (BROKEN, 'Broken')
+    (BROKEN, 'Broken'),
+    (DIGITAL, 'Digital')
 )
 
 EVENT = 0
