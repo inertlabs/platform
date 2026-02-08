@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.16.18"
+__version__ = "1.17.82"
 
 import logging
 
@@ -73,22 +73,32 @@ class CourseGroupFilter(django_filters.FilterSet):
 
 
 class CourseFilter(django_filters.FilterSet):
+    shown_on_calendar = django_filters.BooleanFilter(method='filter_shown_on_calendar')
+
     class Meta:
         model = Course
         fields = {
             'start_date': ['exact', 'gte'],
             'end_date': ['exact', 'lte'],
-            'title': ['exact'],
+            'title': ['exact']
         }
+
+    def filter_shown_on_calendar(self, queryset, name, value):
+        return queryset.filter(course_group__shown_on_calendar=value)
 
 
 class CategoryFilter(django_filters.FilterSet):
+    shown_on_calendar = django_filters.BooleanFilter(method='filter_shown_on_calendar')
+
     class Meta:
         model = Category
         fields = {
             'course': ['exact'],
             'title': ['exact'],
         }
+
+    def filter_shown_on_calendar(self, queryset, name, value):
+        return queryset.filter(course__course_group__shown_on_calendar=value)
 
 
 class ReminderFilter(django_filters.FilterSet):
@@ -99,6 +109,7 @@ class ReminderFilter(django_filters.FilterSet):
             'homework': ['exact'],
             'type': ['exact'],
             'sent': ['exact'],
+            'dismissed': ['exact'],
             'start_of_range': ['lte'],
             'title': ['exact'],
         }
@@ -108,13 +119,19 @@ class MaterialGroupFilter(django_filters.FilterSet):
     class Meta:
         model = MaterialGroup
         fields = {
+            'shown_on_calendar': ['exact'],
             'title': ['exact'],
         }
 
 
 class MaterialFilter(django_filters.FilterSet):
+    shown_on_calendar = django_filters.BooleanFilter(method='filter_shown_on_calendar')
+
     class Meta:
         model = Material
         fields = {
             'title': ['exact'],
         }
+
+    def filter_shown_on_calendar(self, queryset, name, value):
+        return queryset.filter(material_group__shown_on_calendar=value)

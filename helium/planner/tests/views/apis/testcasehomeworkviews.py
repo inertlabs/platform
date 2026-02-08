@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.16.18"
+__version__ = "1.17.74"
 
 import datetime
 import json
@@ -225,7 +225,7 @@ class TestCaseHomeworkViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data, response.data | data)
-        homework = Homework.objects.get(pk=homework.pk)
+        homework.refresh_from_db()
         homeworkhelper.verify_homework_matches_data(self, homework, response.data)
 
     def test_update_start_before_end_fails(self):
@@ -270,7 +270,7 @@ class TestCaseHomeworkViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        homework = Homework.objects.get(pk=homework.pk)
+        homework.refresh_from_db()
         self.assertEqual(homework.start.isoformat(), parser.parse(data['start']).astimezone(timezone.utc).isoformat())
         self.assertEqual(homework.end.isoformat(), parser.parse(data['end']).astimezone(timezone.utc).isoformat())
 
@@ -296,7 +296,7 @@ class TestCaseHomeworkViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        homework = Homework.objects.get(pk=homework.pk)
+        homework.refresh_from_db()
 
         start = timezone.make_aware(parser.parse(data['start']), timezone.utc)
         end = timezone.make_aware(parser.parse(data['end']), timezone.utc)
@@ -544,10 +544,27 @@ class TestCaseHomeworkViews(APITestCase):
 
         response = self.client.get(
             reverse(
-                'planner_homework_list') + f'?start__gte={quote(homework2.start.isoformat())}&end__lt={quote(homework4.end.isoformat())}')
+                'planner_homework_list') + f'?from={quote(homework2.start.isoformat())}&to={quote(homework4.end.isoformat())}')
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 2)
+
+    def test_range_query_multiday(self):
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        homeworkhelper.given_homework_exists(course,
+                                             start=datetime.datetime(2025, 10, 31, 0, 0, 0,
+                                                                     tzinfo=timezone.utc),
+                                             end=datetime.datetime(2025, 11, 3, 0, 0, 0,
+                                                                   tzinfo=timezone.utc))
+
+        response = self.client.get(
+            reverse(
+                'planner_homework_list') + f'?from=2025-11-01T00:00:00Z&to=2025-11-02T00:00:00Z')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
 
     def test_title_search_query(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)

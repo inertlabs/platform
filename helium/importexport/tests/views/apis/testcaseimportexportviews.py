@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.16.24"
+__version__ = "1.17.74"
 
 import datetime
 import json
@@ -206,13 +206,15 @@ class TestCaseImportExportViews(APITestCase):
                                                                          'message': 'You need to do something now.',
                                                                          'start_of_range': '2017-05-08T15:45:00Z',
                                                                          'offset': 15, 'offset_type': 0, 'type': 2,
-                                                                         'sent': False, 'homework': homework[0].pk,
+                                                                         'sent': False, 'dismissed': False,
+                                                                         'homework': homework[0].pk,
                                                                          'event': None, 'user': user.pk})
         reminderhelper.verify_reminder_matches_data(self, reminders[3], {'id': 3, 'title': 'Test Homework Reminder',
                                                                          'message': 'You need to do something now.',
                                                                          'start_of_range': '2017-05-08T15:45Z',
                                                                          'offset': 15, 'offset_type': 0, 'type': 2,
-                                                                         'sent': False, 'homework': homework[2].pk,
+                                                                         'sent': False, 'dismissed': False,
+                                                                         'homework': homework[2].pk,
                                                                          'event': None, 'user': user.pk})
 
     def test_import_invalid_json(self):
@@ -308,12 +310,12 @@ class TestCaseImportExportViews(APITestCase):
         data = json.loads(response.content.decode('utf-8'))
 
         # THEN
-        course_group1 = CourseGroup.objects.get(pk=course_group1.pk)
-        course_group2 = CourseGroup.objects.get(pk=course_group2.pk)
-        course1 = Course.objects.get(pk=course1.pk)
-        course2 = Course.objects.get(pk=course2.pk)
-        category1 = Category.objects.get(pk=category1.pk)
-        category2 = Category.objects.get(pk=category2.pk)
+        course_group1.refresh_from_db()
+        course_group2.refresh_from_db()
+        course1.refresh_from_db()
+        course2.refresh_from_db()
+        category1.refresh_from_db()
+        category2.refresh_from_db()
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         externalcalendarhelper.verify_externalcalendar_matches_data(self, external_calendar,
                                                                     data['external_calendars'][0])
@@ -340,8 +342,15 @@ class TestCaseImportExportViews(APITestCase):
                                     content_type='application/json')
 
         # GIVEN
-        adjusted_month = timezone.now().replace(month=timezone.now().month - 1, day=1, hour=0, minute=0, second=0,
-                                                microsecond=0)
+        now = timezone.now()
+        adjusted_month = now.month - 1
+        adjusted_year = now.year
+        if adjusted_month == 0:
+            adjusted_month = 12
+            adjusted_year -= 1
+
+        adjusted_month = now.replace(year=adjusted_year, month=adjusted_month, day=1, hour=0, minute=0,
+                                     second=0, microsecond=0)
         days_ahead = 0 - adjusted_month.weekday()
         if days_ahead < 0:
             days_ahead += 7
@@ -366,11 +375,11 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(Course.objects.all()[0].start_date, start_of_month.date())
         self.assertEqual(homework1.start.date(), homework1.course.start_date + datetime.timedelta(
             days=(homework1.start.date() - homework1.course.start_date).days))
-        reminder = Reminder.objects.all()[2]
+        reminder = Reminder.objects.all()[1]
         self.assertEqual(reminder.start_of_range.date(), reminder.event.start.date())
 
         fourth_friday = first_monday + relativedelta(days=4, weeks=3)
-        event = Event.objects.all()[5]
+        event = Event.objects.all()[4]
         self.assertEqual(event.start.date(), fourth_friday.date())
         self.assertEqual(event.end.date(), fourth_friday.date() + relativedelta(days=3))
 
@@ -391,14 +400,21 @@ class TestCaseImportExportViews(APITestCase):
 
     def test_import_exampleschedule(self):
         # GIVEN
-        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
         # WHEN
         response = self.client.post(reverse('importexport_import_exampleschedule'))
 
+        now = timezone.now()
+        adjusted_month = now.month - 1
+        adjusted_year = now.year
+        if adjusted_month == 0:
+            adjusted_month = 12
+            adjusted_year -= 1
+
         # GIVEN
-        adjusted_month = timezone.now().replace(month=timezone.now().month - 1, day=1, hour=0, minute=0, second=0,
-                                                microsecond=0)
+        adjusted_month = now.replace(year=adjusted_year, month=adjusted_month, day=1, hour=0, minute=0, second=0,
+                                     microsecond=0)
         days_ahead = 0 - adjusted_month.weekday()
         if days_ahead < 0:
             days_ahead += 7
@@ -406,7 +422,7 @@ class TestCaseImportExportViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
-        start_of_month = adjusted_month.replace(day=first_monday.day, hour=0, minute=0, second=0, microsecond=0)
+        adjusted_month.replace(day=first_monday.day, hour=0, minute=0, second=0, microsecond=0)
         self.assertEqual(get_user_model().objects.count(), 1)
         self.assertEqual(CourseGroup.objects.count(), 1)
         self.assertEqual(Course.objects.count(), 3)

@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.15.21"
+__version__ = "1.17.74"
 
 import datetime
 import json
@@ -90,6 +90,7 @@ class TestCaseReminderViews(APITestCase):
             # Read-only fields, unused in the POST but used in the validation of this dict afterward
             'start_of_range': (event.start - timedelta(hours=1)).isoformat(),
             'sent': False,
+            'dismissed': False,
             'user': user.pk
         }
         response = self.client.post(reverse('planner_reminders_list'),
@@ -121,6 +122,7 @@ class TestCaseReminderViews(APITestCase):
             # Read-only fields, unused in the POST but used in the validation of this dict afterward
             'start_of_range': (homework.start - timedelta(hours=1)).isoformat(),
             'sent': False,
+            'dismissed': False,
             'user': user.pk
         }
         response = self.client.post(reverse('planner_reminders_list'),
@@ -219,7 +221,7 @@ class TestCaseReminderViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data, response.data | data)
-        reminder = Reminder.objects.get(pk=reminder.pk)
+        reminder.refresh_from_db()
         reminderhelper.verify_reminder_matches_data(self, reminder, response.data)
 
     def test_update_reminder_parent_updates(self):
@@ -340,7 +342,7 @@ class TestCaseReminderViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        reminder = Reminder.objects.get(pk=reminder.id)
+        reminder.refresh_from_db()
         self.assertEqual(reminder.start_of_range, start_of_range)
 
     def test_create_bad_data(self):

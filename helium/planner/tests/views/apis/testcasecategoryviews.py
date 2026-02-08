@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.11.54"
+__version__ = "1.17.74"
 
 import json
 
@@ -138,7 +138,7 @@ class TestCaseCategoryViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        category = Category.objects.get(pk=category.pk)
+        category.refresh_from_db()
         categoryhelper.verify_category_matches_data(self, category, response.data)
         self.assertEqual(response.data['num_homework'], 3)
         self.assertEqual(response.data['num_homework_graded'], 1)
@@ -166,7 +166,7 @@ class TestCaseCategoryViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data, response.data | data)
-        category = Category.objects.get(pk=category.pk)
+        category.refresh_from_db()
         categoryhelper.verify_category_matches_data(self, category, response.data)
 
     def test_update_category_exceeds_weight_course_100_fails(self):
@@ -210,6 +210,11 @@ class TestCaseCategoryViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Category.objects.filter(pk=category.pk).exists())
+
+        # Ensure "Uncategorized" was recreated
+        categories = Category.objects.all()
+        self.assertTrue(len(categories), 1)
+        self.assertEqual(categories[0].title, 'Uncategorized')
 
     def test_error_on_object_owned_by_another_user(self):
         # GIVEN
@@ -275,7 +280,7 @@ class TestCaseCategoryViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        category = Category.objects.get(pk=category.id)
+        category.refresh_from_db()
         self.assertEqual(category.average_grade, average_grade)
         self.assertEqual(category.grade_by_weight, grade_by_weight)
         self.assertEqual(category.trend, trend)

@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.16.15"
+__version__ = "1.17.19"
 
 import logging
 
@@ -10,13 +10,16 @@ from rest_framework.mixins import CreateModelMixin, ListModelMixin, UpdateModelM
 from rest_framework.permissions import IsAuthenticated
 
 from helium.common.permissions import IsOwner
-from helium.common.views.views import HeliumAPIView
+from helium.common.views.base import HeliumAPIView
 from helium.feed.models import ExternalCalendar
 from helium.feed.serializers.externalcalendarserializer import ExternalCalendarSerializer
 
 logger = logging.getLogger(__name__)
 
 
+@extend_schema(
+    tags=['feed.externalcalendar']
+)
 class ExternalCalendarsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
     serializer_class = ExternalCalendarSerializer
     permission_classes = (IsAuthenticated,)
@@ -57,6 +60,9 @@ class ExternalCalendarsApiListView(HeliumAPIView, ListModelMixin, CreateModelMix
         return response
 
 
+@extend_schema(
+    tags=['feed.externalcalendar']
+)
 class ExternalCalendarsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin):
     serializer_class = ExternalCalendarSerializer
     permission_classes = (IsAuthenticated, IsOwner,)

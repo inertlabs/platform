@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.16.18"
+__version__ = "1.17.74"
 
 import datetime
 import json
@@ -175,7 +175,7 @@ class TestCaseEventViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data, response.data | data)
-        event = Event.objects.get(pk=event.pk)
+        event.refresh_from_db()
         eventhelper.verify_event_matches_data(self, event, response.data)
 
     def test_update_start_before_end_fails(self):
@@ -214,7 +214,7 @@ class TestCaseEventViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        event = Event.objects.get(pk=event.pk)
+        event.refresh_from_db()
         self.assertEqual(event.start.isoformat(), parser.parse(data['start']).astimezone(timezone.utc).isoformat())
         self.assertEqual(event.end.isoformat(), parser.parse(data['end']).astimezone(timezone.utc).isoformat())
 
@@ -237,7 +237,7 @@ class TestCaseEventViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        event = Event.objects.get(pk=event.pk)
+        event.refresh_from_db()
 
         start = timezone.make_aware(parser.parse(data['start']), pytz.utc)
         end = timezone.make_aware(parser.parse(data['end']), pytz.utc)
@@ -350,11 +350,27 @@ class TestCaseEventViews(APITestCase):
         # WHEN
         response = self.client.get(
             reverse(
-                'planner_events_list') + f'?start__gte={quote(event2.start.isoformat())}&end__lt={quote(event4.end.isoformat())}')
+                'planner_events_list') + f'?from={quote(event2.start.isoformat())}&to={quote(event4.end.isoformat())}')
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 2)
+
+    def test_range_query_multiday(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        eventhelper.given_event_exists(user,
+                                       start=datetime.datetime(2025, 10, 31, 0, 0, 0, tzinfo=timezone.utc),
+                                       end=datetime.datetime(2025, 11, 2, 0, 0, 0, tzinfo=timezone.utc))
+
+        # WHEN
+        response = self.client.get(
+            reverse(
+                'planner_events_list') + f'?from=2025-11-01T00:00:00Z&to=2025-11-02T00:00:00Z')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
 
     def test_title_search_query(self):
         # GIVEN

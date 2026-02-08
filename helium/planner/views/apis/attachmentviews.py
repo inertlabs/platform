@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.11.62"
+__version__ = "1.17.19"
 
 import logging
 
@@ -12,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from helium.common.permissions import IsOwner
-from helium.common.views.views import HeliumAPIView
+from helium.common.views.base import HeliumAPIView
 from helium.planner import permissions
 from helium.planner.models import Attachment
 from helium.planner.serializers.attachmentserializer import AttachmentSerializer, AttachmentCreateSerializer
@@ -20,6 +20,9 @@ from helium.planner.serializers.attachmentserializer import AttachmentSerializer
 logger = logging.getLogger(__name__)
 
 
+@extend_schema(
+    tags=['planner.attachment']
+)
 class AttachmentsApiListView(HeliumAPIView, ListModelMixin):
     serializer_class = AttachmentSerializer
     permission_classes = (IsAuthenticated,)
@@ -92,6 +95,9 @@ class AttachmentsApiListView(HeliumAPIView, ListModelMixin):
             raise ValidationError({'details': 'An unknown error occurred.'})
 
 
+@extend_schema(
+    tags=['planner.attachment']
+)
 class AttachmentsApiDetailView(HeliumAPIView, RetrieveModelMixin, DestroyModelMixin):
     serializer_class = AttachmentSerializer
     permission_classes = (IsAuthenticated, IsOwner,)

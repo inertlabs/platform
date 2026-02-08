@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.16.13"
+__version__ = "1.17.68"
 
 import datetime
 import json
@@ -26,6 +26,7 @@ from helium.planner.serializers.materialgroupserializer import MaterialGroupSeri
 from helium.planner.serializers.materialserializer import MaterialSerializer
 from helium.planner.serializers.reminderserializer import ReminderSerializer
 from helium.planner.services import coursescheduleservice
+from helium.planner.services import reminderservice
 from helium.planner.tasks import adjust_reminder_times, recalculate_category_grade
 from helium.planner.views.apis.coursescheduleviews import CourseGroupCourseCourseSchedulesApiListView
 
@@ -269,25 +270,37 @@ def import_user(request, data, example_schedule=False):
     :param request: The request performing the import.
     :param data: The data that will be imported for the user.
     """
-    external_calendar_count = _import_external_calendars(data.get('external_calendars', []), request.user, example_schedule)
+    external_calendars = data.get('external_calendars', [])
+    external_calendar_count = _import_external_calendars(external_calendars, request.user,
+                                                         example_schedule) if external_calendars else 0
 
-    course_group_remap = _import_course_groups(data.get('course_groups', []), request.user, example_schedule)
+    course_groups = data.get('course_groups', [])
+    course_group_remap = _import_course_groups(course_groups, request.user, example_schedule) if course_groups else {}
 
-    course_remap = _import_courses(data.get('courses', []), course_group_remap)
+    courses = data.get('courses', [])
+    course_remap = _import_courses(courses, course_group_remap) if courses else {}
 
-    course_schedules_count = _import_course_schedules(data.get('course_schedules', []), course_remap)
+    course_schedules = data.get('course_schedules', [])
+    course_schedules_count = _import_course_schedules(course_schedules, course_remap) if course_schedules else 0
 
-    category_remap = _import_categories(data.get('categories', []), request, course_remap)
+    categories = data.get('categories', [])
+    category_remap = _import_categories(categories, request, course_remap) if categories else {}
 
-    material_group_remap = _import_material_groups(data.get('material_groups', []), request.user, example_schedule)
+    material_groups = data.get('material_groups', [])
+    material_group_remap = _import_material_groups(material_groups, request.user,
+                                                   example_schedule) if material_groups else {}
 
-    material_remap = _import_materials(data.get('materials', []), material_group_remap, course_remap)
+    materials = data.get('materials', [])
+    material_remap = _import_materials(materials, material_group_remap, course_remap) if materials else {}
 
-    event_remap = _import_events(data.get('events', []), request.user, example_schedule)
+    events = data.get('events', [])
+    event_remap = _import_events(events, request.user, example_schedule) if events else {}
 
-    homework_remap = _import_homework(data.get('homework', []), course_remap, category_remap, material_remap)
+    homework = data.get('homework', [])
+    homework_remap = _import_homework(homework, course_remap, category_remap, material_remap) if homework else {}
 
-    reminders_count = _import_reminders(data.get('reminders', []), request.user, event_remap, homework_remap)
+    reminders = data.get('reminders', [])
+    reminders_count = _import_reminders(reminders, request.user, event_remap, homework_remap) if reminders else 0
 
     metricutils.increment("user.import.schedule")
 
@@ -296,27 +309,37 @@ def import_user(request, data, example_schedule=False):
             reminders_count)
 
 
-def _adjust_schedule_relative_to(user, month):
+def _adjust_schedule_relative_to(user, adjust_month):
     timezone.activate(user.settings.time_zone)
 
+    now = timezone.now()
+    adjusted_month = now.month + adjust_month
+    adjusted_year = now.year
+    if adjusted_month == 0:
+        adjusted_month = 12
+        adjusted_year -= 1
+
     try:
-        adjusted_month = timezone.now().replace(month=month, day=1, hour=0, minute=0, second=0, microsecond=0)
+        adjusted_month = now.replace(year=adjusted_year, month=adjusted_month, day=1, hour=0, minute=0, second=0,
+                                     microsecond=0)
         days_ahead = 0 - adjusted_month.weekday()
         if days_ahead < 0:
             days_ahead += 7
         first_monday = adjusted_month + datetime.timedelta(days_ahead)
 
-        logger.info(f'Adjusting schedule relative to new month: {month}')
+        logger.info(f'Adjusting schedule relative to new month: {adjusted_month}')
         logger.info(f'Start of week adjusted ahead {days_ahead} days')
         logger.info(f'First Monday set to {first_monday}')
 
-        for course_group in CourseGroup.objects.for_user(user.pk).iterator():
+        for course_group in (CourseGroup.objects.for_user(user.pk)
+                .filter(example_schedule=True).iterator()):
             delta = (course_group.end_date - course_group.start_date).days
             CourseGroup.objects.filter(pk=course_group.pk).update(
                 start_date=first_monday,
                 end_date=first_monday + datetime.timedelta(days=delta))
 
-        for homework in Homework.objects.for_user(user.pk).iterator():
+        for homework in (Homework.objects.for_user(user.pk)
+                .filter(course__course_group__example_schedule=True).iterator()):
             course = homework.course
             start_delta = (homework.start.date() - course.start_date).days
             end_delta = (homework.end.date() - course.start_date).days
@@ -334,12 +357,21 @@ def _adjust_schedule_relative_to(user, month):
                     microsecond=0,
                     tzinfo=timezone.utc))
 
-            adjust_reminder_times.delay(homework.pk, homework.calendar_item_type)
+            adjust_reminder_times(homework.pk, homework.calendar_item_type)
 
-        for event in Event.objects.for_user(user.pk).iterator():
-            adjusted_month = event.start.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-            start_delta = (event.start.date() - adjusted_month.date()).days
-            end_delta = (event.end.date() - adjusted_month.date()).days
+        first_event_start = Event.objects.for_user(user.pk).filter(example_schedule=True).first().start
+
+        first_event_month = first_event_start.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        days_ahead = 0 - first_event_month.weekday()
+        if days_ahead < 0:
+            days_ahead += 7
+        first_event_monday = first_event_month + datetime.timedelta(days_ahead)
+        events_delta = (first_monday - first_event_monday).days
+
+        for event in (Event.objects.for_user(user.pk)
+                .filter(example_schedule=True).iterator()):
+            start_delta = (event.start.date() - first_monday.date()).days + events_delta
+            end_delta = (event.end.date() - first_monday.date()).days + events_delta
             Event.objects.filter(pk=event.pk).update(
                 start=(first_monday + datetime.timedelta(days=start_delta)).replace(
                     hour=event.start.time().hour,
@@ -354,9 +386,10 @@ def _adjust_schedule_relative_to(user, month):
                     microsecond=0,
                     tzinfo=timezone.utc))
 
-            adjust_reminder_times.delay(event.pk, event.calendar_item_type)
+            adjust_reminder_times(event.pk, event.calendar_item_type)
 
-        for course in Course.objects.for_user(user.pk).iterator():
+        for course in (Course.objects.for_user(user.pk)
+                .filter(course_group__example_schedule=True).iterator()):
             delta = (course.end_date - course.start_date).days
             Course.objects.filter(pk=course.pk).update(
                 start_date=first_monday,
@@ -384,10 +417,9 @@ def import_example_schedule(user):
 
         import_user(request, data, True)
 
-        adjusted_month = timezone.now().month - 1
-        if adjusted_month == 0:
-            adjusted_month = 12
-        _adjust_schedule_relative_to(user, adjusted_month)
+        _adjust_schedule_relative_to(user, -1)
+
+        reminderservice.process_push_reminders(True)
 
         for category in Category.objects.for_user(user.pk).iterator():
             recalculate_category_grade.delay(category.pk)

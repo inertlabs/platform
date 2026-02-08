@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.11.54"
+__version__ = "1.17.19"
 
 import logging
 
@@ -10,7 +10,7 @@ from rest_framework.mixins import ListModelMixin, CreateModelMixin, RetrieveMode
 from rest_framework.permissions import IsAuthenticated
 
 from helium.common.permissions import IsOwner
-from helium.common.views.views import HeliumAPIView
+from helium.common.views.base import HeliumAPIView
 from helium.planner.filters import CourseGroupFilter
 from helium.planner.models import CourseGroup
 from helium.planner.serializers.coursegroupserializer import CourseGroupSerializer
@@ -18,6 +18,9 @@ from helium.planner.serializers.coursegroupserializer import CourseGroupSerializ
 logger = logging.getLogger(__name__)
 
 
+@extend_schema(
+    tags=['planner.coursegroup']
+)
 class CourseGroupsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
     serializer_class = CourseGroupSerializer
     permission_classes = (IsAuthenticated,)
@@ -30,6 +33,9 @@ class CourseGroupsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
         else:
             return CourseGroup.objects.none()
 
+    @extend_schema(
+        tags=['planner.coursegroup', 'calendar.user']
+    )
     def get(self, request, *args, **kwargs):
         """
         Return a list of all course group instances for the authenticated user.
@@ -56,7 +62,9 @@ class CourseGroupsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
 
         return response
 
-
+@extend_schema(
+    tags=['planner.coursegroup']
+)
 class CourseGroupsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin):
     serializer_class = CourseGroupSerializer
     permission_classes = (IsAuthenticated, IsOwner,)

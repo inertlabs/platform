@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.16.15"
+__version__ = "1.17.68"
 
 import json
 import logging
@@ -12,9 +12,10 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ViewSet
 
 from helium.common.services import uploadfileservice
-from helium.common.views.views import HeliumAPIView
+from helium.common.views.base import HeliumAPIView
 from helium.importexport.serializers.importerializer import ImportSerializer
 from helium.importexport.services import importservice
+from helium.planner.services import reminderservice
 
 logger = logging.getLogger(__name__)
 
@@ -48,10 +49,17 @@ class ImportResourceView(ViewSet, HeliumAPIView):
                 json_str = uploadfileservice.read(upload).decode('utf-8')
                 data = json.loads(json_str)
 
+                if isinstance(data, list):
+                    raise ValidationError({
+                        'details': f'Invalid JSON structure: {upload}.'
+                    })
+
                 (external_calendar_count_file, course_groups_count_file, courses_count_file,
                  course_schedules_count_file, categories_count_file, material_groups_count_file, materials_count_file,
                  events_count_file, homework_count_file, reminders_count_file) = importservice.import_user(request,
                                                                                                            data)
+
+                reminderservice.process_push_reminders(True)
 
                 external_calendar_count += external_calendar_count_file
                 course_groups_count += course_groups_count_file

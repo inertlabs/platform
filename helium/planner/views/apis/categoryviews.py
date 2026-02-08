@@ -1,16 +1,17 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.11.54"
+__version__ = "1.17.70"
 
 import logging
 
 from drf_spectacular.utils import extend_schema
+from rest_framework.exceptions import ValidationError
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin, \
     CreateModelMixin
 from rest_framework.permissions import IsAuthenticated
 
 from helium.common.permissions import IsOwner
-from helium.common.views.views import HeliumAPIView
+from helium.common.views.base import HeliumAPIView
 from helium.planner.filters import CategoryFilter
 from helium.planner.models import Category
 from helium.planner.permissions import IsCourseOwner, IsCourseGroupOwner
@@ -19,6 +20,9 @@ from helium.planner.serializers.categoryserializer import CategorySerializer
 logger = logging.getLogger(__name__)
 
 
+@extend_schema(
+    tags=['planner.category', 'calendar.user']
+)
 class UserCategoriesApiListView(HeliumAPIView, ListModelMixin):
     serializer_class = CategorySerializer
     permission_classes = (IsAuthenticated,)
@@ -40,6 +44,9 @@ class UserCategoriesApiListView(HeliumAPIView, ListModelMixin):
         return response
 
 
+@extend_schema(
+    tags=['planner.category']
+)
 class CourseGroupCourseCategoriesApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
     serializer_class = CategorySerializer
     permission_classes = (IsAuthenticated, IsCourseGroupOwner, IsCourseOwner)
@@ -82,6 +89,9 @@ class CourseGroupCourseCategoriesApiListView(HeliumAPIView, ListModelMixin, Crea
         return response
 
 
+@extend_schema(
+    tags=['planner.category']
+)
 class CourseGroupCourseCategoriesApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin):
     serializer_class = CategorySerializer
     permission_classes = (IsAuthenticated, IsOwner, IsCourseGroupOwner, IsCourseOwner)
@@ -116,18 +126,30 @@ class CourseGroupCourseCategoriesApiDetailView(HeliumAPIView, RetrieveModelMixin
         Delete the given category instance.
         """
         category = self.get_object()
+
+        if category.title == 'Uncategorized':
+            raise ValidationError("The 'Uncategorized' category cannot be deleted")
+
         homework = list(category.homework.all())
 
-        response = self.destroy(request, *args, **kwargs)
+        uncategorized = None
+
+        if Category.objects.for_user(request.user.pk).for_course(category.course_id).count() == 1:
+            logger.info(f"One category remains, creating 'Uncategorized' proactively for {request.user.get_username()}")
+            uncategorized = Category.objects.get_uncategorized(category.course_id)
 
         if len(homework) > 0:
-            uncategorized = Category.objects.get_uncategorized(category.course_id)
+            if not uncategorized:
+                logger.info(f"Creating 'Uncategorized' to move Homework out of category being deleted for {request.user.get_username()}")
+                uncategorized = Category.objects.get_uncategorized(category.course_id)
             for h in homework:
                 h.category = uncategorized
                 h.save()
 
                 logger.info(
                     f'Homework {h.pk} category set to Uncategorized {uncategorized.pk} for user {request.user.get_username()}')
+
+        response = self.destroy(request, *args, **kwargs)
 
         logger.info(
             f"Category {kwargs['pk']} deleted from Course {kwargs['course']} for user {request.user.get_username()}")

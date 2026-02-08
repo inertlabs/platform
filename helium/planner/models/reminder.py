@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.16.0"
+__version__ = "1.17.54"
 
 from datetime import timedelta
 
@@ -32,6 +32,8 @@ class Reminder(BaseModel):
 
     sent = models.BooleanField(help_text='Whether the reminder has been sent.', default=False, db_index=True)
 
+    dismissed = models.BooleanField(help_text='Whether the reminder has been dismieed.', default=False, db_index=True)
+
     homework = models.ForeignKey('Homework', help_text='The homework with which to associate.',
                                  related_name='reminders', blank=True, null=True, on_delete=models.CASCADE)
 
@@ -43,7 +45,7 @@ class Reminder(BaseModel):
     objects = ReminderManager()
 
     class Meta:
-        ordering = ('title',)
+        ordering = ('start_of_range', 'title')
 
     def __str__(self):  # pragma: no cover
         return f'{self.title} ({self.get_user().get_username()})'

@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.11.54"
+__version__ = "1.17.66"
 
 from django.urls import path
 
@@ -9,8 +9,10 @@ from helium.planner.views.apis.categoryviews import UserCategoriesApiListView, C
     CourseGroupCourseCategoriesApiDetailView
 from helium.planner.views.apis.coursegroupviews import CourseGroupsApiDetailView
 from helium.planner.views.apis.coursegroupviews import CourseGroupsApiListView
-from helium.planner.views.apis.coursescheduleresourceviews import CourseScheduleAsEventsResourceView
-from helium.planner.views.apis.coursescheduleviews import CourseGroupCourseCourseSchedulesApiDetailView
+from helium.planner.views.apis.coursescheduleaseventsviews import CourseScheduleAsEventsListView, \
+    UserCourseScheduleAsEventsListView
+from helium.planner.views.apis.coursescheduleviews import CourseGroupCourseCourseSchedulesApiDetailView, \
+    UserCourseSchedulesApiListView
 from helium.planner.views.apis.coursescheduleviews import CourseGroupCourseCourseSchedulesApiListView
 from helium.planner.views.apis.courseviews import CourseGroupCoursesApiDetailView, CourseGroupCoursesApiListView, \
     UserCoursesApiListView
@@ -31,7 +33,9 @@ urlpatterns = [
     # Resource shortcuts
     path('planner/grades/', GradesApiResourceView.as_view(), name='planner_resource_grades'),
     path('planner/coursegroups/<int:course_group>/courses/<int:course>/courseschedules/events/',
-         CourseScheduleAsEventsResourceView.as_view(), name='planner_resource_courseschedules_events'),
+         CourseScheduleAsEventsListView.as_view(), name='planner_resource_courses_courseschedules_events'),
+    path('planner/courseschedules/events/', UserCourseScheduleAsEventsListView.as_view(),
+         name='planner_courseschedules_events'),
 
     # CourseGroup
     path('planner/coursegroups/', CourseGroupsApiListView.as_view(), name='planner_coursegroups_list'),
@@ -47,6 +51,7 @@ urlpatterns = [
          name='planner_coursegroups_courses_detail'),
 
     # CourseSchedule
+    path('planner/courseschedules/', UserCourseSchedulesApiListView.as_view(), name='planner_courseschedules_list'),
     path('planner/coursegroups/<int:course_group>/courses/<int:course>/courseschedules/',
          CourseGroupCourseCourseSchedulesApiListView.as_view(),
          name='planner_coursegroups_courses_courseschedules_list'),
@@ -87,7 +92,7 @@ urlpatterns = [
     # Event
     path('planner/events/', EventsApiListView.as_view(), name='planner_events_list'),
     path('planner/events/<int:pk>/', EventsApiDetailView.as_view(), name='planner_events_detail'),
-    path('planner/events/delete/', EventsApiDeleteResourceView.as_view({'delete': 'delete_all'}),
+    path('planner/events/delete/all/', EventsApiDeleteResourceView.as_view({'delete': 'delete_all'}),
          name='planner_events_resource_delete'),
 
     # Homework

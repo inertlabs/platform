@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.14.7"
+__version__ = "1.17.59"
 
 import logging
 
@@ -13,6 +13,7 @@ from helium.common import enums
 from helium.common.tasks import send_text, send_pushes
 from helium.common.utils import metricutils
 from helium.planner.models import Reminder
+from helium.planner.serializers.reminderserializer import ReminderExtendedSerializer
 
 logger = logging.getLogger(__name__)
 
@@ -107,29 +108,36 @@ def process_text_reminders():
         timezone.deactivate()
 
 
-def process_push_reminders():
+def process_push_reminders(mark_sent_only=False):
     for reminder in Reminder.objects.with_type(enums.PUSH).unsent().for_today().iterator():
         user = reminder.get_user()
 
         timezone.activate(pytz.timezone(user.settings.time_zone))
 
         try:
-            subject = get_subject(reminder)
+            if not mark_sent_only:
+                subject = get_subject(reminder)
 
-            if not subject:
-                logger.warning(f'Reminder {reminder.pk} was not processed, as it appears to be orphaned')
-            else:
-                logger.info(f'Sending pushes for reminder {reminder.pk} for user {user.pk}')
-
-                push_tokens = list(UserPushToken.objects.filter(user=user).values_list('token', flat=True))
-
-                if len(push_tokens) > 0:
-                    metricutils.increment('task', value=len(push_tokens), user=reminder.user, extra_tags=['name:reminder.queue.push'])
-
-                    send_pushes.delay(push_tokens, user.username, subject, reminder.message)
+                if not subject:
+                    logger.info(f'Reminder {reminder.pk} was not processed, as it appears to be orphaned')
                 else:
-                    logger.warning(
-                        f'Reminder {reminder.pk} was not processed, as there are no active push tokens for user {user.pk}')
+                    logger.info(f'Sending pushes for reminder {reminder.pk} for user {user.pk}')
+
+                    push_tokens = list(UserPushToken.objects.filter(user=user).values_list('token', flat=True))
+
+                    if len(push_tokens) > 0:
+                        metricutils.increment('task', value=len(push_tokens), user=reminder.user,
+                                              extra_tags=['name:reminder.queue.push'])
+
+                        serializer = ReminderExtendedSerializer(reminder)
+                        reminder_data = serializer.data
+
+                        send_pushes.delay(push_tokens, user.username, subject, reminder.message, reminder_data)
+                    else:
+                        logger.info(
+                            f'Reminder {reminder.pk} was not pushed, as there are no active push tokens for user {user.pk}')
+            else:
+                logger.info(f"Marking reminder {reminder.pk} as sent without performing other actions")
 
             reminder.sent = True
             reminder.save()

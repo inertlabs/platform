@@ -1,10 +1,11 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.11.62"
+__version__ = "1.17.19"
 
 import logging
 
 from django.contrib.auth import get_user_model
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError, AuthenticationFailed
 from rest_framework.mixins import RetrieveModelMixin
@@ -14,7 +15,7 @@ from rest_framework.response import Response
 from helium.auth.serializers.userserializer import UserSerializer
 from helium.auth.tasks import delete_user
 from helium.common.permissions import IsOwner
-from helium.common.views.views import HeliumAPIView
+from helium.common.views.base import HeliumAPIView
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,9 @@ class UserApiDetailView(HeliumAPIView, RetrieveModelMixin):
     def get_object(self):
         return self.request.user
 
+    @extend_schema(
+        tags=['auth', 'calendar.user']
+    )
     def get(self, request, *args, **kwargs):
         """
         Return the authenticated user instance, including profile and settings details.

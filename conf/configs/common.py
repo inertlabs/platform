@@ -4,7 +4,7 @@ Settings common to all deployment methods.
 
 __copyright__ = "Copyright (c) 2025, Helium Edu"
 __license__ = "MIT"
-__version__ = "1.16.24"
+__version__ = "1.17.90"
 
 import os
 import socket
@@ -30,10 +30,11 @@ ENVIRONMENT_PREFIX = f'{ENVIRONMENT}.' if 'prod' not in ENVIRONMENT else ''
 
 AWS_REGION = config('AWS_REGION', 'us-east-1')
 
-PROJECT_NAME = 'Helium Student Planner'
-PROJECT_TAGLINE = 'Lightening Your Course Load'
+PROJECT_NAME = 'Helium'
+PROJECT_TAGLINE = 'Student Planner & Academic Calendar App'
 
 PROJECT_APP_HOST = config('PROJECT_APP_HOST', 'http://localhost:3000' if 'local' in ENVIRONMENT else f'https://www.{ENVIRONMENT_PREFIX}heliumedu.com')
+PROJECT_FLUTTER_APP_HOST = config('PROJECT_FLUTTER_APP_HOST', 'http://localhost:3000' if 'local' in ENVIRONMENT else f'https://{ENVIRONMENT_PREFIX}app.heliumedu.com')
 PROJECT_API_HOST = config('PROJECT_API_HOST', 'http://localhost:8000' if 'local' in ENVIRONMENT else f'https://api.{ENVIRONMENT_PREFIX}heliumedu.com')
 
 # Version information
@@ -111,7 +112,7 @@ MIDDLEWARE = (
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'helium.common.middleware.HeliumMiddleware',
+    'helium.common.middleware.exceptionmetric.HeliumExceptionMiddleware',
 )
 
 TEMPLATES = [{
@@ -173,6 +174,7 @@ WSGI_APPLICATION = 'conf.wsgi.application'
 HOSTNAME = socket.gethostname()
 
 SUPPORT_URL = f"https://support.{ENVIRONMENT_PREFIX}.heliumedu.com" if 'local' not in ENVIRONMENT else "https://support.heliumedu.com"
+STATUS_URL = f"https://status.{ENVIRONMENT_PREFIX}.heliumedu.com" if 'local' not in ENVIRONMENT else f"{PROJECT_API_HOST}/status"
 
 # Healthcheck
 
@@ -182,7 +184,7 @@ HEALTH_CHECK = {
         "db": ["Database"],
         "cache": ["Cache"],
         "storage": ["Storage"],
-        "task-processing": ["TaskProcessing"],
+        "task-processing": ["TaskProcessing", "CeleryBeat"],
     },
 }
 
@@ -300,18 +302,21 @@ SESSION_COOKIE_SECURE = True
 ALLOWED_HOSTS = [
     '127.0.0.1',
     'localhost',
+    '10.0.2.2',
     urlparse(PROJECT_API_HOST).netloc.split(':')[0]
 ]
 CSRF_TRUSTED_ORIGINS = [
     'http://127.0.0.1:3000',
     PROJECT_APP_HOST,
     strip_www(PROJECT_APP_HOST),
+    PROJECT_FLUTTER_APP_HOST,
     PROJECT_API_HOST
 ]
 CORS_ALLOWED_ORIGINS = [
     'http://127.0.0.1:3000',
     PROJECT_APP_HOST,
     strip_www(PROJECT_APP_HOST),
+    PROJECT_FLUTTER_APP_HOST,
     PROJECT_API_HOST
 ]
 CORS_ALLOW_HEADERS = default_headers + (

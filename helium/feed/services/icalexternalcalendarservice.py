@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.16.18"
+__version__ = "1.17.75"
 
 import datetime
 import json
@@ -37,32 +37,42 @@ def _get_cache_prefix(external_calendar):
     return f"users:{external_calendar.get_user().pk}:externalcalendars:{external_calendar.pk}:events"
 
 
+def _apply_event_filters(event, _from, to, search):
+    if _from and to and not (
+            (_from <= event.start <= to or _from <= event.end <= to) or
+            # Also include results where start/end dates are wider than the window
+            (event.start <= _from and event.end >= to)):
+        return False
+
+    if search and not (search in event.title.lower() or
+                       (event.comments and search in event.comments.lower())):
+        return False
+
+    return True
+
+
 def _get_events_from_cache(external_calendar, cached_value, _from=None, to=None, search=None):
     events = []
     invalid_data = False
 
     try:
-        for event in json.loads(cached_value):
-            event = Event(id=event['id'],
-                          title=event['title'],
-                          all_day=event['all_day'],
-                          show_end_time=event['show_end_time'],
-                          start=parser.parse(event['start']),
-                          end=parser.parse(event['end']),
-                          owner_id=event['owner_id'],
-                          user_id=event['user'],
-                          calendar_item_type=event['calendar_item_type'],
-                          url=event['url'],
-                          comments=event['comments'])
+        for event_data in json.loads(cached_value):
+            event = Event(id=event_data['id'],
+                          title=event_data['title'],
+                          all_day=event_data['all_day'],
+                          show_end_time=event_data['show_end_time'],
+                          start=parser.parse(event_data['start']),
+                          end=parser.parse(event_data['end']),
+                          owner_id=event_data['owner_id'],
+                          user_id=event_data['user'],
+                          calendar_item_type=event_data['calendar_item_type'],
+                          url=event_data['url'],
+                          comments=event_data['comments'])
+            event.color = external_calendar.color
+            event.location = event_data.get('location')
 
-            if not ((_from is None or to is None) or
-                    (_from <= event.start <= to or _from <= event.end <= to)):
-                continue
-
-            if search and not (search in event.title.lower() or (event.comments and search in event.comments.lower())):
-                continue
-
-            events.append(event)
+            if _apply_event_filters(event, _from, to, search):
+                events.append(event)
     except:
         invalid_data = True
 
@@ -125,20 +135,17 @@ def _create_events_from_calendar(external_calendar, calendar, _from=None, to=Non
                           start=dt_start,
                           end=dt_end,
                           url=component.get("URL"),
+                          owner_id=external_calendar.id,
                           comments=component.get("DESCRIPTION"),
                           user=external_calendar.get_user(),
                           calendar_item_type=enums.EXTERNAL)
+            event.color = external_calendar.color
+            event.location = component.get("LOCATION")
 
             events.append(event)
 
-            if not ((_from is None or to is None) or
-                    (_from <= event.start < to or _from <= event.end <= to)):
-                continue
-
-            if search and not (search in event.title.lower() or (event.comments and search in event.comments.lower())):
-                continue
-
-            events_filtered.append(event)
+            if _apply_event_filters(event, _from, to, search):
+                events_filtered.append(event)
 
     serializer = EventSerializer(events, many=True)
     events_json = json.dumps(serializer.data)

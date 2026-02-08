@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.11.54"
+__version__ = "1.17.68"
 
 import logging
 
@@ -10,7 +10,7 @@ from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, DestroyMod
 from rest_framework.permissions import IsAuthenticated
 
 from helium.common.permissions import IsOwner
-from helium.common.views.views import HeliumAPIView
+from helium.common.views.base import HeliumAPIView
 from helium.planner import permissions
 from helium.planner.filters import MaterialFilter
 from helium.planner.models import Material
@@ -20,6 +20,9 @@ from helium.planner.serializers.materialserializer import MaterialSerializer
 logger = logging.getLogger(__name__)
 
 
+@extend_schema(
+    tags=['planner.material', 'calendar.user']
+)
 class UserMaterialsApiListView(HeliumAPIView, ListModelMixin):
     serializer_class = MaterialSerializer
     permission_classes = (IsAuthenticated,)
@@ -45,6 +48,9 @@ class UserMaterialsApiListView(HeliumAPIView, ListModelMixin):
         return response
 
 
+@extend_schema(
+    tags=['planner.material']
+)
 class MaterialGroupMaterialsApiListView(HeliumAPIView, CreateModelMixin, ListModelMixin):
     serializer_class = MaterialSerializer
     permission_classes = (IsAuthenticated, IsMaterialGroupOwner)
@@ -77,8 +83,10 @@ class MaterialGroupMaterialsApiListView(HeliumAPIView, CreateModelMixin, ListMod
         """
         Create a new material instance for the given material group.
         """
-        for course_id in request.data.get('courses', []):
-            permissions.check_course_permission(request.user.pk, course_id)
+        courses = request.data.get('courses', [])
+        if courses:
+            for course_id in courses:
+                permissions.check_course_permission(request.user.pk, course_id)
 
         response = self.create(request, *args, **kwargs)
 
@@ -88,6 +96,9 @@ class MaterialGroupMaterialsApiListView(HeliumAPIView, CreateModelMixin, ListMod
         return response
 
 
+@extend_schema(
+    tags=['planner.material']
+)
 class MaterialGroupMaterialsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin):
     serializer_class = MaterialSerializer
     permission_classes = (IsAuthenticated, IsOwner, IsMaterialGroupOwner)
@@ -114,8 +125,10 @@ class MaterialGroupMaterialsApiDetailView(HeliumAPIView, RetrieveModelMixin, Upd
         """
         if 'material_group' in request.data:
             permissions.check_material_group_permission(request.user.pk, request.data['material_group'])
-        for course_id in request.data.get('courses', []):
-            permissions.check_course_permission(request.user.pk, course_id)
+        courses = request.data.get('courses', [])
+        if courses:
+            for course_id in courses:
+                permissions.check_course_permission(request.user.pk, course_id)
 
         response = self.update(request, *args, **kwargs)
 

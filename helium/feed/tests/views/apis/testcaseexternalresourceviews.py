@@ -1,6 +1,6 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.12.4"
+__version__ = "1.17.74"
 
 import os
 from unittest import mock
@@ -127,6 +127,7 @@ class TestCaseExternalCalendarResourceViews(APITestCase, CacheTestCase):
         self.assertEqual(response.data[0]['priority'], 50)
         self.assertEqual(response.data[0]['user'], user.pk)
         self.assertEqual(response.data[0]['calendar_item_type'], enums.EXTERNAL)
+        self.assertEqual(response.data[0]['color'], external_calendar.color)
         self.assertEqual(response.data[1]['title'], 'An All Day Event')
         self.assertEqual(response.data[1]['all_day'], True)
         self.assertEqual(response.data[1]['show_end_time'], False)
@@ -135,6 +136,7 @@ class TestCaseExternalCalendarResourceViews(APITestCase, CacheTestCase):
         self.assertEqual(response.data[1]['priority'], 50)
         self.assertEqual(response.data[1]['user'], user.pk)
         self.assertEqual(response.data[1]['calendar_item_type'], enums.EXTERNAL)
+        self.assertEqual(response.data[1]['color'], external_calendar.color)
         self.assertEqual(response.data[2]['title'], 'Some Timed Event at 9am CT Outside DST')
         self.assertEqual(response.data[2]['all_day'], False)
         self.assertEqual(response.data[2]['show_end_time'], True)
@@ -143,6 +145,7 @@ class TestCaseExternalCalendarResourceViews(APITestCase, CacheTestCase):
         self.assertEqual(response.data[2]['priority'], 50)
         self.assertEqual(response.data[2]['user'], user.pk)
         self.assertEqual(response.data[2]['calendar_item_type'], enums.EXTERNAL)
+        self.assertEqual(response.data[2]['color'], external_calendar.color)
         # This is a "removed" member of the recurring group (the time is different than the recurring group), which
         # means it has been turned in to its own custom event, apart from the recurrence
         self.assertEqual(response.data[3]['title'], 'Daily Timed Event')
@@ -153,6 +156,7 @@ class TestCaseExternalCalendarResourceViews(APITestCase, CacheTestCase):
         self.assertEqual(response.data[3]['priority'], 50)
         self.assertEqual(response.data[3]['user'], user.pk)
         self.assertEqual(response.data[3]['calendar_item_type'], enums.EXTERNAL)
+        self.assertEqual(response.data[3]['color'], external_calendar.color)
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
     def test_get_external_calendar_cached(self, mock_urlopen):
@@ -184,6 +188,39 @@ class TestCaseExternalCalendarResourceViews(APITestCase, CacheTestCase):
             self.assertEqual(response_db.data[0]['comments'], response_cached.data[0]['comments'])
             self.assertEqual(response_db.data[0]['user'], response_cached.data[0]['user'])
             self.assertEqual(response_db.data[0]['calendar_item_type'], response_cached.data[0]['calendar_item_type'])
+            self.assertEqual(response_db.data[0]['color'], response_cached.data[0]['color'])
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    def test_range_query(self, mock_urlopen):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
+        icalfeedhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+
+        # WHEN
+        response = self.client.get(
+            reverse('feed_resource_externalcalendars_events', kwargs={'pk': external_calendar.pk}) +
+            f'?from=2017-01-01T08:00:00Z&to=2017-08-02T19:00:00Z')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    def test_range_query_multihour(self, mock_urlopen):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
+        icalfeedhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+
+        # WHEN
+        response = self.client.get(
+            reverse('feed_resource_externalcalendars_events', kwargs={'pk': external_calendar.pk}) +
+            f'?from=2020-03-28T18:00:00Z&to=2020-03-28T19:00:00Z')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
     def test_get_external_calendar_invalid_ical(self, mock_urlopen):
@@ -198,8 +235,8 @@ class TestCaseExternalCalendarResourceViews(APITestCase, CacheTestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("valid ICAL", response.data[0])
-        external_calendar = ExternalCalendar.objects.get(pk=external_calendar.pk)
+        self.assertIn("not a valid ICAL", response.data[0])
+        external_calendar.refresh_from_db()
         self.assertFalse(external_calendar.shown_on_calendar)
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
@@ -219,3 +256,94 @@ class TestCaseExternalCalendarResourceViews(APITestCase, CacheTestCase):
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]['title'], 'New Year\'s Day')
         self.assertEqual(response.data[0]['comments'], 'all day event test')
+
+
+class TestCaseUserExternalCalendarAsEventsResourceViews(APITestCase, CacheTestCase):
+    def test_user_external_calendar_events_login_required(self):
+        # GIVEN
+        userhelper.given_a_user_exists()
+
+        # WHEN
+        response = self.client.get(reverse('feed_externalcalendars_events'))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    def test_get_user_external_calendars_as_events(self, mock_urlopen):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        externalcalendarhelper.given_external_calendar_exists(user)
+        icalfeedhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+
+        # WHEN
+        response = self.client.get(reverse('feed_externalcalendars_events'))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 4)
+        self.assertEqual(response.data[0]['title'], 'test1')
+        self.assertEqual(response.data[0]['calendar_item_type'], enums.EXTERNAL)
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    def test_get_user_external_calendars_as_events_shown_on_calendar_filter(self, mock_urlopen):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        externalcalendarhelper.given_external_calendar_exists(user, title='Visible Calendar', shown_on_calendar=True)
+        externalcalendarhelper.given_external_calendar_exists(user, title='Hidden Calendar', shown_on_calendar=False)
+        icalfeedhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+
+        # WHEN
+        response = self.client.get(reverse('feed_externalcalendars_events') + '?shown_on_calendar=true')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # Only events from visible calendar should be present
+        self.assertEqual(len(response.data), 4)
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    def test_get_user_external_calendars_as_events_with_date_range(self, mock_urlopen):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        externalcalendarhelper.given_external_calendar_exists(user)
+        icalfeedhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+
+        # WHEN
+        response = self.client.get(
+            reverse('feed_externalcalendars_events') + '?from=2017-01-01T08:00:00Z&to=2017-08-02T19:00:00Z')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    def test_get_user_external_calendars_as_events_with_search(self, mock_urlopen):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        externalcalendarhelper.given_external_calendar_exists(user)
+        icalfeedhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+
+        # WHEN
+        response = self.client.get(reverse('feed_externalcalendars_events') + '?search=test1')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]['title'], 'test1')
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    def test_get_user_external_calendars_as_events_invalid_ical(self, mock_urlopen):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
+        icalfeedhelper.given_urlopen_mock_from_file(os.path.join('resources', 'bad.ical'), mock_urlopen)
+
+        # WHEN
+        response = self.client.get(reverse('feed_externalcalendars_events'))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("not a valid ICAL", response.data[0])
+        # Calendar should be disabled
+        external_calendar.refresh_from_db()
+        self.assertFalse(external_calendar.shown_on_calendar)
