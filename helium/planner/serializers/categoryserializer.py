@@ -1,6 +1,5 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.17.25"
 
 import logging
 
@@ -12,6 +11,10 @@ logger = logging.getLogger(__name__)
 
 
 class CategorySerializer(serializers.ModelSerializer):
+    num_homework = serializers.SerializerMethodField()
+    num_homework_completed = serializers.SerializerMethodField()
+    num_homework_graded = serializers.SerializerMethodField()
+
     class Meta:
         model = Category
         fields = (
@@ -21,6 +24,21 @@ class CategorySerializer(serializers.ModelSerializer):
         read_only_fields = (
             'average_grade', 'grade_by_weight', 'trend', 'course', 'num_homework', 'num_homework_completed',
             'num_homework_graded',)
+
+    def get_num_homework(self, obj):
+        # Use annotated value if available, otherwise default to 0
+        # (avoids N+1 queries; newly created categories have no homework anyway)
+        return getattr(obj, 'annotated_num_homework', 0)
+
+    def get_num_homework_completed(self, obj):
+        # Use annotated value if available, otherwise default to 0
+        # (avoids N+1 queries; newly created categories have no homework anyway)
+        return getattr(obj, 'annotated_num_homework_completed', 0)
+
+    def get_num_homework_graded(self, obj):
+        # Use annotated value if available, otherwise default to 0
+        # (avoids N+1 queries; newly created categories have no homework anyway)
+        return getattr(obj, 'annotated_num_homework_graded', 0)
 
     def validate_title(self, title):
         """

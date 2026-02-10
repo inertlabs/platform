@@ -1,6 +1,5 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
-__version__ = "1.15.19"
 
 import logging
 
@@ -12,6 +11,10 @@ logger = logging.getLogger(__name__)
 
 
 class CourseGroupSerializer(serializers.ModelSerializer):
+    num_homework = serializers.SerializerMethodField()
+    num_homework_completed = serializers.SerializerMethodField()
+    num_homework_graded = serializers.SerializerMethodField()
+
     class Meta:
         model = CourseGroup
         fields = (
@@ -22,6 +25,21 @@ class CourseGroupSerializer(serializers.ModelSerializer):
         read_only_fields = (
             'overall_grade', 'trend', 'private_slug', 'user', 'num_days', 'num_days_completed', 'num_homework',
             'num_homework_completed', 'num_homework_graded',)
+
+    def get_num_homework(self, obj):
+        # Use annotated value if available, otherwise default to 0
+        # (avoids N+1 queries; newly created course groups have no homework anyway)
+        return getattr(obj, 'annotated_num_homework', 0)
+
+    def get_num_homework_completed(self, obj):
+        # Use annotated value if available, otherwise default to 0
+        # (avoids N+1 queries; newly created course groups have no homework anyway)
+        return getattr(obj, 'annotated_num_homework_completed', 0)
+
+    def get_num_homework_graded(self, obj):
+        # Use annotated value if available, otherwise default to 0
+        # (avoids N+1 queries; newly created course groups have no homework anyway)
+        return getattr(obj, 'annotated_num_homework_graded', 0)
 
     def validate(self, attrs):
         start_date = attrs.get('start_date', None)
