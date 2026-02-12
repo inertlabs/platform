@@ -44,6 +44,8 @@ class ReminderExtendedSerializer(ReminderSerializer):
         # Import serializers here to avoid circular imports
         from helium.planner.serializers.homeworkserializer import HomeworkSerializer
         from helium.planner.serializers.eventserializer import EventSerializer
+        from helium.planner.serializers.courseserializer import CourseSerializer
+        from helium.planner.serializers.categoryserializer import CategorySerializer
 
         # Get base representation first
         representation = super().to_representation(instance)
@@ -51,7 +53,15 @@ class ReminderExtendedSerializer(ReminderSerializer):
         # Serialize homework and event with their respective serializers if present
         if instance.homework:
             homework_serializer = HomeworkSerializer(instance.homework, context=self.context)
-            representation['homework'] = homework_serializer.data
+            homework_data = homework_serializer.data
+            # Nest the course and category objects to maintain depth=2 behavior
+            if instance.homework.course:
+                course_serializer = CourseSerializer(instance.homework.course, context=self.context)
+                homework_data['course'] = course_serializer.data
+            if instance.homework.category:
+                category_serializer = CategorySerializer(instance.homework.category, context=self.context)
+                homework_data['category'] = category_serializer.data
+            representation['homework'] = homework_data
 
         if instance.event:
             event_serializer = EventSerializer(instance.event, context=self.context)
