@@ -29,17 +29,28 @@ class RemindersApiListView(HeliumAPIView, CreateModelMixin, ListModelMixin):
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
             user = self.request.user
-            return user.reminders.all().select_related(
+            queryset = user.reminders.all().select_related(
                 'homework__category',
                 'homework__course',
-                'event__user'
+                'event__user',
+                'course',
             ).prefetch_related(
                 'homework__attachments',
                 'homework__reminders',
                 'homework__materials',
                 'event__attachments',
-                'event__reminders'
+                'event__reminders',
+                'course__schedules',
             )
+
+            # Frontend clients prior to 3.5.0 don't send X-Client-Version, and also have a bug
+            # where they'll crash on /notifications if course-based reminders are returned, so
+            # exclude them; this guard (and the one below) can be removed once all users are
+            # on 3.5.0 and higher
+            if not self.request.headers.get('X-Client-Version'):
+                queryset = queryset.exclude(homework=None, event=None, course__isnull=False)
+
+            return queryset
         else:
             return Reminder.objects.none()
 
@@ -73,10 +84,12 @@ class RemindersApiListView(HeliumAPIView, CreateModelMixin, ListModelMixin):
             permissions.check_event_permission(request.user.pk, request.data['event'])
         if 'homework' in request.data:
             permissions.check_homework_permission(request.user.pk, request.data['homework'])
+        if 'course' in request.data:
+            permissions.check_course_permission(request.user.pk, request.data['course'])
 
         response = self.create(request, *args, **kwargs)
 
-        logger.info(f"Reminder {response.data['id']} created for user {request.user.get_username()}")
+        logger.info(f"Reminder {response.data['id']} created for user {request.user.pk}")
 
         return response
 
@@ -91,10 +104,11 @@ class RemindersApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
             user = self.request.user
-            return user.reminders.all().select_related(
+            queryset = user.reminders.all().select_related(
                 'homework__category',
                 'homework__course',
-                'event__user'
+                'event__user',
+                'course',
             ).prefetch_related(
                 'homework__attachments',
                 'homework__reminders',
@@ -102,6 +116,15 @@ class RemindersApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin
                 'event__attachments',
                 'event__reminders'
             )
+
+            # Frontend clients prior to 3.5.0 don't send X-Client-Version, and also have a bug
+            # where they'll crash on /notifications if course-based reminders are returned, so
+            # exclude them; this guard (and the one above) can be removed once all users are
+            # on 3.5.0 and higher
+            if not self.request.headers.get('X-Client-Version'):
+                queryset = queryset.exclude(homework=None, event=None, course__isnull=False)
+
+            return queryset
         else:
             return Reminder.objects.none()
 
@@ -124,10 +147,12 @@ class RemindersApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin
             permissions.check_event_permission(request.user.pk, request.data['event'])
         elif 'homework' in request.data:
             permissions.check_homework_permission(request.user.pk, request.data['homework'])
+        elif 'course' in request.data:
+            permissions.check_course_permission(request.user.pk, request.data['course'])
 
         response = self.partial_update(request, *args, **kwargs)
 
-        logger.info(f"Reminder {kwargs['pk']} updated for user {request.user.get_username()}")
+        logger.info(f"Reminder {kwargs['pk']} updated for user {request.user.pk}")
 
         return response
 
@@ -137,16 +162,38 @@ class RemindersApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin
         """
         response = self.partial_update(request, *args, **kwargs)
 
-        logger.info(f"Reminder {kwargs['pk']} updated for user {request.user.get_username()}")
+        logger.info(f"Reminder {kwargs['pk']} updated for user {request.user.pk}")
 
         return response
 
+    def perform_destroy(self, instance):
+        if instance.course_id:
+            Reminder.objects.filter(
+                course_id=instance.course_id,
+                user_id=instance.user_id,
+                type=instance.type,
+                offset=instance.offset,
+                offset_type=instance.offset_type,
+            ).delete()
+            Reminder.objects.filter(
+                course_id=instance.course_id,
+                user_id=instance.user_id,
+                type=instance.type,
+                sent=True,
+                dismissed=False,
+            ).delete()
+        else:
+            instance.delete()
+
+    @extend_schema(
+        tags=['planner.reminder']
+    )
     def delete(self, request, *args, **kwargs):
         """
         Delete the given reminder instance.
         """
         response = self.destroy(request, *args, **kwargs)
 
-        logger.info(f"Reminder {kwargs['pk']} deleted for user {request.user.get_username()}")
+        logger.info(f"Reminder {kwargs['pk']} deleted for user {request.user.pk}")
 
         return response

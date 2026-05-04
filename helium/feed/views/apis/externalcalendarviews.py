@@ -10,6 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 
 from helium.common.permissions import IsOwner
 from helium.common.views.base import HeliumAPIView
+from helium.feed.filters import ExternalCalendarFilter
 from helium.feed.models import ExternalCalendar
 from helium.feed.serializers.externalcalendarserializer import ExternalCalendarSerializer
 
@@ -22,7 +23,7 @@ logger = logging.getLogger(__name__)
 class ExternalCalendarsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
     serializer_class = ExternalCalendarSerializer
     permission_classes = (IsAuthenticated,)
-    filterset_fields = ('shown_on_calendar',)
+    filterset_class = ExternalCalendarFilter
 
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
@@ -32,12 +33,7 @@ class ExternalCalendarsApiListView(HeliumAPIView, ListModelMixin, CreateModelMix
             return ExternalCalendar.objects.none()
 
     def get(self, request, *args, **kwargs):
-        """
-        Return a list of all external calendar instances for the authenticated user.
-        """
-        response = self.list(request, *args, **kwargs)
-
-        return response
+        return self.list(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -74,17 +70,9 @@ class ExternalCalendarsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateMo
             return ExternalCalendar.objects.none()
 
     def get(self, request, *args, **kwargs):
-        """
-        Return the given external calendar instance.
-        """
-        response = self.retrieve(request, *args, **kwargs)
-
-        return response
+        return self.retrieve(request, *args, **kwargs)
 
     def put(self, request, *args, **kwargs):
-        """
-        Update the given external calendar instance.
-        """
         response = self.update(request, *args, **kwargs)
 
         logger.info(
@@ -92,6 +80,20 @@ class ExternalCalendarsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateMo
 
         return response
 
+    def patch(self, request, *args, **kwargs):
+        """
+        Partially update the given external calendar instance.
+        """
+        response = self.partial_update(request, *args, **kwargs)
+
+        logger.info(
+            f"ExternalCalendar {kwargs['pk']} partially updated for user {request.user.get_username()}")
+
+        return response
+
+    @extend_schema(
+        tags=['feed.externalcalendar']
+    )
     def delete(self, request, *args, **kwargs):
         """
         Delete the given external calendar instance.

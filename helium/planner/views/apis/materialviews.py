@@ -30,7 +30,7 @@ class UserMaterialsApiListView(HeliumAPIView, ListModelMixin):
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
             user = self.request.user
-            materials = Material.objects.for_user(user.pk).select_related('material_group').prefetch_related('courses')
+            materials = Material.objects.for_user(user.pk).select_related('material_group').prefetch_related('courses', 'notes_set')
             # We do this here because the django-filters doesn't handle ManyToMany 'in' lookups well
             if 'courses' in self.request.query_params:
                 materials = materials.with_courses(self.request.query_params.getlist('courses'))
@@ -58,7 +58,7 @@ class MaterialGroupMaterialsApiListView(HeliumAPIView, CreateModelMixin, ListMod
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
             user = self.request.user
-            return Material.objects.for_user(user.pk).for_material_group(self.kwargs['material_group']).select_related('material_group').prefetch_related('courses')
+            return Material.objects.for_user(user.pk).for_material_group(self.kwargs['material_group']).select_related('material_group').prefetch_related('courses', 'notes_set')
         else:
             return Material.objects.none()
 
@@ -90,7 +90,7 @@ class MaterialGroupMaterialsApiListView(HeliumAPIView, CreateModelMixin, ListMod
         response = self.create(request, *args, **kwargs)
 
         logger.info(
-            f"Material {response.data['id']} created in MaterialGroup {request.data['material_group']} for user {request.user.get_username()}")
+            f"Material {response.data['id']} created in MaterialGroup {request.data['material_group']} for user {request.user.pk}")
 
         return response
 
@@ -106,7 +106,7 @@ class MaterialGroupMaterialsApiDetailView(HeliumAPIView, RetrieveModelMixin, Upd
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
             user = self.request.user
-            return Material.objects.for_user(user.pk).for_material_group(self.kwargs['material_group']).select_related('material_group').prefetch_related('courses')
+            return Material.objects.for_user(user.pk).for_material_group(self.kwargs['material_group']).select_related('material_group').prefetch_related('courses', 'notes_set')
         else:
             return Material.objects.none()
 
@@ -131,10 +131,13 @@ class MaterialGroupMaterialsApiDetailView(HeliumAPIView, RetrieveModelMixin, Upd
 
         response = self.update(request, *args, **kwargs)
 
-        logger.info(f"Material {kwargs['pk']} updated for user {request.user.get_username()}")
+        logger.info(f"Material {kwargs['pk']} updated for user {request.user.pk}")
 
         return response
 
+    @extend_schema(
+        tags=['planner.material']
+    )
     def delete(self, request, *args, **kwargs):
         """
         Delete the given material instance.
@@ -142,6 +145,6 @@ class MaterialGroupMaterialsApiDetailView(HeliumAPIView, RetrieveModelMixin, Upd
         response = self.destroy(request, *args, **kwargs)
 
         logger.info(
-            f"Material {kwargs['pk']} deleted from MaterialGroup {kwargs['material_group']} for user {request.user.get_username()}")
+            f"Material {kwargs['pk']} deleted from MaterialGroup {kwargs['material_group']} for user {request.user.pk}")
 
         return response

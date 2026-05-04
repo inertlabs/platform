@@ -7,13 +7,13 @@ from django.db import models
 
 from helium.common.models import BaseModel
 from helium.common.utils.commonutils import random_color
-from helium.common.utils.validators import validate_hex_color
+from helium.common.utils.validators import validate_and_normalize_date_csv, validate_hex_color
 from helium.planner.managers.coursemanager import CourseManager
 
 
 class Course(BaseModel):
     title = models.CharField(help_text='A display name.',
-                             max_length=255, db_index=True)
+                             max_length=255)
 
     room = models.CharField(help_text='An arbitrary string.',
                             max_length=255, blank=True)
@@ -41,18 +41,28 @@ class Course(BaseModel):
     teacher_email = models.EmailField(help_text='A valid email address.',
                                       default=None, blank=True, null=True)
 
-    start_date = models.DateField(help_text='An ISO-8601 date.',
-                                  db_index=True)
-    end_date = models.DateField(help_text='An ISO-8601 date.',
-                                db_index=True)
+    start_date = models.DateField(help_text='An ISO-8601 date.')
+    end_date = models.DateField(help_text='An ISO-8601 date.')
 
     course_group = models.ForeignKey('CourseGroup', help_text='The course group with which to associate.',
                                      related_name='courses', on_delete=models.CASCADE)
 
+    exceptions = models.TextField(
+        help_text='Comma-separated dates (YYYYMMDD) when this course does not meet.',
+        blank=True, default='')
+
     objects = CourseManager()
 
     class Meta:
+        verbose_name = 'Class'
+        verbose_name_plural = 'Classes'
         ordering = ('start_date', 'title')
+
+    def clean(self):
+        super().clean()
+        if self.exceptions:
+            self.exceptions = validate_and_normalize_date_csv(
+                self.exceptions, self.start_date, self.end_date, range_label='course date range')
 
     def __str__(self):  # pragma: no cover
         return str(f'{self.title} ({self.get_user().get_username()})')
@@ -83,6 +93,10 @@ class Course(BaseModel):
     @property
     def num_homework_graded(self) -> int:
         return self.homework.graded().count()
+
+    @property
+    def num_reminders(self) -> int:
+        return self.reminders.count()
 
     @property
     def num_attachments(self):

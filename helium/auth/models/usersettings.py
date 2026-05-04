@@ -4,6 +4,7 @@ __license__ = "MIT"
 import time
 
 from django.conf import settings
+from django.core.validators import MaxValueValidator
 from django.db import models
 from django.utils.text import slugify
 
@@ -22,10 +23,12 @@ class UserSettings(BaseModel):
     week_starts_on = models.PositiveIntegerField(help_text='A valid day on which the week should start choice.',
                                                  choices=enums.DAY_OF_WEEK_CHOICES, default=enums.SUNDAY)
 
-    all_day_offset = models.PositiveIntegerField(default=30)
-
     show_getting_started = models.BooleanField(help_text='Whether the "Getting Started" dialog should be shown.',
                                                default=True)
+
+    is_setup_complete = models.BooleanField(
+        help_text='Whether the account setup is complete (example schedule imported).',
+        default=False)
 
     whats_new_version_seen = models.PositiveIntegerField(
         help_text='The "What\'s New" dialog version the user has seen.',
@@ -50,6 +53,14 @@ class UserSettings(BaseModel):
     calendar_use_category_colors = models.BooleanField(
         help_text='Whether calendar items for classes should be shown in category colors instead of class colors.',
         default=False)
+
+    show_planner_tooltips = models.BooleanField(
+        help_text='Whether planner item hover tooltips should be shown.',
+        default=True)
+
+    drag_and_drop_on_mobile = models.BooleanField(
+        help_text='Whether drag-and-drop is enabled on touch/mobile devices.',
+        default=True)
 
     default_reminder_type = models.PositiveIntegerField(
         help_text='A valid default type of reminder choice when creating a new reminder.',
@@ -76,7 +87,36 @@ class UserSettings(BaseModel):
         default=enums.SYSTEM,
         choices=enums.COLOR_SCHEME_THEME)
 
+    at_risk_threshold = models.PositiveIntegerField(
+        help_text='The grade percentage below which a course is flagged as at-risk.',
+        default=70, validators=[MaxValueValidator(100)])
+
+    on_track_tolerance = models.PositiveIntegerField(
+        help_text='The percentage tolerance within which a course grade is considered on track.',
+        default=10, validators=[MaxValueValidator(100)])
+
+    show_week_numbers = models.BooleanField(
+        help_text='Whether week numbers should be shown on the calendar.',
+        default=True)
+
     private_slug = models.SlugField(blank=True, null=True)
+
+    last_deletion_at = models.DateTimeField(
+        help_text='Timestamp of the most recent deletion of planner data by this user.',
+        blank=True, null=True)
+
+    prompt_for_review = models.BooleanField(
+        help_text='Whether the user should be prompted to review the app on their next eligible mobile session.',
+        default=False)
+
+    next_review_prompt_date = models.DateTimeField(
+        help_text='The earliest date/time the user is eligible to be prompted to review the app. '
+                  'Null until first login.',
+        blank=True, null=True)
+
+    review_prompts_requested = models.PositiveIntegerField(
+        help_text='The number of times the system has requested a review prompt from the native OS (not guaranteed to have shown a prompt).',
+        default=0)
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, related_name='settings', on_delete=models.CASCADE)
 

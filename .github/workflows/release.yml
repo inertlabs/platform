@@ -1,6 +1,6 @@
 name: "Release"
 
-run-name: "Release"
+run-name: "Release `${{ inputs.bump_type }}`"
 
 on:
   workflow_dispatch:
@@ -14,13 +14,82 @@ on:
           - patch
           - minor
           - major
+      run_integration_tests:
+        description: 'Run integration tests'
+        required: true
+        type: boolean
+        default: true
+      trigger_deploy_after_release:
+        description: 'Trigger deploy after release'
+        required: true
+        type: boolean
+        default: true
+      environment:
+        description: 'Environment to deploy to'
+        required: true
+        type: choice
+        default: prod
+        options:
+          - dev
+          - prod
+      run_legacy_cluster_tests:
+        description: 'Run cluster tests for frontend-legacy before deploying'
+        required: true
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      bump_type:
+        description: "Version bump type"
+        required: false
+        type: string
+        default: patch
+      run_integration_tests:
+        description: "Run integration tests"
+        required: false
+        type: boolean
+        default: true
+      trigger_deploy_after_release:
+        description: "Trigger deploy after release"
+        required: false
+        type: boolean
+        default: true
+      environment:
+        description: "Environment to deploy to"
+        required: false
+        type: string
+        default: prod
+      run_legacy_cluster_tests:
+        description: "Run cluster tests for frontend-legacy before deploying"
+        required: false
+        type: boolean
+        default: true
+    outputs:
+      version:
+        description: "Released version"
+        value: ${{ jobs.prereq.outputs.version }}
 
 permissions:
   contents: write
 
+concurrency:
+  group: helium-platform-release
+
 jobs:
+  prereq:
+    uses: HeliumEdu/.github/.github/workflows/release-prereq.yml@main
+    with:
+      bump_type: ${{ inputs.bump_type }}
+      version_format: python
+      version_file: conf/configs/common.py
+      repo_slug: HeliumEdu/platform
+    secrets:
+      bot_app_id: ${{ secrets.HELIUM_BOT_APP_ID }}
+      bot_private_key: ${{ secrets.HELIUM_BOT_PRIVATE_KEY }}
+
   test:
     name: Test
+    needs: [prereq]
     runs-on: ubuntu-latest
 
     env:
@@ -29,124 +98,98 @@ jobs:
       PYTHONDONTWRITEBYTECODE: 1
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prereq.outputs.squash_commit_sha }}
 
       - name: Set up Python "3.12"
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Test
         run: make test
 
-  bump-version:
-    name: Bump Version
-    needs: test
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.get_version.outputs.version }}
-      commit_sha: ${{ steps.get_commit.outputs.commit_sha }}
-
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          token: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
-
-      - name: Set up Python "3.12"
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Bump version
-        run: |
-          CURRENT_VERSION=$(grep "^__version__ = " conf/configs/common.py | sed 's/__version__ = "\(.*\)"/\1/')
-          echo "Current version: $CURRENT_VERSION"
-
-          IFS='.' read -r -a VERSION_PARTS <<< "$CURRENT_VERSION"
-          MAJOR="${VERSION_PARTS[0]}"
-          MINOR="${VERSION_PARTS[1]}"
-          PATCH="${VERSION_PARTS[2]}"
-
-          case "${{ github.event.inputs.bump_type }}" in
-            major)
-              MAJOR=$((MAJOR + 1))
-              MINOR=0
-              PATCH=0
-              ;;
-            minor)
-              MINOR=$((MINOR + 1))
-              PATCH=0
-              ;;
-            patch)
-              PATCH=$((PATCH + 1))
-              ;;
-          esac
-
-          NEW_VERSION="${MAJOR}.${MINOR}.${PATCH}"
-          echo "New version: $NEW_VERSION"
-
-          sed -i "s/__version__ = \".*\"/__version__ = \"${NEW_VERSION}\"/" conf/configs/common.py
-
-      - name: Commit version bump
-        run: |
-          git config --global user.name "GitHub Release Bot"
-          git config --global user.email "contact@alexlaird.com"
-
-          git add conf/configs/common.py
-
-          NEW_VERSION=$(grep "^__version__ = " conf/configs/common.py | sed 's/__version__ = "\(.*\)"/\1/')
-          git commit -m "Bump version to ${NEW_VERSION}"
-
-          git push
-
-      - name: Get version and commit SHA
-        id: get_version
-        run: |
-          VERSION=$(grep "^__version__ = " conf/configs/common.py | sed 's/__version__ = "\(.*\)"/\1/')
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Version: $VERSION"
-
-      - name: Get commit SHA
-        id: get_commit
-        run: |
-          COMMIT_SHA=$(git rev-parse HEAD)
-          echo "commit_sha=$COMMIT_SHA" >> $GITHUB_OUTPUT
-          echo "Commit SHA: $COMMIT_SHA"
+  integration-test:
+    name: Integration Test
+    needs: [prereq]
+    if: ${{ inputs.run_integration_tests == true || inputs.run_integration_tests == 'true' }}
+    uses: ./.github/workflows/integration.yml
+    with:
+      suite: full
+      caller: release
+    secrets: inherit
 
   build-and-publish:
-    name: Build and Publish Containers
-    needs: [test, bump-version]
-    runs-on: ubuntu-latest
+    name: Build and Publish AMD64 Containers
+    needs: [prereq, test, integration-test]
+    if: "!cancelled() && needs.prereq.result == 'success' && needs.test.result == 'success' && (needs['integration-test'].result == 'success' || needs['integration-test'].result == 'skipped')"
+    runs-on: ubuntu-24.04
 
     env:
       FORCE_COLOR: 1
       PYTHONUNBUFFERED: 1
       PYTHONDONTWRITEBYTECODE: 1
-      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       PLATFORM: amd64
-      TAG_VERSION: ${{ needs.bump-version.outputs.version }}
+      TAG_VERSION: ${{ needs.prereq.outputs.version }}
       ENVIRONMENT: prod
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.bump-version.outputs.commit_sha }}
-
-      - name: Set up Python "3.12"
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+          ref: ${{ needs.prereq.outputs.squash_commit_sha }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Login to AWS ECR Public
         run: |
           aws ecr-public get-login-password --region us-east-1 | docker login --username AWS --password-stdin public.ecr.aws/heliumedu
 
-      - name: Build and publish containers
+      - name: Build and smoke test containers
+        run: make docker-env build-docker smoke-test-docker
+
+      - name: Publish containers
+        run: make publish
+
+      - name: Dump Docker logs on failure
+        if: failure()
+        uses: jwalton/gh-docker-logs@v2
+
+  build-and-publish-arm64:
+    name: Build and Publish ARM64 Containers
+    needs: [prereq, test, integration-test]
+    if: "!cancelled() && needs.prereq.result == 'success' && needs.test.result == 'success' && (needs['integration-test'].result == 'success' || needs['integration-test'].result == 'skipped')"
+    runs-on: ubuntu-24.04-arm
+
+    env:
+      FORCE_COLOR: 1
+      PYTHONUNBUFFERED: 1
+      PYTHONDONTWRITEBYTECODE: 1
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      PLATFORM: arm64
+      TAG_VERSION: ${{ needs.prereq.outputs.version }}
+      ENVIRONMENT: prod
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prereq.outputs.squash_commit_sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to AWS ECR Public
+        run: |
+          aws ecr-public get-login-password --region us-east-1 | docker login --username AWS --password-stdin public.ecr.aws/heliumedu
+
+      - name: Build and smoke test containers
+        run: make docker-env build-docker smoke-test-docker
+
+      - name: Publish containers
         run: make publish
 
       - name: Dump Docker logs on failure
@@ -155,32 +198,40 @@ jobs:
 
   create-release-tag:
     name: Create Release Tag
-    needs: [test, bump-version, build-and-publish]
-    if: always() && needs.test.result == 'success' && (needs.build-and-publish.result == 'success' || needs.build-and-publish.result == 'skipped')
+    needs: [prereq, build-and-publish, build-and-publish-arm64]
+    if: "!cancelled() && needs.prereq.result == 'success' && needs['build-and-publish'].result == 'success' && needs['build-and-publish-arm64'].result == 'success'"
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v5
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
         with:
-          token: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
+          client-id: ${{ secrets.HELIUM_BOT_APP_ID }}
+          private-key: ${{ secrets.HELIUM_BOT_PRIVATE_KEY }}
+          skip-token-revoke: true
+
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          ref: ${{ needs.prereq.outputs.squash_commit_sha }}
           fetch-depth: 0
 
-      - name: Display release info
+      - name: Get GitHub App bot user ID
+        id: get-bot-user-id
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          echo "### Release ${{ needs.bump-version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "user-id=$(gh api "/users/${{ steps.app-token.outputs.app-slug }}[bot]" --jq .id)" >> "$GITHUB_OUTPUT"
 
       - name: Create and push tag
         env:
-          VERSION: ${{ needs.bump-version.outputs.version }}
-          COMMIT_SHA: ${{ needs.bump-version.outputs.commit_sha }}
+          VERSION: ${{ needs.prereq.outputs.version }}
+          COMMIT_SHA: ${{ needs.prereq.outputs.squash_commit_sha }}
         run: |
-          git config --global user.name "GitHub Release Bot"
-          git config --global user.email "contact@alexlaird.com"
+          git config --global user.name "${{ steps.app-token.outputs.app-slug }}[bot]"
+          git config --global user.email "${{ steps.get-bot-user-id.outputs.user-id }}+${{ steps.app-token.outputs.app-slug }}[bot]@users.noreply.github.com"
 
-          # Fetch latest changes to ensure we have the version bump commit
-          git fetch origin main
-
-          # Create version tag on the specific commit
           if git rev-parse "$VERSION" >/dev/null 2>&1; then
             echo "Tag $VERSION already exists, skipping"
           else
@@ -188,3 +239,61 @@ jobs:
             git tag -a "$VERSION" -m "Release $VERSION" "$COMMIT_SHA"
             git push origin "$VERSION"
           fi
+
+      - name: Create Sentry release
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          VERSION: ${{ needs.prereq.outputs.version }}
+        run: |
+          pip install sentry-cli
+          SENTRY_PROPERTIES=sentry.properties sentry-cli releases new "$VERSION"
+          SENTRY_PROPERTIES=sentry.properties sentry-cli releases set-commits --auto "$VERSION"
+          SENTRY_PROPERTIES=sentry.properties sentry-cli releases finalize "$VERSION"
+
+  deploy:
+    name: Trigger Deploy Workflow
+    needs: [prereq, create-release-tag]
+    if: "!cancelled() && (inputs.trigger_deploy_after_release == true || inputs.trigger_deploy_after_release == 'true') && needs.prereq.result == 'success' && needs['create-release-tag'].result == 'success'"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.HELIUM_BOT_APP_ID }}
+          private-key: ${{ secrets.HELIUM_BOT_PRIVATE_KEY }}
+          skip-token-revoke: true
+
+      - name: Trigger deploy workflow
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ needs.prereq.outputs.version }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          RUN_LEGACY_CLUSTER_TESTS: ${{ inputs.run_legacy_cluster_tests }}
+        run: |
+          gh workflow run deploy.yml \
+            --repo ${{ github.repository }} \
+            -f version_type=specific \
+            -f specific_version="$VERSION" \
+            -f environment="$ENVIRONMENT" \
+            -f run_legacy_cluster_tests="$RUN_LEGACY_CLUSTER_TESTS"
+
+      - name: Deployment trigger summary
+        env:
+          VERSION: ${{ needs.prereq.outputs.version }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          RUN_LEGACY_CLUSTER_TESTS: ${{ inputs.run_legacy_cluster_tests }}
+        run: |
+          echo "### Deploy Workflow Triggered" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Version**: $VERSION" >> $GITHUB_STEP_SUMMARY
+          echo "- **Environment**: $ENVIRONMENT" >> $GITHUB_STEP_SUMMARY
+          echo "- **Run Legacy Cluster Tests**: $RUN_LEGACY_CLUSTER_TESTS" >> $GITHUB_STEP_SUMMARY
+
+  cleanup:
+    needs: [prereq, deploy]
+    if: always() && needs.prereq.result == 'success'
+    uses: HeliumEdu/.github/.github/workflows/release-cleanup.yml@main
+    secrets:
+      bot_app_id: ${{ secrets.HELIUM_BOT_APP_ID }}
+      bot_private_key: ${{ secrets.HELIUM_BOT_PRIVATE_KEY }}

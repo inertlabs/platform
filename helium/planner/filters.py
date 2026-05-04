@@ -8,7 +8,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from helium.common.utils.commonutils import split_csv
-from helium.planner.models import CourseGroup, Course, Event, Homework, Reminder, Category, Material, MaterialGroup
+from helium.planner.models import CourseGroup, Course, CourseSchedule, Event, Homework, Reminder, Category, Material, MaterialGroup, Attachment, Note
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +21,9 @@ class EventFilter(django_filters.FilterSet):
     class Meta:
         model = Event
         fields = {
+            'id': ['exact'],
             'title': ['exact'],
+            'updated_at': ['gte'],
         }
 
 
@@ -41,6 +43,7 @@ class HomeworkFilter(django_filters.FilterSet):
             'course__id': ['in'],
             'category__id': ['in'],
             'category__title': ['in'],
+            'updated_at': ['gte'],
         }
 
     def filter_category_titles(self, queryset, name, value):
@@ -64,10 +67,12 @@ class CourseGroupFilter(django_filters.FilterSet):
     class Meta:
         model = CourseGroup
         fields = {
+            'id': ['exact'],
             'shown_on_calendar': ['exact'],
             'start_date': ['exact', 'gte'],
             'end_date': ['exact', 'lte'],
             'title': ['exact'],
+            'updated_at': ['gte'],
         }
 
 
@@ -77,9 +82,11 @@ class CourseFilter(django_filters.FilterSet):
     class Meta:
         model = Course
         fields = {
+            'id': ['exact'],
             'start_date': ['exact', 'gte'],
             'end_date': ['exact', 'lte'],
-            'title': ['exact']
+            'title': ['exact'],
+            'updated_at': ['gte'],
         }
 
     def filter_shown_on_calendar(self, queryset, name, value):
@@ -92,8 +99,10 @@ class CategoryFilter(django_filters.FilterSet):
     class Meta:
         model = Category
         fields = {
+            'id': ['exact'],
             'course': ['exact'],
             'title': ['exact'],
+            'updated_at': ['gte'],
         }
 
     def filter_shown_on_calendar(self, queryset, name, value):
@@ -104,13 +113,16 @@ class ReminderFilter(django_filters.FilterSet):
     class Meta:
         model = Reminder
         fields = {
+            'id': ['exact'],
             'event': ['exact'],
             'homework': ['exact'],
+            'course': ['exact'],
             'type': ['exact'],
             'sent': ['exact'],
             'dismissed': ['exact'],
             'start_of_range': ['lte'],
             'title': ['exact'],
+            'updated_at': ['gte'],
         }
 
 
@@ -118,8 +130,10 @@ class MaterialGroupFilter(django_filters.FilterSet):
     class Meta:
         model = MaterialGroup
         fields = {
+            'id': ['exact'],
             'shown_on_calendar': ['exact'],
             'title': ['exact'],
+            'updated_at': ['gte'],
         }
 
 
@@ -129,8 +143,74 @@ class MaterialFilter(django_filters.FilterSet):
     class Meta:
         model = Material
         fields = {
+            'id': ['exact'],
             'title': ['exact'],
+            'updated_at': ['gte'],
         }
 
     def filter_shown_on_calendar(self, queryset, name, value):
         return queryset.filter(material_group__shown_on_calendar=value)
+
+
+class CourseScheduleFilter(django_filters.FilterSet):
+    class Meta:
+        model = CourseSchedule
+        fields = {
+            'id': ['exact'],
+            'updated_at': ['gte'],
+        }
+
+
+class AttachmentFilter(django_filters.FilterSet):
+    class Meta:
+        model = Attachment
+        fields = {
+            'id': ['exact'],
+            'course': ['exact'],
+            'event': ['exact'],
+            'homework': ['exact'],
+            'updated_at': ['gte'],
+        }
+
+
+class NoteFilter(django_filters.FilterSet):
+    linked_entity_type = django_filters.CharFilter(method='filter_linked_type')
+    has_link = django_filters.BooleanFilter(method='filter_has_link')
+    homework = django_filters.NumberFilter(field_name='homework__id')
+    event = django_filters.NumberFilter(field_name='events__id')
+    resource = django_filters.NumberFilter(field_name='resources__id')
+
+    class Meta:
+        model = Note
+        fields = {
+            'title': ['exact', 'icontains'],
+            'updated_at': ['gte'],
+        }
+
+    def filter_linked_type(self, queryset, name, value):
+        if value == 'homework':
+            return queryset.filter(homework__isnull=False).distinct()
+        if value == 'event':
+            return queryset.filter(events__isnull=False).distinct()
+        if value == 'resource':
+            return queryset.filter(resources__isnull=False).distinct()
+        if value == 'standalone':
+            return queryset.filter(
+                homework__isnull=True,
+                events__isnull=True,
+                resources__isnull=True
+            )
+        return queryset
+
+    def filter_has_link(self, queryset, name, value):
+        if value:
+            return queryset.filter(
+                Q(homework__isnull=False) |
+                Q(events__isnull=False) |
+                Q(resources__isnull=False)
+            ).distinct()
+        return queryset.filter(
+            homework__isnull=True,
+            events__isnull=True,
+            resources__isnull=True
+        )

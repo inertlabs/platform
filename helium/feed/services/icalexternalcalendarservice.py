@@ -4,7 +4,7 @@ __license__ = "MIT"
 import datetime
 import json
 import logging
-from urllib.request import urlopen, URLError
+from urllib.request import urlopen, Request, URLError
 
 import icalendar
 import pytz
@@ -33,7 +33,7 @@ class HeliumICalError(HeliumError):
 
 
 def _get_cache_prefix(external_calendar):
-    return f"users:{external_calendar.get_user().pk}:externalcalendars:{external_calendar.pk}:events"
+    return f"users:{external_calendar.user_id}:externalcalendars:{external_calendar.pk}:events"
 
 
 def _apply_event_filters(event, _from, to, search):
@@ -72,7 +72,7 @@ def _get_events_from_cache(external_calendar, cached_value, _from=None, to=None,
 
             if _apply_event_filters(event, _from, to, search):
                 events.append(event)
-    except:
+    except (json.JSONDecodeError, KeyError, TypeError):
         invalid_data = True
 
     if invalid_data:
@@ -86,13 +86,14 @@ def _create_events_from_calendar(external_calendar, calendar, _from=None, to=Non
     events = []
     events_filtered = []
 
-    time_zone = pytz.timezone(external_calendar.get_user().settings.time_zone)
+    user = external_calendar.user
+    time_zone = pytz.timezone(user.settings.time_zone)
 
     for component in calendar.walk():
         if component.name == "VTIMEZONE":
             time_zone = pytz.timezone(component.get("TZID"))
         elif component.name == "VEVENT":
-            if component.has_key("RRULE"):
+            if "RRULE" in component:
                 continue
 
             dt_start = component.get("DTSTART").dt
@@ -111,8 +112,6 @@ def _create_events_from_calendar(external_calendar, calendar, _from=None, to=Non
                 dt_start = timezone.make_aware(dt_start, time_zone)
             else:
                 dt_start = dt_start.astimezone(time_zone)
-            if dt_start.dst():
-                dt_start = (dt_start + datetime.timedelta(hours=1))
             dt_start = dt_start.astimezone(pytz.utc)
 
             if all_day:
@@ -121,20 +120,23 @@ def _create_events_from_calendar(external_calendar, calendar, _from=None, to=Non
                 dt_end = timezone.make_aware(dt_end, time_zone)
             else:
                 dt_end = dt_end.astimezone(time_zone)
-            if dt_end.dst():
-                dt_end = (dt_end + datetime.timedelta(hours=1))
             dt_end = dt_end.astimezone(pytz.utc)
 
+            # An iCal VEVENT without a SUMMARY is malformed, so skip
+            summary = component.get("SUMMARY")
+            if not summary:
+                continue
+
             event = Event(id=len(events),
-                          title=component.get("SUMMARY"),
+                          title=summary,
                           all_day=all_day,
                           show_end_time=show_end_time,
                           start=dt_start,
                           end=dt_end,
                           url=component.get("URL"),
                           owner_id=external_calendar.id,
-                          comments=component.get("DESCRIPTION"),
-                          user=external_calendar.get_user(),
+                          comments=component.get("DESCRIPTION") or "",
+                          user=user,
                           calendar_item_type=enums.EXTERNAL)
             event.color = external_calendar.color
             event.location = component.get("LOCATION")
@@ -150,7 +152,7 @@ def _create_events_from_calendar(external_calendar, calendar, _from=None, to=Non
         cache.set(_get_cache_prefix(external_calendar), events_json, settings.FEED_CACHE_TTL_SECONDS)
 
         external_calendar.last_index = timezone.now()
-        external_calendar.save()
+        external_calendar.save(update_fields=['last_index'])
     else:
         logger.warning("Cache size {max_cache_size} exceeded max, External Calendar {id}".format(
             max_cache_size=len(events_json.encode('utf-8')),
@@ -159,6 +161,21 @@ def _create_events_from_calendar(external_calendar, calendar, _from=None, to=Non
         metricutils.increment('task.cache.max-size-exceeded')
 
     return events_filtered
+
+
+def invalidate_calendar_cache(external_calendar):
+    cache.delete(_get_cache_prefix(external_calendar))
+
+    external_calendar.etag = None
+    external_calendar.last_modified_header = None
+    external_calendar.last_index = None
+    external_calendar.last_sync_error = None
+    external_calendar.consecutive_failures = 0
+    external_calendar.save(update_fields=[
+        'etag', 'last_modified_header', 'last_index', 'last_sync_error', 'consecutive_failures',
+    ])
+
+    logger.info(f"Cache invalidated for External Calendar {external_calendar.pk}")
 
 
 def validate_url(url):
@@ -190,7 +207,68 @@ def validate_url(url):
     except ValueError as ex:
         logger.info(f"The URL did not return a valid ICAL feed: {ex}")
 
-        raise HeliumICalError("The URL did not return a valid ICAL feed.")
+        raise HeliumICalError("The URL did not return a valid iCal feed.")
+
+
+def fetch_ical_conditional(external_calendar):
+    """
+    Fetches an iCal feed using conditional HTTP requests (ETag/If-Modified-Since).
+
+    If the feed has not been modified since the last fetch (304 Not Modified),
+    returns None to indicate the existing cache should be used.
+
+    If the feed has been modified or this is the first fetch, returns the parsed
+    Calendar object and updates the external_calendar's etag and last_modified_header.
+
+    :param external_calendar: The ExternalCalendar model instance
+    :return: Parsed icalendar.Calendar object, or None if not modified (304)
+    :raises HeliumICalError: If the URL is unreachable or returns invalid data
+    """
+    try:
+        request = Request(external_calendar.url)
+
+        # Add conditional request headers if we have cached values
+        if external_calendar.etag:
+            request.add_header('If-None-Match', external_calendar.etag)
+        if external_calendar.last_modified_header:
+            request.add_header('If-Modified-Since', external_calendar.last_modified_header)
+
+        response = urlopen(request)
+        response_code = response.getcode()
+
+        if response_code == status.HTTP_304_NOT_MODIFIED:
+            logger.info(f"External Calendar {external_calendar.pk} not modified (304)")
+            return None
+
+        if response_code != status.HTTP_200_OK:
+            raise HeliumICalError("The URL did not return a valid response.")
+
+        # Store caching headers from the response for next time
+        new_etag = response.getheader('ETag')
+        new_last_modified = response.getheader('Last-Modified')
+
+        if new_etag or new_last_modified:
+            update_fields = []
+            if new_etag and new_etag != external_calendar.etag:
+                external_calendar.etag = new_etag
+                update_fields.append('etag')
+            if new_last_modified and new_last_modified != external_calendar.last_modified_header:
+                external_calendar.last_modified_header = new_last_modified
+                update_fields.append('last_modified_header')
+            if update_fields:
+                external_calendar.save(update_fields=update_fields)
+
+        metricutils.increment('feed.ical.fetched')
+        return icalendar.Calendar.from_ical(response.read())
+
+    except URLError as ex:
+        logger.info(f"The URL is not reachable: {ex}")
+        metricutils.increment('feed.ical.failed', extra_tags=['reason:unreachable'])
+        raise HeliumICalError("The URL is not reachable.")
+    except ValueError as ex:
+        logger.info(f"The URL did not return a valid ICAL feed: {ex}")
+        metricutils.increment('feed.ical.failed', extra_tags=['reason:invalid_feed'])
+        raise HeliumICalError("The URL did not return a valid iCal feed.")
 
 
 def calendar_to_events(external_calendar, _from=None, to=None, search=None):
@@ -219,27 +297,62 @@ def calendar_to_events(external_calendar, _from=None, to=None, search=None):
     return events
 
 
-def reindex_stale_feed_caches():
+def reindex_stale_feed_caches(calendar_ids=None):
+    """
+    :param calendar_ids: Optional list of ExternalCalendar PKs to reindex. When provided, bypasses
+        the stale-cache check and targets only those specific calendars. When None (default),
+        reindexes all calendars whose cache is stale.
+    """
     reindexed = []
+    not_modified = []
 
-    for external_calendar in (ExternalCalendar.objects.needs_recached(
-            timezone.now() - datetime.timedelta(seconds=settings.FEED_CACHE_REFRESH_TTL_SECONDS))
-            .select_related('user', 'user__settings')
-            .iterator()):
-        cache.delete(_get_cache_prefix(external_calendar))
+    if calendar_ids is not None:
+        queryset = (ExternalCalendar.objects
+                    .filter(pk__in=calendar_ids)
+                    .select_related('user', 'user__settings'))
+    else:
+        queryset = (ExternalCalendar.objects
+                    .needs_recached(timezone.now() - datetime.timedelta(seconds=settings.FEED_CACHE_REFRESH_TTL_SECONDS))
+                    .select_related('user', 'user__settings'))
 
+    for external_calendar in queryset.iterator():
         logger.info(f"Reindexing External Calendar {external_calendar.pk} feed")
 
         try:
-            calendar = validate_url(external_calendar.url)
+            calendar = fetch_ical_conditional(external_calendar)
 
-            _create_events_from_calendar(external_calendar, calendar)
+            if calendar is None:
+                # 304 Not Modified - feed hasn't changed, just update last_index to extend cache
+                external_calendar.last_index = timezone.now()
+                external_calendar.last_sync_error = None
+                external_calendar.consecutive_failures = 0
+                external_calendar.save(update_fields=['last_index', 'last_sync_error', 'consecutive_failures'])
+                not_modified.append(external_calendar)
+            else:
+                # Feed was modified, clear cache and re-parse
+                cache.delete(_get_cache_prefix(external_calendar))
+                _create_events_from_calendar(external_calendar, calendar)
+                external_calendar.last_sync_error = None
+                external_calendar.consecutive_failures = 0
+                external_calendar.save(update_fields=['last_sync_error', 'consecutive_failures'])
+                reindexed.append(external_calendar)
 
-            reindexed.append(external_calendar)
-        except HeliumICalError:
-            logger.info(f"URL invalid, disabling calendar {external_calendar.pk}")
+        except HeliumICalError as e:
+            external_calendar.consecutive_failures += 1
+            external_calendar.last_sync_error = str(e)
+            update_fields = ['consecutive_failures', 'last_sync_error']
 
-            external_calendar.shown_on_calendar = False
-            external_calendar.save()
+            if external_calendar.consecutive_failures >= settings.FEED_CONSECUTIVE_FAILURE_THRESHOLD:
+                logger.info(
+                    f"Disabling calendar {external_calendar.pk} after "
+                    f"{external_calendar.consecutive_failures} consecutive failures")
+                external_calendar.shown_on_calendar = False
+                update_fields.append('shown_on_calendar')
+            else:
+                logger.info(
+                    f"Calendar {external_calendar.pk} failure "
+                    f"{external_calendar.consecutive_failures}/{settings.FEED_CONSECUTIVE_FAILURE_THRESHOLD}: {e}")
 
-    logger.info(f"Done reindexing {len(reindexed)} stale caches")
+            external_calendar.save(update_fields=update_fields)
+
+    logger.info(f"Done reindexing: {len(reindexed)} updated, {len(not_modified)} not modified")

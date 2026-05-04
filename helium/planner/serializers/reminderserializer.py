@@ -2,10 +2,12 @@ __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
 
 import logging
+from datetime import timedelta
 
 from rest_framework import serializers
 
-from helium.planner.models import Reminder, Homework, Event
+from helium.common import enums
+from helium.planner.models import Reminder, Homework, Event, Course
 
 logger = logging.getLogger(__name__)
 
@@ -17,24 +19,92 @@ class ReminderSerializer(serializers.ModelSerializer):
         if self.context.get('request', None):
             self.fields['homework'].queryset = Homework.objects.for_user(self.context['request'].user.pk)
             self.fields['event'].queryset = Event.objects.for_user(self.context['request'].user.pk)
+            self.fields['course'].queryset = Course.objects.for_user(self.context['request'].user.pk)
 
     class Meta:
         model = Reminder
         fields = (
             'id', 'title', 'message', 'start_of_range', 'offset', 'offset_type', 'type', 'sent', 'dismissed',
-            'homework', 'event', 'user',)
-        read_only_fields = ('start_of_range', 'user',)
+            'homework', 'event', 'course', 'user',)
+        read_only_fields = ('user',)
+        extra_kwargs = {
+            'start_of_range': {'required': False, 'allow_null': True},
+        }
 
     def validate(self, attrs):
-        if not self.instance and ('event' not in attrs and 'homework' not in attrs):
-            raise serializers.ValidationError("One of `event` or `homework` must be given.")
-        elif attrs.get('event', None) and attrs.get('homework', None):
-            raise serializers.ValidationError("Only one of `event` or `homework` may be given.")
+        # Check what's being explicitly set in this request
+        event_in_request = attrs.get('event', None)
+        homework_in_request = attrs.get('homework', None)
+        course_in_request = attrs.get('course', None)
 
-        # We're settings these to None here as the serialization save will persist the new parent
-        if self.instance and ('event' in attrs or 'homework' in attrs):
+        # Count how many are being set in this request
+        request_set_count = sum([bool(event_in_request), bool(homework_in_request), bool(course_in_request)])
+
+        # For new instances, require exactly one parent
+        if not self.instance and request_set_count == 0:
+            raise serializers.ValidationError("One of `event`, `homework`, or `course` must be given.")
+
+        # Don't allow multiple parents to be set in the same request
+        if request_set_count > 1:
+            raise serializers.ValidationError("Only one of `event`, `homework`, or `course` may be given.")
+
+        # Determine what the final parent will be after this update
+        # If a new parent is being set, it replaces any existing one
+        if request_set_count > 0:
+            final_has_course = bool(course_in_request)
+        else:
+            # No new parent in request, keep existing
+            final_has_course = self.instance and self.instance.course
+
+        # Capture original parent refs before nulling them out below, for the sent-reset check.
+        orig_homework = self.instance.homework if self.instance else None
+        orig_event = self.instance.event if self.instance else None
+        orig_course = self.instance.course if self.instance else None
+
+        # We're setting these to None here as the serialization save will persist the new parent
+        if self.instance and ('event' in attrs or 'homework' in attrs or 'course' in attrs):
             self.instance.event = None
             self.instance.homework = None
+            self.instance.course = None
+
+        # Recompute start_of_range when the parent or offset changes, or on create
+        parent_changed = 'homework' in attrs or 'event' in attrs or 'course' in attrs
+        offset_changed = 'offset' in attrs or 'offset_type' in attrs
+        if not self.instance or parent_changed or offset_changed:
+            homework = attrs.get('homework') or (self.instance and self.instance.homework)
+            event = attrs.get('event') or (self.instance and self.instance.event)
+            course = attrs.get('course') or (self.instance and self.instance.course)
+            offset = attrs.get('offset', getattr(self.instance, 'offset', None))
+            offset_type = attrs.get('offset_type', getattr(self.instance, 'offset_type', None))
+            offset_delta = timedelta(**{enums.REMINDER_OFFSET_TYPE_CHOICES[offset_type][1]: int(offset)})
+
+            if homework:
+                attrs['start_of_range'] = homework.start - offset_delta
+            elif event:
+                attrs['start_of_range'] = event.start - offset_delta
+            elif course:
+                temp = Reminder(course=course, offset=offset, offset_type=offset_type)
+                next_start = temp._get_next_course_occurrence_start()
+                if next_start:
+                    attrs['start_of_range'] = next_start - offset_delta
+                else:
+                    attrs['start_of_range'] = None
+
+        # On update, only reset sent when offset or parent actually changed — not just because
+        # they appear in a full PUT payload.
+        if self.instance and self.instance.sent and 'start_of_range' in attrs:
+            offset_changed = (
+                ('offset' in attrs and attrs['offset'] != self.instance.offset) or
+                ('offset_type' in attrs and attrs['offset_type'] != self.instance.offset_type)
+            )
+            parent_changed = (
+                ('homework' in attrs and attrs.get('homework') != orig_homework) or
+                ('event' in attrs and attrs.get('event') != orig_event) or
+                ('course' in attrs and attrs.get('course') != orig_course)
+            )
+            if offset_changed or parent_changed:
+                if Reminder.should_reset_sent(attrs.get('start_of_range')):
+                    attrs['sent'] = False
 
         return attrs
 
@@ -67,7 +137,11 @@ class ReminderExtendedSerializer(ReminderSerializer):
             event_serializer = EventSerializer(instance.event, context=self.context)
             representation['event'] = event_serializer.data
 
+        if instance.course:
+            course_serializer = CourseSerializer(instance.course, context=self.context)
+            representation['course'] = course_serializer.data
+
         # Keep only the user ID instead of the full nested user object
-        representation['user'] = instance.user.id
+        representation['user'] = instance.user_id
 
         return representation

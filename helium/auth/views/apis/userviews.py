@@ -3,20 +3,40 @@ __license__ = "MIT"
 
 import logging
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db.models import Q
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.exceptions import NotFound, ValidationError, AuthenticationFailed
+from rest_framework.exceptions import AuthenticationFailed, NotFound, ValidationError
 from rest_framework.mixins import RetrieveModelMixin
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from helium.auth.serializers.userserializer import UserSerializer
 from helium.auth.tasks import delete_user
 from helium.common.permissions import IsOwner
+from helium.common.utils import taskutils
+from helium.common.throttles import DeleteInactiveUserThrottle
 from helium.common.views.base import HeliumAPIView
 
 logger = logging.getLogger(__name__)
+
+
+def _reserve_pending_delete(user):
+    user.deletion_requested_at = timezone.now()
+    user.save(update_fields=['deletion_requested_at'])
+
+    for outstanding in OutstandingToken.objects.filter(user=user):
+        try:
+            RefreshToken(outstanding.token).blacklist()
+        except TokenError:
+            # Already expired or blacklisted — safe to ignore
+            pass
 
 
 class UserApiDetailView(HeliumAPIView, RetrieveModelMixin):
@@ -51,7 +71,7 @@ class UserApiDetailView(HeliumAPIView, RetrieveModelMixin):
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
-        logger.info(f'User {user.get_username()} updated')
+        logger.info(f'User {user.pk} updated')
 
         return Response(serializer.data)
 
@@ -65,20 +85,25 @@ class UserDeleteResourceView(HeliumAPIView):
 
     def delete(self, request, *args, **kwargs):
         """
-        Delete the given user instance. The request body should include the authenticated user's `password` for the
-        request to succeed.
+        Delete the given user instance. For users with passwords, the request body should include the
+        authenticated user's `password` for the request to succeed. For OAuth users without passwords,
+        deletion is allowed as they are already authenticated.
         """
         user = self.get_object()
 
-        if 'password' not in request.data:
-            raise ValidationError({'password': ['This field is required.']})
+        # Only require password verification if user has a usable password
+        if user.has_usable_password():
+            if 'password' not in request.data:
+                raise ValidationError({'password': ['This field is required.']})
 
-        if not user.check_password(request.data['password']):
-            raise ValidationError({'password': ['The password is incorrect.']})
+            if not user.check_password(request.data['password']):
+                raise ValidationError({'password': ['The password is incorrect.']})
 
-        logger.info(f'User {user.get_username()} will be deleted')
+        logger.info(f'User {user.pk} will be deleted')
 
-        delete_user.delay(user.pk)
+        _reserve_pending_delete(user)
+
+        taskutils.safe_apply_async(delete_user, args=(user.pk,), priority=settings.CELERY_PRIORITY_LOW)
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -86,12 +111,25 @@ class UserDeleteResourceView(HeliumAPIView):
 class UserDeleteInactiveResourceView(HeliumAPIView):
     serializer_class = UserSerializer
 
+    def get_throttles(self):
+        from rest_framework.settings import api_settings
+        if not api_settings.DEFAULT_THROTTLE_CLASSES:
+            return []
+        return [DeleteInactiveUserThrottle()]
+
     def get_object(self):
+        UserModel = get_user_model()
+        identifier = self.request.data['username']
         try:
-            return get_user_model().objects.get(username=self.request.data['username'])
-        except get_user_model().DoesNotExist:
+            # Look up by username or email to support both identifiers
+            return UserModel.objects.get(
+                Q(username__iexact=identifier) | Q(email__iexact=identifier)
+            )
+        except UserModel.DoesNotExist:
             raise NotFound('No User matches the given query.')
 
+    # Excluded from API docs - this endpoint is only needed by integration tests for cleanup
+    @extend_schema(exclude=True)
     def delete(self, request, *args, **kwargs):
         """
         Delete an inactive user instance. The request body should include the `username` and `password`, and this route
@@ -112,8 +150,10 @@ class UserDeleteInactiveResourceView(HeliumAPIView):
         if not user.check_password(request.data['password']):
             raise AuthenticationFailed({'password': ['The password is incorrect.']})
 
-        logger.info(f'User {user.get_username()} will be deleted')
+        logger.info(f'User {user.pk} will be deleted')
 
-        delete_user.delay(user.pk)
+        _reserve_pending_delete(user)
+
+        taskutils.safe_apply_async(delete_user, args=(user.pk,), priority=settings.CELERY_PRIORITY_LOW)
 
         return Response(status=status.HTTP_204_NO_CONTENT)

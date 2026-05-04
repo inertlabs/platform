@@ -19,9 +19,13 @@ from helium.planner.views.base import HeliumCalendarItemAPIView
 
 logger = logging.getLogger(__name__)
 
+# Deprecated: All events in this view are deprecated, the frontend handles this through native recurring event support
+# built from CourseSchedules. These routes are only maintained for the legacy frontend, then can be removed.
 
 @extend_schema(
-    tags=['planner.courseschedule.event', 'calendar.user']
+    tags=['planner.courseschedule.event', 'calendar.user'],
+    deprecated=True,
+    exclude=True,
 )
 class UserCourseScheduleAsEventsListView(HeliumCalendarItemAPIView):
     serializer_class = EventSerializer
@@ -44,11 +48,10 @@ class UserCourseScheduleAsEventsListView(HeliumCalendarItemAPIView):
         user = self.request.user
         courses = (Course.objects
                    .for_user(user.pk)
-                   .select_related('course_group', 'course_group__user', 'course_group__user__settings'))
+                   .select_related('course_group', 'course_group__user', 'course_group__user__settings')
+                   .prefetch_related('schedules'))
         if 'shown_on_calendar' in request.query_params:
             courses = courses.filter(course_group__shown_on_calendar=request.query_params['shown_on_calendar'].lower() == 'true')
-        course_schedules = (CourseSchedule.objects
-                            .filter(course__in=courses))
 
         _from = parser.parse(request.query_params["from"]).astimezone(timezone.utc) \
             if "from" in request.query_params else None
@@ -59,7 +62,7 @@ class UserCourseScheduleAsEventsListView(HeliumCalendarItemAPIView):
         events = []
         for course in courses:
             events += coursescheduleservice.course_schedules_to_events(course,
-                                                                       course_schedules.filter(course=course.id),
+                                                                       course.schedules.all(),
                                                                        _from, to, search)
 
         serializer = EventSerializer(events, many=True)
@@ -74,7 +77,9 @@ class UserCourseScheduleAsEventsListView(HeliumCalendarItemAPIView):
 
 
 @extend_schema(
-    tags=['planner.courseschedule.event']
+    tags=['planner.courseschedule.event'],
+    deprecated=True,
+    exclude=True,
 )
 class CourseScheduleAsEventsListView(HeliumCalendarItemAPIView):
     serializer_class = EventSerializer

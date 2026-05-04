@@ -6,6 +6,7 @@ import json
 from datetime import timedelta
 from urllib.parse import quote
 
+import pytz
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -14,7 +15,8 @@ from rest_framework.test import APITestCase
 from helium.auth.tests.helpers import userhelper
 from helium.common import enums
 from helium.planner.models import Reminder
-from helium.planner.tests.helpers import coursegrouphelper, coursehelper, homeworkhelper, eventhelper, reminderhelper, categoryhelper
+from helium.planner.services import reminderservice
+from helium.planner.tests.helpers import coursegrouphelper, coursehelper, homeworkhelper, eventhelper, reminderhelper, categoryhelper, courseschedulehelper
 
 
 class TestCaseReminderViews(APITestCase):
@@ -246,6 +248,94 @@ class TestCaseReminderViews(APITestCase):
         self.assertEqual(response.data['homework'], homework.pk)
         self.assertIsNone(response.data['event'])
 
+    def test_update_event_reminder_offset_recalculates_start_of_range_and_resets_sent(self):
+        # GIVEN a sent reminder whose event is in the near future; the current offset places
+        # start_of_range outside the send window, so changing to a smaller offset should move
+        # start_of_range into the future (>= window_start) and reset sent=False.
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        event = eventhelper.given_event_exists(user, start=timezone.now() + timedelta(minutes=30),
+                                               end=timezone.now() + timedelta(minutes=90))
+        reminder = reminderhelper.given_reminder_exists(user, event=event, offset=60,
+                                                        offset_type=enums.MINUTES, sent=True)
+
+        # WHEN the offset is reduced so start_of_range moves into the future
+        data = {'offset': 5, 'offset_type': enums.MINUTES}
+        response = self.client.patch(reverse('planner_reminders_detail', kwargs={'pk': reminder.pk}),
+                                     json.dumps(data), content_type='application/json')
+
+        # THEN start_of_range is recalculated to the exact expected value and sent is reset
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        reminder.refresh_from_db()
+        event.refresh_from_db()
+        self.assertEqual(reminder.start_of_range, event.start - timedelta(minutes=5))
+        self.assertFalse(reminder.sent)
+
+    def test_update_event_reminder_offset_recalculates_start_of_range_without_resetting_sent(self):
+        # GIVEN a sent reminder on a far-past event; any offset still leaves start_of_range
+        # well outside the send window, so sent should remain True.
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        event = eventhelper.given_event_exists(user)  # default start=2017-05-08 12:00 UTC
+        reminder = reminderhelper.given_reminder_exists(user, event=event, offset=15,
+                                                        offset_type=enums.MINUTES, sent=True)
+
+        # WHEN the offset is changed (start_of_range stays deep in the past)
+        data = {'offset': 30, 'offset_type': enums.MINUTES}
+        response = self.client.patch(reverse('planner_reminders_detail', kwargs={'pk': reminder.pk}),
+                                     json.dumps(data), content_type='application/json')
+
+        # THEN start_of_range reflects the new offset exactly and sent is unchanged
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.start_of_range,
+                         datetime.datetime(2017, 5, 8, 11, 30, 0, tzinfo=timezone.utc))
+        self.assertTrue(reminder.sent)
+
+    def test_update_homework_reminder_offset_recalculates_start_of_range_and_resets_sent(self):
+        # GIVEN a sent reminder whose homework is in the near future; reducing the offset moves
+        # start_of_range into the future, which should reset sent=False.
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        homework = homeworkhelper.given_homework_exists(course,
+                                                        start=timezone.now() + timedelta(minutes=30),
+                                                        end=timezone.now() + timedelta(minutes=90))
+        reminder = reminderhelper.given_reminder_exists(user, homework=homework, offset=60,
+                                                        offset_type=enums.MINUTES, sent=True)
+
+        # WHEN the offset is reduced so start_of_range moves into the future
+        data = {'offset': 5, 'offset_type': enums.MINUTES}
+        response = self.client.patch(reverse('planner_reminders_detail', kwargs={'pk': reminder.pk}),
+                                     json.dumps(data), content_type='application/json')
+
+        # THEN start_of_range is recalculated to the exact expected value and sent is reset
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        reminder.refresh_from_db()
+        homework.refresh_from_db()
+        self.assertEqual(reminder.start_of_range, homework.start - timedelta(minutes=5))
+        self.assertFalse(reminder.sent)
+
+    def test_update_homework_reminder_offset_recalculates_start_of_range_without_resetting_sent(self):
+        # GIVEN a sent reminder on far-past homework; changing the offset leaves start_of_range
+        # well outside the send window, so sent should remain True.
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        homework = homeworkhelper.given_homework_exists(course)  # default start=2017-05-08 16:00 UTC
+        reminder = reminderhelper.given_reminder_exists(user, homework=homework, offset=15,
+                                                        offset_type=enums.MINUTES, sent=True)
+
+        # WHEN the offset is changed (start_of_range stays deep in the past)
+        data = {'offset': 30, 'offset_type': enums.MINUTES}
+        response = self.client.patch(reverse('planner_reminders_detail', kwargs={'pk': reminder.pk}),
+                                     json.dumps(data), content_type='application/json')
+
+        # THEN start_of_range reflects the new offset exactly and sent is unchanged
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.start_of_range,
+                         datetime.datetime(2017, 5, 8, 15, 30, 0, tzinfo=timezone.utc))
+        self.assertTrue(reminder.sent)
+
     def test_delete_reminder_by_id(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -260,6 +350,78 @@ class TestCaseReminderViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Reminder.objects.filter(pk=reminder.pk).exists())
         self.assertEqual(Reminder.objects.count(), 0)
+
+    def test_delete_repeating_course_reminder_cleans_up_series(self):
+        # GIVEN a repeating course reminder series with one unsent (active) and one sent (past) reminder
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        course2 = coursehelper.given_course_exists(course_group)
+        unsent = reminderhelper.given_reminder_exists(user, course=course, sent=False,
+                                                      type=enums.PUSH)
+        sent = reminderhelper.given_reminder_exists(user, course=course, sent=True,
+                                                    type=enums.PUSH)
+        # A reminder in a different series (different course) that must not be deleted
+        other_course_reminder = reminderhelper.given_reminder_exists(user, course=course2,
+                                                                     sent=False, type=enums.PUSH)
+        # A reminder in a different series (different type) that must not be deleted
+        other_type_reminder = reminderhelper.given_reminder_exists(user, course=course,
+                                                                   sent=False, type=enums.EMAIL)
+
+        # WHEN the unsent reminder is deleted
+        response = self.client.delete(reverse('planner_reminders_detail', kwargs={'pk': unsent.pk}),
+                                      HTTP_X_CLIENT_VERSION='3.5.0')
+
+        # THEN the unsent and its sent series counterpart are both deleted; unrelated reminders are untouched
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Reminder.objects.filter(pk=unsent.pk).exists())
+        self.assertFalse(Reminder.objects.filter(pk=sent.pk).exists())
+        self.assertTrue(Reminder.objects.filter(pk=other_course_reminder.pk).exists())
+        self.assertTrue(Reminder.objects.filter(pk=other_type_reminder.pk).exists())
+
+    def test_delete_repeating_course_reminder_only_deletes_matching_offset_series(self):
+        # GIVEN two PUSH course reminder series on the same course differing by offset.
+        # Deleting one should not remove the other's unsent (active) reminder.
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        unsent_30 = reminderhelper.given_reminder_exists(user, course=course, sent=False,
+                                                         type=enums.PUSH, offset=30)
+        sent_30 = reminderhelper.given_reminder_exists(user, course=course, sent=True,
+                                                       type=enums.PUSH, offset=30)
+        unsent_10 = reminderhelper.given_reminder_exists(user, course=course, sent=False,
+                                                         type=enums.PUSH, offset=10)
+
+        # WHEN the 30-min reminder is deleted
+        response = self.client.delete(reverse('planner_reminders_detail', kwargs={'pk': unsent_30.pk}),
+                                      HTTP_X_CLIENT_VERSION='3.5.0')
+
+        # THEN the 30-min series is gone; the 10-min unsent reminder is untouched
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Reminder.objects.filter(pk=unsent_30.pk).exists())
+        self.assertFalse(Reminder.objects.filter(pk=sent_30.pk).exists())
+        self.assertTrue(Reminder.objects.filter(pk=unsent_10.pk).exists())
+
+    def test_delete_repeating_course_reminder_cleans_up_stale_sent_different_offset(self):
+        # GIVEN an active 9-min series (unsent) and a stale sent+undismissed 10-min reminder left
+        # over from a prior offset edit. Deleting the active reminder should also remove the stale
+        # one so it doesn't linger in notifications.
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        unsent_9 = reminderhelper.given_reminder_exists(user, course=course, sent=False,
+                                                        type=enums.PUSH, offset=9)
+        stale_sent_10 = reminderhelper.given_reminder_exists(user, course=course, sent=True,
+                                                             type=enums.PUSH, offset=10)
+
+        # WHEN the active (9-min) reminder is deleted
+        response = self.client.delete(reverse('planner_reminders_detail', kwargs={'pk': unsent_9.pk}),
+                                      HTTP_X_CLIENT_VERSION='3.5.0')
+
+        # THEN both the 9-min series and the stale sent 10-min reminder are gone
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Reminder.objects.filter(pk=unsent_9.pk).exists())
+        self.assertFalse(Reminder.objects.filter(pk=stale_sent_10.pk).exists())
 
     def test_related_field_owned_by_another_user_forbidden(self):
         # GIVEN
@@ -523,3 +685,459 @@ class TestCaseReminderViews(APITestCase):
         self.assertIsInstance(response.data['homework']['category'], dict)
         self.assertEqual(response.data['homework']['category']['id'], category.pk)
         self.assertEqual(response.data['homework']['category']['title'], category.title)
+
+    def test_updated_at_filter(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        event = eventhelper.given_event_exists(user)
+        reminder1 = reminderhelper.given_reminder_exists(user, event=event)
+        reminder2 = reminderhelper.given_reminder_exists(user, event=event)
+        reminder3 = reminderhelper.given_reminder_exists(user, event=event)
+
+        # Manually set updated_at to different times
+        old_time = datetime.datetime(2020, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc)
+        recent_time = datetime.datetime(2025, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc)
+        Reminder.objects.filter(pk=reminder1.pk).update(updated_at=old_time)
+        Reminder.objects.filter(pk=reminder2.pk).update(updated_at=recent_time)
+        Reminder.objects.filter(pk=reminder3.pk).update(updated_at=recent_time)
+
+        # WHEN
+        filter_time = '2024-01-01T00:00:00'
+        response = self.client.get(
+            reverse('planner_reminders_list') + f'?updated_at__gte={filter_time}')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+        returned_ids = {item['id'] for item in response.data}
+        self.assertIn(reminder2.pk, returned_ids)
+        self.assertIn(reminder3.pk, returned_ids)
+        self.assertNotIn(reminder1.pk, returned_ids)
+
+    def test_create_course_reminder(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        # Create a course that spans into the future so we can find the next occurrence
+        course = coursehelper.given_course_exists(
+            course_group,
+            start_date=(timezone.now() - timedelta(days=7)).date(),
+            end_date=(timezone.now() + timedelta(days=30)).date()
+        )
+        # Create a schedule with classes on Monday, Wednesday, Friday at 10:00 AM
+        courseschedulehelper.given_course_schedule_exists(
+            course,
+            days_of_week='0101010',
+            mon_start_time=datetime.time(10, 0, 0),
+            wed_start_time=datetime.time(10, 0, 0),
+            fri_start_time=datetime.time(10, 0, 0)
+        )
+
+        # WHEN
+        data = {
+            'title': 'Class reminder',
+            'message': 'Time to go to class!',
+            'offset': 30,
+            'offset_type': enums.MINUTES,
+            'type': enums.PUSH,
+            'course': course.pk,
+        }
+        response = self.client.post(reverse('planner_reminders_list'),
+                                    json.dumps(data),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Reminder.objects.count(), 1)
+        reminder = Reminder.objects.get(pk=response.data['id'])
+        self.assertEqual(reminder.course.pk, course.pk)
+        self.assertTrue(reminder.repeating)
+        self.assertFalse(reminder.sent)
+        self.assertFalse(reminder.dismissed)
+        self.assertIsNotNone(reminder.start_of_range)
+        # start_of_range must equal next_class_start - offset (30 min)
+        user_tz = pytz.timezone(user.settings.time_zone)
+        next_class_start_utc = reminder.start_of_range + timedelta(minutes=30)
+        next_class_start_local = next_class_start_utc.astimezone(user_tz)
+        self.assertEqual(next_class_start_local.time().replace(second=0, microsecond=0), datetime.time(10, 0, 0))
+
+    def test_create_course_reminder_no_future_occurrence(self):
+        """Course with no future class sessions: reminder is created with start_of_range=None."""
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(
+            course_group,
+            start_date=datetime.date(2020, 1, 6),
+            end_date=datetime.date(2020, 5, 8)
+        )
+        courseschedulehelper.given_course_schedule_exists(
+            course,
+            days_of_week='0101010',
+            mon_start_time=datetime.time(10, 0, 0),
+            wed_start_time=datetime.time(10, 0, 0),
+            fri_start_time=datetime.time(10, 0, 0)
+        )
+
+        # WHEN
+        data = {
+            'title': 'Class reminder',
+            'message': 'Time to go to class!',
+            'offset': 30,
+            'offset_type': enums.MINUTES,
+            'type': enums.PUSH,
+            'course': course.pk,
+        }
+        response = self.client.post(reverse('planner_reminders_list'),
+                                    json.dumps(data),
+                                    content_type='application/json')
+
+        # THEN: created successfully but inactive (no qualifying future occurrence)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        reminder = Reminder.objects.get(pk=response.data['id'])
+        self.assertIsNone(reminder.start_of_range)
+        self.assertIsNone(response.data['start_of_range'])
+
+    def test_create_reminder_course_and_homework_fails(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        homework = homeworkhelper.given_homework_exists(course)
+
+        # WHEN
+        data = {
+            'title': 'some title',
+            'message': 'some message',
+            'offset': 1,
+            'offset_type': enums.HOURS,
+            'type': enums.POPUP,
+            'homework': homework.pk,
+            'course': course.pk,
+        }
+        response = self.client.post(reverse('planner_reminders_list'),
+                                    json.dumps(data),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('Only one of', response.data['non_field_errors'][0])
+
+    def test_course_reminder_skips_group_exception(self):
+        """Verify that course reminders skip dates in the course group's exceptions."""
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+
+        # Find the next Monday from today (including today if it's Monday)
+        # Use the user's timezone to match the implementation in Reminder._get_next_course_occurrence_start
+        user_tz = pytz.timezone(user.settings.time_zone)
+        today = datetime.datetime.now(user_tz).date()
+        days_until_monday = (7 - today.weekday()) % 7
+        next_monday = today + timedelta(days=days_until_monday)
+        following_monday = next_monday + timedelta(days=7)
+
+        # Set the next Monday as an exception at the group level
+        course_group.exceptions = next_monday.strftime('%Y%m%d')
+        course_group.save()
+
+        # Create a course that spans both Mondays
+        course = coursehelper.given_course_exists(
+            course_group,
+            start_date=today,
+            end_date=following_monday + timedelta(days=1)
+        )
+        # Schedule on Mondays only
+        courseschedulehelper.given_course_schedule_exists(
+            course,
+            days_of_week='0100000',
+            mon_start_time=datetime.time(10, 0, 0)
+        )
+
+        # WHEN
+        data = {
+            'title': 'Class reminder',
+            'message': 'Time to go to class!',
+            'offset': 30,
+            'offset_type': enums.MINUTES,
+            'type': enums.PUSH,
+            'course': course.pk,
+        }
+        response = self.client.post(reverse('planner_reminders_list'),
+                                    json.dumps(data),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        reminder = Reminder.objects.get(pk=response.data['id'])
+        # The reminder should skip the first Monday (exception) and target the following Monday.
+        # start_of_range = class_start (10:00 local) - offset (30 min), stored in UTC.
+        expected_class_start = user_tz.localize(
+            datetime.datetime.combine(following_monday, datetime.time(10, 0, 0)))
+        expected_start_of_range = (expected_class_start - timedelta(minutes=30)).astimezone(pytz.utc)
+        self.assertEqual(reminder.start_of_range, expected_start_of_range)
+
+    def test_course_reminder_skips_course_exception(self):
+        """Verify that course reminders skip dates in the course's own exceptions."""
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+
+        # Find the next Monday from today (including today if it's Monday)
+        # Use the user's timezone to match the implementation in Reminder._get_next_course_occurrence_start
+        user_tz = pytz.timezone(user.settings.time_zone)
+        today = datetime.datetime.now(user_tz).date()
+        days_until_monday = (7 - today.weekday()) % 7
+        next_monday = today + timedelta(days=days_until_monday)
+        following_monday = next_monday + timedelta(days=7)
+
+        # Create a course with the next Monday as an exception
+        course = coursehelper.given_course_exists(
+            course_group,
+            start_date=today,
+            end_date=following_monday + timedelta(days=1)
+        )
+        course.exceptions = next_monday.strftime('%Y%m%d')
+        course.save()
+
+        # Schedule on Mondays only
+        courseschedulehelper.given_course_schedule_exists(
+            course,
+            days_of_week='0100000',
+            mon_start_time=datetime.time(10, 0, 0)
+        )
+
+        # WHEN
+        data = {
+            'title': 'Class reminder',
+            'message': 'Time to go to class!',
+            'offset': 30,
+            'offset_type': enums.MINUTES,
+            'type': enums.PUSH,
+            'course': course.pk,
+        }
+        response = self.client.post(reverse('planner_reminders_list'),
+                                    json.dumps(data),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        reminder = Reminder.objects.get(pk=response.data['id'])
+        # The reminder should skip the first Monday (exception) and target the following Monday.
+        # start_of_range = class_start (10:00 local) - offset (30 min), stored in UTC.
+        expected_class_start = user_tz.localize(
+            datetime.datetime.combine(following_monday, datetime.time(10, 0, 0)))
+        expected_start_of_range = (expected_class_start - timedelta(minutes=30)).astimezone(pytz.utc)
+        self.assertEqual(reminder.start_of_range, expected_start_of_range)
+
+    def test_filter_id_cannot_access_other_users_data(self):
+        # GIVEN
+        user1 = userhelper.given_a_user_exists()
+        userhelper.given_a_user_exists_and_is_authenticated(self.client, username='user2', email='test2@email.com')
+        event = eventhelper.given_event_exists(user1)
+        reminder = reminderhelper.given_reminder_exists(user1, event=event)
+
+        # WHEN
+        response = self.client.get(reverse('planner_reminders_list') + f'?id={reminder.pk}')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 0)
+
+    def test_filter_by_course(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course1 = coursehelper.given_course_exists(course_group,
+                                                   start_date=(timezone.now() - timedelta(days=7)).date(),
+                                                   end_date=(timezone.now() + timedelta(days=30)).date())
+        course2 = coursehelper.given_course_exists(course_group,
+                                                   start_date=(timezone.now() - timedelta(days=7)).date(),
+                                                   end_date=(timezone.now() + timedelta(days=30)).date())
+        courseschedulehelper.given_course_schedule_exists(course1, days_of_week='0101010',
+                                                          mon_start_time=datetime.time(10, 0, 0),
+                                                          wed_start_time=datetime.time(10, 0, 0),
+                                                          fri_start_time=datetime.time(10, 0, 0))
+        courseschedulehelper.given_course_schedule_exists(course2, days_of_week='0101010',
+                                                          mon_start_time=datetime.time(10, 0, 0),
+                                                          wed_start_time=datetime.time(10, 0, 0),
+                                                          fri_start_time=datetime.time(10, 0, 0))
+        reminderhelper.given_reminder_exists(user, course=course1, offset=15)
+        reminderhelper.given_reminder_exists(user, course=course1, offset=30)
+        reminderhelper.given_reminder_exists(user, course=course2)
+
+        # WHEN
+        response = self.client.get(reverse('planner_reminders_list') + f'?course={course1.pk}',
+                                   HTTP_X_CLIENT_VERSION='3.5.0')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+        for reminder_data in response.data:
+            self.assertIsInstance(reminder_data['course'], dict)
+            self.assertEqual(reminder_data['course']['id'], course1.pk)
+
+    def test_course_related_field_owned_by_another_user_forbidden(self):
+        # GIVEN
+        user1 = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        user2 = userhelper.given_a_user_exists(username='user2', email='test2@email.com')
+        course_group1 = coursegrouphelper.given_course_group_exists(user1)
+        course_group2 = coursegrouphelper.given_course_group_exists(user2)
+        course1 = coursehelper.given_course_exists(course_group1,
+                                                   start_date=(timezone.now() - timedelta(days=7)).date(),
+                                                   end_date=(timezone.now() + timedelta(days=30)).date())
+        course2 = coursehelper.given_course_exists(course_group2)
+        courseschedulehelper.given_course_schedule_exists(course1, days_of_week='0101010',
+                                                          mon_start_time=datetime.time(10, 0, 0),
+                                                          wed_start_time=datetime.time(10, 0, 0),
+                                                          fri_start_time=datetime.time(10, 0, 0))
+        reminder = reminderhelper.given_reminder_exists(user1, course=course1)
+
+        # WHEN
+        responses = [
+            self.client.post(reverse('planner_reminders_list'),
+                             json.dumps({'course': course2.pk}),
+                             content_type='application/json'),
+            self.client.put(
+                reverse('planner_reminders_detail', kwargs={'pk': reminder.pk}),
+                json.dumps({'course': course2.pk}),
+                content_type='application/json'),
+        ]
+
+        # THEN
+        for response in responses:
+            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_course_push_reminder_fires_and_creates_next_pending(self):
+        """
+        Validates the full course-reminder cycle as seen by the frontend.
+
+        After process_push_reminders() fires a repeating course reminder:
+        - /notifications screen (GET ?sent=true&dismissed=false&type=3) should show the fired reminder
+        - course_reminders screen (GET ?course=X&sent=false) should show a new pending reminder for
+          the next class occurrence — with no gap between the two states.
+
+        If this test fails on the course_reminders assertion, there is a nominal gap in
+        create_next_repeating_reminder. Run test_course_push_reminder_watchdog_heals_gap to confirm
+        the watchdog heals it, then investigate why create_next_repeating_reminder returned None.
+        """
+        # GIVEN: a user with a course running daily for 30 days and a push reminder in the send window
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(
+            course_group,
+            start_date=datetime.date.today() - datetime.timedelta(days=7),
+            end_date=datetime.date.today() + datetime.timedelta(days=30),
+        )
+        courseschedulehelper.given_course_schedule_exists(
+            course,
+            days_of_week='1111111',
+            sun_start_time=datetime.time(10, 0, 0),
+            mon_start_time=datetime.time(10, 0, 0),
+            tue_start_time=datetime.time(10, 0, 0),
+            wed_start_time=datetime.time(10, 0, 0),
+            thu_start_time=datetime.time(10, 0, 0),
+            fri_start_time=datetime.time(10, 0, 0),
+            sat_start_time=datetime.time(10, 0, 0),
+        )
+        # Create via API without 'repeating' in the payload — the real user flow.
+        # save() should enforce repeating=True for course reminders.
+        create_response = self.client.post(
+            reverse('planner_reminders_list'),
+            {
+                'title': 'Test',
+                'message': 'Test',
+                'offset': 15,
+                'offset_type': enums.MINUTES,
+                'type': enums.PUSH,
+                'course': course.pk,
+            },
+            HTTP_X_CLIENT_VERSION='3.5.0',
+        )
+        self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
+        # Force start_of_range into the send window — the API sets it to a future
+        # class occurrence, but we need it to fire immediately in this test.
+        Reminder.objects.filter(pk=create_response.data['id']).update(
+            start_of_range=timezone.now() - datetime.timedelta(minutes=1),
+        )
+
+        # WHEN: the reminder processing task runs (simulating what happens every 60s in prod)
+        reminderservice.process_push_reminders()
+
+        # THEN: the fired reminder appears in the /notifications screen query
+        notifications_response = self.client.get(
+            reverse('planner_reminders_list'),
+            {'sent': 'true', 'dismissed': 'false', 'type': enums.PUSH},
+            HTTP_X_CLIENT_VERSION='3.5.0',
+        )
+        self.assertEqual(notifications_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(notifications_response.data), 1,
+                         'Fired reminder should appear in /notifications')
+
+        # AND: the course_reminders screen immediately shows the next pending reminder — no gap
+        course_reminders_response = self.client.get(
+            reverse('planner_reminders_list'),
+            {'course': course.pk, 'sent': 'false'},
+            HTTP_X_CLIENT_VERSION='3.5.0',
+        )
+        self.assertEqual(course_reminders_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(course_reminders_response.data), 1,
+                         'A new pending reminder for the next class should exist immediately after firing '
+                         '(no gap). If this fails, create_next_repeating_reminder returned None — check '
+                         'logs for the warning and verify course end_date / schedule configuration.')
+
+    def test_course_push_reminder_watchdog_heals_gap(self):
+        """
+        Validates that heal_orphaned_repeating_reminders() recovers a series where the next pending
+        reminder was not created (e.g. due to a transient error). This is the safety-net path;
+        the nominal path is covered by test_course_push_reminder_fires_and_creates_next_pending.
+        """
+        # GIVEN: a series with only a sent reminder and no pending successor
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(
+            course_group,
+            start_date=datetime.date.today() - datetime.timedelta(days=7),
+            end_date=datetime.date.today() + datetime.timedelta(days=30),
+        )
+        courseschedulehelper.given_course_schedule_exists(
+            course,
+            days_of_week='1111111',
+            sun_start_time=datetime.time(10, 0, 0),
+            mon_start_time=datetime.time(10, 0, 0),
+            tue_start_time=datetime.time(10, 0, 0),
+            wed_start_time=datetime.time(10, 0, 0),
+            thu_start_time=datetime.time(10, 0, 0),
+            fri_start_time=datetime.time(10, 0, 0),
+            sat_start_time=datetime.time(10, 0, 0),
+        )
+        Reminder.objects.bulk_create([Reminder(
+            title='Test', message='Test',
+            start_of_range=timezone.now() - datetime.timedelta(hours=2),
+            offset=15, offset_type=enums.MINUTES,
+            type=enums.PUSH, sent=True, dismissed=False,
+            course=course, user=user,
+        )])
+
+        # THEN: course_reminders screen shows nothing (gap state)
+        pre_heal_response = self.client.get(
+            reverse('planner_reminders_list'),
+            {'course': course.pk, 'sent': 'false'},
+            HTTP_X_CLIENT_VERSION='3.5.0',
+        )
+        self.assertEqual(pre_heal_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(pre_heal_response.data), 0,
+                         'No pending reminder should exist before the watchdog runs')
+
+        # WHEN: the watchdog task runs
+        reminderservice.heal_orphaned_repeating_reminders()
+
+        # THEN: course_reminders screen now shows the next pending reminder
+        post_heal_response = self.client.get(
+            reverse('planner_reminders_list'),
+            {'course': course.pk, 'sent': 'false'},
+            HTTP_X_CLIENT_VERSION='3.5.0',
+        )
+        self.assertEqual(post_heal_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(post_heal_response.data), 1,
+                         'Watchdog should have created the next pending reminder for the series')

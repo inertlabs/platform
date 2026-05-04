@@ -11,19 +11,41 @@ logger = logging.getLogger(__name__)
 
 from datadog import initialize, statsd
 
+from helium.auth.utils.userutils import is_staff_user
+
 initialize(statsd_host=settings.DATADOG_STATSD_HOST)
 
 DATADOG_METRICS = True
 DATADOG_BASE_TAGS = [f"version:{settings.PROJECT_VERSION}", f"env:{settings.ENVIRONMENT}"]
 
 
+def _normalize_user_agent_tag(user_agent):
+    if not user_agent:
+        return "unknown"
+
+    ua = user_agent.lower()
+
+    if any(bot in ua for bot in ["bot", "spider", "crawler", "slurp", "curl", "wget", "postman"]):
+        return "bot"
+
+    if "dart" in ua or "flutter" in ua:
+        return "mobile_app_flutter"
+
+    if "iphone" in ua or "ipad" in ua or "ios" in ua:
+        return "mobile_browser_ios"
+
+    if "android" in ua:
+        return "mobile_browser_android"
+
+    if any(browser in ua for browser in ["mozilla", "chrome", "safari", "firefox", "edg", "opera"]):
+        return "web_browser"
+
+    return "other"
+
+
 def increment(metric, request=None, response=None, user=None, value=1, extra_tags=None):
-    if user:
-        user = user
-    elif request and hasattr(request, 'user'):
+    if not user and request and hasattr(request, 'user'):
         user = request.user
-    else:
-        user = None
 
     try:
         tags = DATADOG_BASE_TAGS.copy() + (extra_tags if extra_tags else [])
@@ -31,13 +53,14 @@ def increment(metric, request=None, response=None, user=None, value=1, extra_tag
         if user:
             tags.append(f"authenticated:{str(user.is_authenticated).lower()}")
             if user.is_authenticated:
-                is_staff = user.is_staff or user.email.endswith("heliumedu.com") or user.email.endswith("heliumedu.dev")
-                tags.append(f"staff:{str(is_staff).lower()}")
+                tags.append(f"staff:{str(is_staff_user(user)).lower()}")
 
         if request:
             tags.append(f"method:{request.method}")
             if request.headers and 'User-Agent' in request.headers:
-                tags.append(f"user_agent:{request.headers.get('User-Agent')}")
+                normalized_ua = _normalize_user_agent_tag(request.headers.get('User-Agent'))
+                tags.append(f"user_agent:{normalized_ua}")
+                tags.append(f"client:{'app' if normalized_ua == 'mobile_app_flutter' else 'web'}")
         if response:
             tags.append(f"status_code:{response.status_code}")
 
@@ -49,9 +72,14 @@ def increment(metric, request=None, response=None, user=None, value=1, extra_tag
         logger.error("An error occurred while emitting metrics", exc_info=True)
 
 
-def timing(metric, value, extra_tags=None):
+def timing(metric, value, user=None, extra_tags=None):
     try:
         tags = DATADOG_BASE_TAGS.copy() + (extra_tags if extra_tags else [])
+
+        if user:
+            tags.append(f"authenticated:{str(user.is_authenticated).lower()}")
+            if user.is_authenticated:
+                tags.append(f"staff:{str(is_staff_user(user)).lower()}")
 
         metric_id = f"platform.{metric}"
         statsd.timing(metric_id, value=value, tags=tags)
@@ -60,9 +88,30 @@ def timing(metric, value, extra_tags=None):
         logger.error("An error occurred while emitting metrics", exc_info=True)
 
 
+def gauge(metric, value, user=None, extra_tags=None):
+    try:
+        tags = DATADOG_BASE_TAGS.copy() + (extra_tags if extra_tags else [])
+
+        if user:
+            tags.append(f"authenticated:{str(user.is_authenticated).lower()}")
+            if user.is_authenticated:
+                tags.append(f"staff:{str(is_staff_user(user)).lower()}")
+
+        metric_id = f"platform.{metric}"
+        statsd.gauge(metric_id, value=value, tags=tags)
+        logger.debug(f"Metric: {metric_id} gauge set to {value}, with tags {tags}")
+    except Exception:
+        logger.error("An error occurred while emitting metrics", exc_info=True)
+
+
+def path_to_metric_id(path):
+    """Convert a URL path to a normalized metric ID (e.g., /planner/reminders/ -> planner.reminders)"""
+    return re.sub(r'\.{2,}', '.', re.sub('[^a-zA-Z.]+', '', path.replace('/', '.'))).strip(".")
+
+
 def request_start(request):
     try:
-        metric_id = re.sub(r'\.{2,}', '.', re.sub('[^a-zA-Z.]+', '', request.path.replace('/', '.'))).strip(".")
+        metric_id = path_to_metric_id(request.path)
 
         return {
             'Request-Metric-ID': metric_id,
@@ -85,14 +134,23 @@ def request_stop(metrics, request, response):
         logger.error("An error occurred while emitting metrics", exc_info=True)
 
 
-def task_start(task_name):
+def task_start(task_name, priority="low", published_at_ms=None):
     try:
-        metric_id = f"{task_name}"
+        start_time = int(round(time.time() * 1000))
 
-        return {
-            'Task-Metric-ID': metric_id,
-            'Task-Metric-Start': int(round(time.time() * 1000))
+        metrics = {
+            'Task-Metric-ID': task_name,
+            'Task-Metric-Start': start_time,
+            'Task-Metric-Priority': priority,
         }
+
+        # Store queue time (when published) and emit wait time metric
+        if published_at_ms is not None:
+            metrics['Task-Metric-Queue'] = published_at_ms
+            queue_wait_ms = max(0, start_time - published_at_ms)
+            timing('task.queue_time', queue_wait_ms, extra_tags=[f"name:{task_name}", f"priority:{priority}"])
+
+        return metrics
     except Exception:
         logger.error("An error occurred while emitting metrics", exc_info=True)
 
@@ -101,7 +159,45 @@ def task_stop(metrics, value=1, user=None):
     try:
         metrics['Task-Metric-Millis'] = int(time.time() * 1000) - metrics['Task-Metric-Start']
 
-        increment('task', user=user, value=value, extra_tags=[f"name:{metrics['Task-Metric-ID']}"])
-        timing('task.timing', metrics['Task-Metric-Millis'], extra_tags=[f"name:{metrics['Task-Metric-ID']}"])
+        task_tags = [f"name:{metrics['Task-Metric-ID']}", f"priority:{metrics.get('Task-Metric-Priority', 'low')}"]
+        increment('task', user=user, value=value, extra_tags=task_tags)
+        timing('task.timing', metrics['Task-Metric-Millis'], extra_tags=task_tags)
     except Exception:
         logger.error("An error occurred while emitting metrics", exc_info=True)
+
+
+def task_failure(task_name, exception_type=None, priority="low"):
+    try:
+        tags = [f"name:{task_name}", f"priority:{priority}"]
+        if exception_type:
+            tags.append(f"exception:{exception_type}")
+
+        increment('task.failed', extra_tags=tags)
+    except Exception:
+        logger.error("An error occurred while emitting metrics", exc_info=True)
+
+
+def get_published_at_ms(celery_task):
+    """
+    Get the timestamp (in ms) when a task was published to the queue.
+    Uses Celery's task request headers to determine when the task was published.
+
+    :param celery_task: The Celery task instance (self in a bound task)
+    :return: Publish timestamp in milliseconds, or None if not available
+    """
+    try:
+        request = celery_task.request
+        if not request:
+            return None
+
+        # Headers added via apply_async(headers={...}) are in request.headers
+        headers = getattr(request, 'headers', {}) or {}
+        published_at = headers.get('published_at')
+
+        if published_at:
+            return int(float(published_at) * 1000)
+
+        return None
+    except Exception:
+        logger.warning("Could not determine publish time", exc_info=True)
+        return None

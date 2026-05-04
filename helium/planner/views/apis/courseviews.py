@@ -3,7 +3,7 @@ __license__ = "MIT"
 
 import logging
 
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Exists, OuterRef
 from drf_spectacular.utils import extend_schema
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin, \
     CreateModelMixin
@@ -13,7 +13,7 @@ from helium.common.permissions import IsOwner
 from helium.common.views.base import HeliumAPIView
 from helium.planner import permissions
 from helium.planner.filters import CourseFilter
-from helium.planner.models import Course
+from helium.planner.models import Course, Category
 from helium.planner.permissions import IsCourseGroupOwner
 from helium.planner.serializers.courseserializer import CourseSerializer
 
@@ -34,7 +34,8 @@ class UserCoursesApiListView(HeliumAPIView, ListModelMixin):
             return Course.objects.for_user(user.pk).select_related('course_group').prefetch_related('schedules').annotate(
                 annotated_num_homework=Count('homework', distinct=True),
                 annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True), distinct=True),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade='-1/100'), distinct=True)
+                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade='-1/100'), distinct=True),
+                annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'), weight__gt=0))
             )
         else:
             return Course.objects.none()
@@ -61,7 +62,8 @@ class CourseGroupCoursesApiListView(HeliumAPIView, ListModelMixin, CreateModelMi
             return Course.objects.for_user(user.pk).for_course_group(self.kwargs['course_group']).select_related('course_group').prefetch_related('schedules').annotate(
                 annotated_num_homework=Count('homework', distinct=True),
                 annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True), distinct=True),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade='-1/100'), distinct=True)
+                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade='-1/100'), distinct=True),
+                annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'), weight__gt=0))
             )
         else:
             return Course.objects.none()
@@ -89,7 +91,7 @@ class CourseGroupCoursesApiListView(HeliumAPIView, ListModelMixin, CreateModelMi
         response = self.create(request, *args, **kwargs)
 
         logger.info(
-            f"Course {response.data['id']} created in CourseGroup {kwargs['course_group']} for user {self.request.user.get_username()}")
+            f"Course {response.data['id']} created in CourseGroup {kwargs['course_group']} for user {self.request.user.pk}")
 
         return response
 
@@ -106,7 +108,8 @@ class CourseGroupCoursesApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateM
             return Course.objects.for_user(user.pk).for_course_group(self.kwargs['course_group']).select_related('course_group').prefetch_related('schedules').annotate(
                 annotated_num_homework=Count('homework', distinct=True),
                 annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True), distinct=True),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade='-1/100'), distinct=True)
+                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade='-1/100'), distinct=True),
+                annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'), weight__gt=0))
             )
         else:
             return Course.objects.none()
@@ -128,10 +131,26 @@ class CourseGroupCoursesApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateM
 
         response = self.update(request, *args, **kwargs)
 
-        logger.info(f"Course {kwargs['pk']} updated for user {request.user.get_username()}")
+        logger.info(f"Course {kwargs['pk']} updated for user {request.user.pk}")
 
         return response
 
+    def patch(self, request, *args, **kwargs):
+        """
+        Partially update the given course instance.
+        """
+        if 'course_group' in request.data:
+            permissions.check_course_group_permission(request.user.pk, request.data['course_group'])
+
+        response = self.partial_update(request, *args, **kwargs)
+
+        logger.info(f"Course {kwargs['pk']} partially updated for user {request.user.pk}")
+
+        return response
+
+    @extend_schema(
+        tags=['planner.course']
+    )
     def delete(self, request, *args, **kwargs):
         """
         Delete the given course instance.
@@ -139,6 +158,6 @@ class CourseGroupCoursesApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateM
         response = self.destroy(request, *args, **kwargs)
 
         logger.info(
-            f"Course {kwargs['pk']} deleted from CourseGroup {kwargs['course_group']} for user {request.user.get_username()}")
+            f"Course {kwargs['pk']} deleted from CourseGroup {kwargs['course_group']} for user {request.user.pk}")
 
         return response

@@ -7,21 +7,20 @@ from django.conf import settings
 from django.db import models
 
 from helium.common.models import BaseModel
+from helium.common.utils.validators import validate_and_normalize_date_csv
 from helium.planner.managers.coursegroupmanager import CourseGroupManager
 
 
 class CourseGroup(BaseModel):
     title = models.CharField(help_text='A display name.',
-                             max_length=255, db_index=True)
+                             max_length=255)
 
-    start_date = models.DateField(help_text='An ISO-8601 date.',
-                                  db_index=True)
+    start_date = models.DateField(help_text='An ISO-8601 date.')
 
-    end_date = models.DateField(help_text='An ISO-8601 date.',
-                                db_index=True)
+    end_date = models.DateField(help_text='An ISO-8601 date.')
 
     shown_on_calendar = models.BooleanField(help_text='Whether items should be shown on the calendar.',
-                                            default=True, db_index=True)
+                                            default=True)
 
     overall_grade = models.DecimalField(max_digits=7, default=-1, decimal_places=4)
 
@@ -32,12 +31,23 @@ class CourseGroup(BaseModel):
     example_schedule = models.BooleanField(help_text='Whether it is part of the example schedule.',
                                            default=False)
 
+    exceptions = models.TextField(
+        help_text='Comma-separated dates (YYYYMMDD) when no classes occur (holidays, breaks).',
+        blank=True, default='')
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='course_groups', on_delete=models.CASCADE)
 
     objects = CourseGroupManager()
 
     class Meta:
+        verbose_name = 'Class group'
         ordering = ('start_date', 'title')
+
+    def clean(self):
+        super().clean()
+        if self.exceptions:
+            self.exceptions = validate_and_normalize_date_csv(
+                self.exceptions, self.start_date, self.end_date, range_label='course group date range')
 
     def __str__(self):  # pragma: no cover
         return f'{self.title} ({self.get_user().get_username()})'

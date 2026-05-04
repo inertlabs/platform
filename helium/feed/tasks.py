@@ -12,11 +12,12 @@ from helium.feed.services import icalexternalcalendarservice
 logger = logging.getLogger(__name__)
 
 
-@app.task(soft_time_limit=settings.CELERY_TASK_REINDEX_FEEDS_SOFT_TIME_LIMIT)
-def reindex_feeds():
-    metrics = metricutils.task_start("feed.reindex")
+@app.task(bind=True, soft_time_limit=settings.CELERY_TASK_REINDEX_FEEDS_SOFT_TIME_LIMIT)
+def reindex_feeds(self, calendar_ids=None):
+    published_at_ms = metricutils.get_published_at_ms(self)
+    metrics = metricutils.task_start("feed.reindex", priority="low", published_at_ms=published_at_ms)
 
-    icalexternalcalendarservice.reindex_stale_feed_caches()
+    icalexternalcalendarservice.reindex_stale_feed_caches(calendar_ids=calendar_ids)
 
     metricutils.task_stop(metrics)
 
@@ -24,4 +25,4 @@ def reindex_feeds():
 @app.on_after_finalize.connect
 def setup_periodic_tasks(sender, **kwargs):  # pragma: no cover
     # Add schedule to reindex external calendars periodically
-    sender.add_periodic_task(settings.REINDEX_FEED_FREQUENCY_SEC, reindex_feeds.s())
+    sender.add_periodic_task(settings.REINDEX_FEED_FREQUENCY_SEC, reindex_feeds.s().set(priority=settings.CELERY_PRIORITY_LOW))

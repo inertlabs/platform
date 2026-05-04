@@ -33,7 +33,7 @@ class MaterialGroupsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin)
             return MaterialGroup.objects.none()
 
     @extend_schema(
-        tags=['planner.materialgroup']
+        tags=['planner.materialgroup', 'calendar.user']
     )
     def get(self, request, *args, **kwargs):
         """
@@ -57,7 +57,7 @@ class MaterialGroupsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin)
         """
         response = self.create(request, *args, **kwargs)
 
-        logger.info(f"MaterialGroup {response.data['id']} created for user {request.user.get_username()}")
+        logger.info(f"MaterialGroup {response.data['id']} created for user {request.user.pk}")
 
         return response
 
@@ -91,16 +91,19 @@ class MaterialGroupsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModel
         """
         response = self.update(request, *args, **kwargs)
 
-        logger.info(f"MaterialGroup {kwargs['pk']} updated for user {request.user.get_username()}")
+        logger.info(f"MaterialGroup {kwargs['pk']} updated for user {request.user.pk}")
 
         return response
 
+    @extend_schema(
+        tags=['planner.materialgroup']
+    )
     def delete(self, request, *args, **kwargs):
         """
         Delete the given material group instance.
         """
         response = self.destroy(request, *args, **kwargs)
 
-        logger.info(f"MaterialGroup {kwargs['pk']} deleted for user {request.user.get_username()}")
+        logger.info(f"MaterialGroup {kwargs['pk']} deleted for user {request.user.pk}")
 
         return response

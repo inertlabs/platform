@@ -1,6 +1,7 @@
 __copyright__ = "Copyright (c) 2025 Helium Edu"
 __license__ = "MIT"
 
+import datetime
 import json
 import os
 from unittest import mock
@@ -163,7 +164,7 @@ class TestCaseExternalCalendarViews(APITestCase):
         self.assertEqual(external_calendar.user.pk, user2.pk)
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
-    def test_create_invalid_url_disables_calendar(self, mock_urlopen):
+    def test_create_invalid_url_returns_400(self, mock_urlopen):
         # GIVEN
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
         commonhelper.given_urlopen_response_value(status.HTTP_404_NOT_FOUND, mock_urlopen)
@@ -179,12 +180,11 @@ class TestCaseExternalCalendarViews(APITestCase):
                                     content_type='application/json')
 
         # THEN
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data['url'], data['url'])
-        self.assertFalse(response.data['shown_on_calendar'])
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('url', response.data)
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
-    def test_update_invalid_url_disables_calendar(self, mock_urlopen):
+    def test_update_invalid_url_returns_400(self, mock_urlopen):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
@@ -193,19 +193,17 @@ class TestCaseExternalCalendarViews(APITestCase):
         # WHEN
         data = {
             'url': 'http://www.not-a-valid-ical-url.com/nope',
-            # Intentionally NOT changing these value
             'title': external_calendar.title
         }
         response = self.client.put(reverse('feed_externalcalendars_detail', kwargs={'pk': external_calendar.pk}),
                                    json.dumps(data), content_type='application/json')
 
         # THEN
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['url'], data['url'])
-        self.assertFalse(response.data['shown_on_calendar'])
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('url', response.data)
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
-    def test_create_invalid_ical(self, mock_urlopen):
+    def test_create_invalid_ical_returns_400(self, mock_urlopen):
         # GIVEN
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
         icalfeedhelper.given_urlopen_mock_from_file(os.path.join('resources', 'bad.ical'), mock_urlopen)
@@ -221,12 +219,11 @@ class TestCaseExternalCalendarViews(APITestCase):
                                     content_type='application/json')
 
         # THEN
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data['url'], data['url'])
-        self.assertFalse(response.data['shown_on_calendar'])
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('url', response.data)
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
-    def test_update_invalid_ical(self, mock_urlopen):
+    def test_update_invalid_ical_returns_400(self, mock_urlopen):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
@@ -235,16 +232,14 @@ class TestCaseExternalCalendarViews(APITestCase):
         # WHEN
         data = {
             'url': 'http://www.example.com/bad-ical',
-            # Intentionally NOT changing these value
             'title': external_calendar.title
         }
         response = self.client.put(reverse('feed_externalcalendars_detail', kwargs={'pk': external_calendar.pk}),
                                    json.dumps(data), content_type='application/json')
 
         # THEN
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['url'], data['url'])
-        self.assertFalse(response.data['shown_on_calendar'])
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('url', response.data)
 
     def test_not_found(self):
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -260,3 +255,30 @@ class TestCaseExternalCalendarViews(APITestCase):
             else:
                 self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
                 self.assertIn('matches the given query', response.data['detail'].lower())
+
+    def test_updated_at_filter(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        external_calendar1 = externalcalendarhelper.given_external_calendar_exists(user)
+        external_calendar2 = externalcalendarhelper.given_external_calendar_exists(user)
+        external_calendar3 = externalcalendarhelper.given_external_calendar_exists(user)
+
+        # Manually set updated_at to different times
+        old_time = datetime.datetime(2020, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc)
+        recent_time = datetime.datetime(2025, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc)
+        ExternalCalendar.objects.filter(pk=external_calendar1.pk).update(updated_at=old_time)
+        ExternalCalendar.objects.filter(pk=external_calendar2.pk).update(updated_at=recent_time)
+        ExternalCalendar.objects.filter(pk=external_calendar3.pk).update(updated_at=recent_time)
+
+        # WHEN
+        filter_time = '2024-01-01T00:00:00'
+        response = self.client.get(
+            reverse('feed_externalcalendars_list') + f'?updated_at__gte={filter_time}')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+        returned_ids = {item['id'] for item in response.data}
+        self.assertIn(external_calendar2.pk, returned_ids)
+        self.assertIn(external_calendar3.pk, returned_ids)
+        self.assertNotIn(external_calendar1.pk, returned_ids)

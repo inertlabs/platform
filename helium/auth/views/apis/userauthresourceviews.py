@@ -3,15 +3,20 @@ __license__ = "MIT"
 
 import logging
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from drf_spectacular.utils import extend_schema, OpenApiParameter
 from rest_framework.mixins import CreateModelMixin
 from rest_framework.viewsets import ViewSet, GenericViewSet
 
+from helium.auth.models import UserSettings
+from helium.auth.serializers.tokenserializer import TokenResponseFieldsMixin
 from helium.auth.serializers.userserializer import UserSerializer, UserCreateSerializer, UserForgotSerializer
 from helium.auth.serializers.usersettingsserializer import UserSettingsSerializer
 from helium.auth.services import authservice
+from helium.common.utils import taskutils
 from helium.common.views.base import HeliumAPIView
+from helium.importexport.tasks import import_example_schedule
 
 logger = logging.getLogger(__name__)
 
@@ -36,14 +41,22 @@ class UserRegisterResourceView(GenericViewSet, HeliumAPIView, CreateModelMixin):
         response = self.create(request, *args, **kwargs)
 
         if 'time_zone' in request.data:
-            settings = get_user_model().objects.get(pk=response.data['id']).settings
-            serializer = UserSettingsSerializer(settings, data={'time_zone': request.data['time_zone']}, partial=True)
+            user_settings = UserSettings.objects.get(user_id=response.data['id'])
+            serializer = UserSettingsSerializer(user_settings, data={'time_zone': request.data['time_zone']}, partial=True)
             serializer.is_valid(raise_exception=True)
             serializer.save()
 
             response.data['settings'] = serializer.data
 
-        logger.info(f"User {response.data['id']} created with username {response.data['username']}")
+        # Import the example schedule for the user (after timezone is set)
+        taskutils.safe_apply_async(import_example_schedule,
+            args=(response.data['id'],),
+            kwargs={'example_schedule': request.data.get('example_schedule', True)},
+            critical=True,
+            priority=settings.CELERY_PRIORITY_HIGH,
+        )
+
+        logger.info(f"User {response.data['id']} created")
 
         return response
 
@@ -52,7 +65,7 @@ class UserRegisterResourceView(GenericViewSet, HeliumAPIView, CreateModelMixin):
     tags=['auth.register']
 )
 class UserVerifyResourceView(ViewSet, HeliumAPIView):
-    serializer_class = UserSerializer
+    serializer_class = TokenResponseFieldsMixin
 
     @extend_schema(
         parameters=[
@@ -60,14 +73,41 @@ class UserVerifyResourceView(ViewSet, HeliumAPIView):
             OpenApiParameter('code', description=get_user_model()._meta.get_field('verification_code').help_text)
         ],
         responses={
-            202: UserSerializer
+            202: TokenResponseFieldsMixin
         }
     )
     def verify_email(self, request, *args, **kwargs):
         """
         Verify an email address for the user instance associated with the username and verification code.
+
+        Returns access and refresh tokens for immediate authentication.
         """
         response = authservice.verify_email(request)
+
+        return response
+
+
+@extend_schema(
+    tags=['auth.register']
+)
+class UserResendVerificationResourceView(ViewSet, HeliumAPIView):
+    serializer_class = UserSerializer
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter('username', description='The username for the user.')
+        ],
+        responses={
+            202: None,
+            429: None
+        }
+    )
+    def resend_verification(self, request, *args, **kwargs):
+        """
+        Resend the verification email for an inactive user account.
+        Rate limited to once per 60 seconds per user.
+        """
+        response = authservice.resend_verification_email(request)
 
         return response
 

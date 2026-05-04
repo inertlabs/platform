@@ -13,7 +13,9 @@ from health_check.plugins import plugin_dir
 
 class CommonConfig(AppConfig):
     name = 'helium.common'
+    label = 'helium_common'
     verbose_name = 'Common'
+    default_auto_field = 'django.db.models.AutoField'
 
     def ready(self):
         self.init_ngrok()
@@ -25,11 +27,14 @@ class CommonConfig(AppConfig):
         from helium.common.health import IdentifiedDatabaseBackend, IdentifiedCacheBackend, \
             IdentifiedS3Boto3StorageHealthCheck, IdentifiedCeleryHealthCheck, IdentifiedCeleryBeatHealthCheck
 
-        plugin_dir.register(IdentifiedDatabaseBackend, database_name='default')
-        plugin_dir.register(IdentifiedCacheBackend, backend='default')
+        plugin_dir.register(IdentifiedDatabaseBackend)
+        plugin_dir.register(IdentifiedCacheBackend)
         plugin_dir.register(IdentifiedS3Boto3StorageHealthCheck)
         plugin_dir.register(type("TaskProcessing", (IdentifiedCeleryHealthCheck,), {'queue': 'celery'}))
         plugin_dir.register(IdentifiedCeleryBeatHealthCheck)
+
+        # noinspection PyUnresolvedReferences
+        import helium.common.handlers
 
     def init_ngrok(self):
         if settings.USE_NGROK:

@@ -92,6 +92,10 @@ LOGGING = {
             'handlers': ['console'],
             'level': 'ERROR',
         },
+        'datadog.dogstatsd': {
+            'handlers': ['console'],
+            'level': 'ERROR',
+        },
         'helium': {
             'handlers': ['console'],
             'level': 'DEBUG',
@@ -136,7 +140,7 @@ else:
 
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'static')
-STATICFILES_STORAGE = 'pipeline.storage.PipelineStorage'
+STATICFILES_STORAGE = 'pipeline.storage.NonPackagingPipelineStorage'
 
 # Media
 

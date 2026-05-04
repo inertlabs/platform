@@ -8,7 +8,8 @@ from helium.planner.models import Reminder
 
 
 def given_reminder_exists(user, title='🌴 Test Reminder', message='You need to do something now.', offset=15,
-                          offset_type=enums.MINUTES, type=enums.TEXT, sent=False, dismissed=False, event=None, homework=None):
+                          offset_type=enums.MINUTES, type=enums.TEXT, sent=False, dismissed=False,
+                          start_of_range=None, event=None, homework=None, course=None):
     reminder = Reminder.objects.create(title=title,
                                        message=message,
                                        offset=offset,
@@ -16,8 +17,10 @@ def given_reminder_exists(user, title='🌴 Test Reminder', message='You need to
                                        type=type,
                                        sent=sent,
                                        dismissed=dismissed,
+                                       start_of_range=start_of_range,
                                        event=event,
                                        homework=homework,
+                                       course=course,
                                        user=user)
 
     return reminder
@@ -26,7 +29,10 @@ def given_reminder_exists(user, title='🌴 Test Reminder', message='You need to
 def verify_reminder_matches_data(test_case, reminder, data):
     test_case.assertEqual(reminder.title, data['title'])
     test_case.assertEqual(reminder.message, data['message'])
-    test_case.assertEqual(reminder.start_of_range, parser.parse(data['start_of_range']))
+    if data['start_of_range'] is None:
+        test_case.assertIsNone(reminder.start_of_range)
+    else:
+        test_case.assertEqual(reminder.start_of_range, parser.parse(data['start_of_range']))
     test_case.assertEqual(reminder.offset, data['offset'])
     test_case.assertEqual(reminder.offset_type, data['offset_type'])
     test_case.assertEqual(reminder.type, data['type'])
@@ -42,6 +48,11 @@ def verify_reminder_matches_data(test_case, reminder, data):
             test_case.assertEqual(reminder.homework.pk, int(data['homework']['id']))
         else:
             test_case.assertEqual(reminder.homework.pk, int(data['homework']))
+    if 'course' in data and data['course']:
+        if isinstance(data['course'], dict):
+            test_case.assertEqual(reminder.course.pk, int(data['course']['id']))
+        else:
+            test_case.assertEqual(reminder.course.pk, int(data['course']))
     if isinstance(data['user'], dict):
         test_case.assertEqual(reminder.user.pk, int(data['user']['id']))
     else:

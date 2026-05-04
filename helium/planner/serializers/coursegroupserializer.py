@@ -3,8 +3,10 @@ __license__ = "MIT"
 
 import logging
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from helium.common.utils.validators import validate_and_normalize_date_csv
 from helium.planner.models import CourseGroup
 
 logger = logging.getLogger(__name__)
@@ -19,24 +21,24 @@ class CourseGroupSerializer(serializers.ModelSerializer):
         model = CourseGroup
         fields = (
             'id', 'title', 'start_date', 'end_date', 'shown_on_calendar', 'overall_grade', 'trend', 'private_slug',
-            'user',
+            'exceptions', 'user',
             # Property fields (which should also be declared as read-only)
             'num_days', 'num_days_completed', 'num_homework', 'num_homework_completed', 'num_homework_graded',)
         read_only_fields = (
             'overall_grade', 'trend', 'private_slug', 'user', 'num_days', 'num_days_completed', 'num_homework',
             'num_homework_completed', 'num_homework_graded',)
 
-    def get_num_homework(self, obj):
+    def get_num_homework(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0
         # (avoids N+1 queries; newly created course groups have no homework anyway)
         return getattr(obj, 'annotated_num_homework', 0)
 
-    def get_num_homework_completed(self, obj):
+    def get_num_homework_completed(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0
         # (avoids N+1 queries; newly created course groups have no homework anyway)
         return getattr(obj, 'annotated_num_homework_completed', 0)
 
-    def get_num_homework_graded(self, obj):
+    def get_num_homework_graded(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0
         # (avoids N+1 queries; newly created course groups have no homework anyway)
         return getattr(obj, 'annotated_num_homework_graded', 0)
@@ -51,5 +53,16 @@ class CourseGroupSerializer(serializers.ModelSerializer):
 
         if start_date and end_date and start_date > end_date:
             raise serializers.ValidationError("The 'start_date' must be before the 'end_date'")
+
+        if 'exceptions' in attrs or 'start_date' in attrs or 'end_date' in attrs:
+            exceptions = attrs.get('exceptions', None)
+            if exceptions is None and self.instance:
+                exceptions = self.instance.exceptions
+            if exceptions:
+                try:
+                    attrs['exceptions'] = validate_and_normalize_date_csv(
+                        exceptions, start_date, end_date, range_label='course group date range')
+                except DjangoValidationError as e:
+                    raise serializers.ValidationError({'exceptions': e.message})
 
         return attrs

@@ -42,7 +42,10 @@ SERVE_LOCAL = config('PROJECT_SERVE_LOCAL', 'False') == 'True'
 # Security
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
+SECURE_HSTS_SECONDS = 31536000
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SESSION_ENGINE = 'django.contrib.sessions.backends.cached_db'
 
 if 'celery' not in sys.argv[0]:
     try:
@@ -69,11 +72,44 @@ import sentry_sdk
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 
+
+def _is_ignorable_statsd_error(event):
+    logger_name = event.get('logger', '')
+    if logger_name != 'gunicorn.error':
+        return False
+
+    # Common gunicorn statsd warning message.
+    log_message = event.get('logentry', {}).get('message', '')
+    if 'Error sending message to statsd' in log_message:
+        return True
+
+    # Fallback on exception type/value from the captured event.
+    exception_values = event.get('exception', {}).get('values', [])
+    for exception in exception_values:
+        exc_type = exception.get('type', '')
+        exc_value = exception.get('value', '')
+        if exc_type == 'ConnectionRefusedError' and 'Connection refused' in exc_value:
+            return True
+
+    return False
+
+
 def before_send(event, hint):
-    """Filter out errors from the /status endpoint"""
+    """Filter out errors from health/status endpoints"""
+    if _is_ignorable_statsd_error(event):
+        return None
+
     if 'request' in event and 'url' in event['request']:
         url = event['request']['url']
-        if '/status' in url:
+        if '/status' in url or '/health' in url:
+            return None
+    return event
+
+def before_send_transaction(event, hint):
+    """Filter out transactions from health/status endpoints"""
+    if 'request' in event and 'url' in event['request']:
+        url = event['request']['url']
+        if '/status' in url or '/health' in url:
             return None
     return event
 
@@ -88,10 +124,13 @@ sentry_sdk.init(
     ],
     environment=ENVIRONMENT,
     release=PROJECT_VERSION,
-    send_default_pii=True,
+    send_default_pii=False,
     traces_sample_rate=0.1,
     before_send=before_send,
+    before_send_transaction=before_send_transaction,
 )
+
+SENTRY_ENABLED = True
 
 if not common.DEBUG:
     ADMINS = (
@@ -140,6 +179,10 @@ LOGGING = {
             'handlers': ['console'],
             'level': 'ERROR',
         },
+        'datadog.dogstatsd': {
+            'handlers': ['console'],
+            'level': 'ERROR',
+        },
         'helium': {
             'handlers': ['console'],
             'level': config('PLATFORM_LOG_LEVEL', 'INFO'),
@@ -155,6 +198,7 @@ CACHES = {
         'LOCATION': config('PLATFORM_REDIS_HOST'),
         'OPTIONS': {
             'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+            'IGNORE_EXCEPTIONS': True,
         }
     },
 }
@@ -168,6 +212,8 @@ DATABASES = {
         'HOST': config('PLATFORM_DB_HOST'),
         'USER': config('PLATFORM_DB_USER'),
         'PASSWORD': config('PLATFORM_DB_PASSWORD'),
+        'CONN_MAX_AGE': int(config('PLATFORM_DB_CONN_MAX_AGE', 600)),
+        'CONN_HEALTH_CHECKS': True,
         'OPTIONS': {
             'charset': 'utf8mb4',
         },
@@ -224,3 +270,6 @@ CELERY_BROKER_URL = config('PLATFORM_REDIS_HOST')
 CELERY_TASK_SOFT_TIME_LIMIT = config('PLATFORM_REDIS_TASK_TIMEOUT', 60)
 CELERY_TASK_REINDEX_FEEDS_SOFT_TIME_LIMIT = config('PLATFORM_REDIS_TASK_REINDEX_FEEDS_TIMEOUT', 60 * 5)
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BROKER_CONNECTION_RETRY = True
+CELERY_BEAT_SCHEDULER = 'redbeat.RedBeatScheduler'
+REDBEAT_REDIS_URL = CELERY_BROKER_URL

@@ -17,7 +17,7 @@ from rest_framework.viewsets import ViewSet
 from helium.common.permissions import IsOwner
 from helium.common.views.base import HeliumAPIView
 from helium.planner.filters import EventFilter
-from helium.planner.models import Event, Reminder
+from helium.planner.models import Event, Reminder, Note
 from helium.planner.serializers.eventserializer import EventSerializer, EventExtendedSerializer
 from helium.planner.views.base import HeliumCalendarItemAPIView
 
@@ -38,8 +38,9 @@ class EventsApiListView(HeliumCalendarItemAPIView, CreateModelMixin):
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
             user = self.request.user
-            return user.events.all().prefetch_related(
+            return user.events.select_related('user').prefetch_related(
                 'attachments',
+                'notes_set',
                 Prefetch('reminders', queryset=Reminder.objects.select_related('homework', 'event'))
             )
         else:
@@ -48,8 +49,7 @@ class EventsApiListView(HeliumCalendarItemAPIView, CreateModelMixin):
     def get_serializer_class(self):
         if self.request and self.request.method == 'GET':
             return EventExtendedSerializer
-        else:
-            return self.serializer_class
+        return self.serializer_class
 
     @extend_schema(
         parameters=[
@@ -73,18 +73,24 @@ class EventsApiListView(HeliumCalendarItemAPIView, CreateModelMixin):
 
     @extend_schema(
         responses={
-            201: EventSerializer
+            201: EventExtendedSerializer
         }
     )
     def post(self, request, *args, **kwargs):
         """
         Create a new Helium Event instance for the authenticated user.
         """
-        response = self.create(request, *args, **kwargs)
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
 
-        logger.info(f"Event {response.data['id']} created for user {request.user.get_username()}")
+        # Return extended serializer with note field
+        instance = serializer.instance
+        response_serializer = EventExtendedSerializer(instance)
 
-        return response
+        logger.info(f"Event {instance.pk} created for user {request.user.pk}")
+
+        return Response(response_serializer.data, status=status.HTTP_201_CREATED)
 
 
 @extend_schema(
@@ -97,8 +103,9 @@ class EventsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, D
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
             user = self.request.user
-            return user.events.all().prefetch_related(
+            return user.events.select_related('user').prefetch_related(
                 'attachments',
+                'notes_set',
                 Prefetch('reminders', queryset=Reminder.objects.select_related('homework', 'event'))
             )
         else:
@@ -107,8 +114,7 @@ class EventsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, D
     def get_serializer_class(self):
         if self.request and self.request.method == 'GET':
             return EventExtendedSerializer
-        else:
-            return self.serializer_class
+        return self.serializer_class
 
     def get(self, request, *args, **kwargs):
         """
@@ -123,29 +129,40 @@ class EventsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, D
         """
         Update the given Helium Event instance.
         """
-        response = self.update(request, *args, **kwargs)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
 
-        logger.info(f"Event {kwargs['pk']} updated for user {request.user.get_username()}")
+        logger.info(f"Event {kwargs['pk']} updated for user {request.user.pk}")
 
-        return response
+        # Return extended serializer with note field
+        return Response(EventExtendedSerializer(serializer.instance).data)
 
     def patch(self, request, *args, **kwargs):
         """
         Update only the given attributes of the given Helium Event instance.
         """
-        response = self.partial_update(request, *args, **kwargs)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
 
-        logger.info(f"Event {kwargs['pk']} patched for user {request.user.get_username()}")
+        logger.info(f"Event {kwargs['pk']} patched for user {request.user.pk}")
 
-        return response
+        # Return extended serializer with note field
+        return Response(EventExtendedSerializer(serializer.instance).data)
 
+    @extend_schema(
+        tags=['planner.event']
+    )
     def delete(self, request, *args, **kwargs):
         """
         Delete the given Helium Event instance.
         """
         response = self.destroy(request, *args, **kwargs)
 
-        logger.info(f"Event {kwargs['pk']} deleted for user {request.user.get_username()}")
+        logger.info(f"Event {kwargs['pk']} deleted for user {request.user.pk}")
 
         return response
 
@@ -170,6 +187,11 @@ class EventsApiDeleteResourceView(ViewSet, HeliumAPIView):
         """
         queryset = self.filter_queryset(self.get_queryset())
 
+        # Delete associated notes first since bulk delete doesn't trigger signals
+        Note.objects.filter(events__in=queryset).delete()
+
         queryset.delete()
+
+        logger.info(f"All events deleted for user {request.user.pk}")
 
         return Response(status=status.HTTP_204_NO_CONTENT)

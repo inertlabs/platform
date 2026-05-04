@@ -245,3 +245,58 @@ class TestCaseCourseGroupViews(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 2)
+
+    def test_updated_at_filter(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group1 = coursegrouphelper.given_course_group_exists(user)
+        course_group2 = coursegrouphelper.given_course_group_exists(user)
+        course_group3 = coursegrouphelper.given_course_group_exists(user)
+
+        # Manually set updated_at to different times
+        old_time = datetime.datetime(2020, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc)
+        recent_time = datetime.datetime(2025, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc)
+        CourseGroup.objects.filter(pk=course_group1.pk).update(updated_at=old_time)
+        CourseGroup.objects.filter(pk=course_group2.pk).update(updated_at=recent_time)
+        CourseGroup.objects.filter(pk=course_group3.pk).update(updated_at=recent_time)
+
+        # WHEN
+        filter_time = '2024-01-01T00:00:00'
+        response = self.client.get(
+            reverse('planner_coursegroups_list') + f'?updated_at__gte={filter_time}')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+        returned_ids = {item['id'] for item in response.data}
+        self.assertIn(course_group2.pk, returned_ids)
+        self.assertIn(course_group3.pk, returned_ids)
+        self.assertNotIn(course_group1.pk, returned_ids)
+
+    def test_filter_id_cannot_access_other_users_data(self):
+        # GIVEN
+        user1 = userhelper.given_a_user_exists()
+        userhelper.given_a_user_exists_and_is_authenticated(self.client, username='user2', email='test2@email.com')
+        course_group = coursegrouphelper.given_course_group_exists(user1)
+
+        # WHEN
+        response = self.client.get(reverse('planner_coursegroups_list') + f'?id={course_group.pk}')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 0)
+
+    def test_patch_coursegroup_exceptions_outside_date_range_returns_400(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+
+        # WHEN - exception date is one day after course group end_date (2017-05-08)
+        response = self.client.patch(
+            reverse('planner_coursegroups_detail', kwargs={'pk': course_group.pk}),
+            json.dumps({'exceptions': '20170509'}),
+            content_type='application/json'
+        )
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)

@@ -37,6 +37,36 @@ class User(AbstractBaseUser, BaseModel):
 
     is_superuser = models.BooleanField(default=False)
 
+    # Deprecated: tracks legacy frontend logins, remove when frontend-legacy is shut down
+    last_login_legacy = models.DateTimeField(blank=True, null=True,
+                                             help_text='Last login time via legacy frontend.')
+
+    last_activity = models.DateTimeField(auto_now_add=True, db_index=True,
+                                         help_text='Last user activity (login or token refresh).')
+
+    deletion_warning_count = models.PositiveSmallIntegerField(
+        default=0,
+        help_text='Number of deletion warning emails sent due to inactivity (0-4). Resets on login.')
+
+    deletion_warning_sent_at = models.DateTimeField(
+        blank=True, null=True,
+        help_text='When the last deletion warning email was sent.')
+
+    mobile_app_usage_percent_30d = models.FloatField(
+        blank=True, null=True,
+        help_text='Percentage of the last 30 days the user was active on the mobile app. Updated nightly.')
+
+    onboarding_completed_at = models.DateTimeField(
+        blank=True, null=True,
+        help_text='When the user first cleared the example schedule (end of onboarding). '
+                  'Write-once: set on the first successful clear and never updated afterward.')
+
+    deletion_requested_at = models.DateTimeField(
+        blank=True, null=True, db_index=True,
+        help_text='When the user requested account deletion. Non-null means the account is '
+                  'pending async cascade-delete: login/OAuth/verification paths treat the user '
+                  'as not-found, but the email/username remain reserved so new signups collide.')
+
     # Manager
     objects = UserManager()
 
@@ -94,6 +124,10 @@ class User(AbstractBaseUser, BaseModel):
     @property
     def num_external_calendars(self) -> int:
         return self.external_calendars.count()
+
+    @property
+    def num_notes(self) -> int:
+        return self.notes.count()
 
     @property
     def num_course_groups(self) -> int:

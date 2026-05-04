@@ -3,6 +3,8 @@ __license__ = "MIT"
 
 import logging
 
+from django.db import IntegrityError
+from django.db.models import Sum
 from rest_framework import serializers
 
 from helium.planner.models.category import Category
@@ -25,17 +27,17 @@ class CategorySerializer(serializers.ModelSerializer):
             'average_grade', 'grade_by_weight', 'trend', 'course', 'num_homework', 'num_homework_completed',
             'num_homework_graded',)
 
-    def get_num_homework(self, obj):
+    def get_num_homework(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0
         # (avoids N+1 queries; newly created categories have no homework anyway)
         return getattr(obj, 'annotated_num_homework', 0)
 
-    def get_num_homework_completed(self, obj):
+    def get_num_homework_completed(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0
         # (avoids N+1 queries; newly created categories have no homework anyway)
         return getattr(obj, 'annotated_num_homework_completed', 0)
 
-    def get_num_homework_graded(self, obj):
+    def get_num_homework_graded(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0
         # (avoids N+1 queries; newly created categories have no homework anyway)
         return getattr(obj, 'annotated_num_homework_graded', 0)
@@ -57,6 +59,12 @@ class CategorySerializer(serializers.ModelSerializer):
 
         return title
 
+    def create(self, validated_data):
+        try:
+            return super().create(validated_data)
+        except IntegrityError:
+            raise serializers.ValidationError({'title': f'This course already has a category named "{validated_data.get("title")}".'})
+
     def validate_weight(self, weight):
         """
         Validate the weight of the incoming Category, ensuring it doesn't cause the parent course's cumulative
@@ -66,12 +74,10 @@ class CategorySerializer(serializers.ModelSerializer):
         """
         course_id = self.context['request'].parser_context['kwargs']['course']
 
-        weight_total = 0
-        for category in Category.objects.for_course(course_id).iterator():
-            if self.instance and category.pk == self.instance.pk:
-                continue
-
-            weight_total += category.weight
+        qs = Category.objects.for_course(course_id)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        weight_total = qs.aggregate(Sum('weight'))['weight__sum'] or 0
 
         if weight_total + weight > 100:
             raise serializers.ValidationError(

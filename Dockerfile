@@ -26,15 +26,17 @@ RUN if [[ "$ENVIRONMENT" == "*local*" ]] ; then RUN python -m pip install --no-c
 
 FROM ubuntu:24.04 AS platform_resource
 
-RUN apt-get --fix-missing update
-RUN apt-get install -y --no-install-recommends python3-mysqldb npm
-RUN npm install yuglify -g
-RUN apt-get clean
+RUN apt-get --fix-missing update && \
+    apt-get install -y --no-install-recommends python3-mysqldb npm && \
+    npm install yuglify -g && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV PATH="/venv/bin:$PATH"
+ENV TZ=UTC
 
 WORKDIR /app
 
@@ -51,22 +53,19 @@ ENTRYPOINT ["/docker-entrypoint.sh"]
 
 FROM ubuntu:24.04 AS platform_api
 
-RUN apt-get --fix-missing update
-RUN apt-get install -y --no-install-recommends apache2 libapache2-mod-wsgi-py3 python3-mysqldb libjpeg-dev ca-certificates
-RUN apt-get clean
+RUN apt-get --fix-missing update && \
+    apt-get install -y --no-install-recommends python3-mysqldb libjpeg-dev ca-certificates && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV PATH="/venv/bin:$PATH"
-ENV APACHE_RUN_USER=ubuntu
+ENV TZ=UTC
+ENV SSL_CERT_FILE=/venv/lib/python3.12/site-packages/certifi/cacert.pem
 
 WORKDIR /app
-
-COPY container/apache2.conf /etc/apache2
-COPY container/apache-000-default.conf /etc/apache2/sites-enabled/000-default.conf
-COPY container/apache-ports.conf /etc/apache2/ports.conf
-COPY container/apache-mod-servername.conf /etc/apache2/mods-enabled/servername.conf
 
 RUN chown -R ubuntu:ubuntu .
 
@@ -77,27 +76,30 @@ COPY --from=build --chown=ubuntu:ubuntu /venv /venv
 
 EXPOSE 8000
 
-CMD ["apache2ctl", "-D", "FOREGROUND"]
+CMD ["sh", "-c", "gunicorn conf.wsgi:application --bind 0.0.0.0:8000 --workers ${GUNICORN_WORKERS:-3} --threads ${GUNICORN_THREADS:-8} --timeout 60 --keep-alive 65 --preload --access-logfile - --error-logfile -"]
 
 ######################################################################
 
 FROM ubuntu:24.04 AS platform_worker
 
-RUN apt-get --fix-missing update
-RUN apt-get install -y --no-install-recommends supervisor python3-mysqldb libjpeg-dev ca-certificates
-RUN apt-get clean
+RUN apt-get --fix-missing update && \
+    apt-get install -y --no-install-recommends supervisor python3-mysqldb libjpeg-dev ca-certificates && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV PATH="/venv/bin:$PATH"
+ENV TZ=UTC
+ENV SSL_CERT_FILE=/venv/lib/python3.12/site-packages/certifi/cacert.pem
+ENV CELERY_CONCURRENCY=2
 
 WORKDIR /app
 
 COPY container/supervisord.conf /etc/supervisor/
 COPY container/supervisor-celeryworker.conf /etc/supervisor/conf.d/celeryworker.conf
-COPY container/supervisor-celerybeat.conf /etc/supervisor/conf.d/celerybeat.conf.disabled
-COPY container/docker-worker-entrypoint.sh /docker-entrypoint.sh
+COPY container/supervisor-celerybeat.conf /etc/supervisor/conf.d/celerybeat.conf
 
 RUN chown -R ubuntu:ubuntu .
 
@@ -106,4 +108,4 @@ COPY --chown=ubuntu:ubuntu helium helium
 COPY --chown=ubuntu:ubuntu manage.py .
 COPY --from=build --chown=ubuntu:ubuntu /venv /venv
 
-ENTRYPOINT ["/docker-entrypoint.sh"]
+CMD ["supervisord", "-c", "/etc/supervisor/supervisord.conf", "-n"]

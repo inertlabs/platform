@@ -4,12 +4,15 @@ __license__ = "MIT"
 import logging
 
 from drf_spectacular.utils import extend_schema
+from rest_framework import status
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin, \
     CreateModelMixin
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 from helium.common.permissions import IsOwner
 from helium.common.views.base import HeliumAPIView
+from helium.planner.filters import CourseScheduleFilter
 from helium.planner.models import CourseSchedule
 from helium.planner.permissions import IsCourseOwner, IsCourseGroupOwner
 from helium.planner.serializers.coursescheduleserializer import CourseScheduleSerializer
@@ -23,6 +26,7 @@ logger = logging.getLogger(__name__)
 class UserCourseSchedulesApiListView(HeliumAPIView, ListModelMixin):
     serializer_class = CourseScheduleSerializer
     permission_classes = (IsAuthenticated,)
+    filterset_class = CourseScheduleFilter
 
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
@@ -46,6 +50,7 @@ class UserCourseSchedulesApiListView(HeliumAPIView, ListModelMixin):
 class CourseGroupCourseCourseSchedulesApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
     serializer_class = CourseScheduleSerializer
     permission_classes = (IsAuthenticated, IsCourseGroupOwner, IsCourseOwner)
+    filterset_class = CourseScheduleFilter
 
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
@@ -82,7 +87,7 @@ class CourseGroupCourseCourseSchedulesApiListView(HeliumAPIView, ListModelMixin,
         response = self.create(request, *args, **kwargs)
 
         logger.info(
-            f"CourseSchedule {response.data['id']} created in Course {kwargs['course']} for user {request.user.get_username()}")
+            f"CourseSchedule {response.data['id']} created in Course {kwargs['course']} for user {request.user.pk}")
 
         return response
 
@@ -116,17 +121,16 @@ class CourseGroupCourseCourseSchedulesApiDetailView(HeliumAPIView, RetrieveModel
         """
         response = self.update(request, *args, **kwargs)
 
-        logger.info(f"CourseSchedule {kwargs['pk']} updated for user {request.user.get_username()}")
+        logger.info(f"CourseSchedule {kwargs['pk']} updated for user {request.user.pk}")
 
         return response
 
+    @extend_schema(deprecated=True, exclude=True)
     def delete(self, request, *args, **kwargs):
         """
         Delete the given course schedule instance.
         """
-        response = self.destroy(request, *args, **kwargs)
-
-        logger.info(
-            f"CourseSchedule {kwargs['pk']} deleted from Course {kwargs['course']} for user {request.user.get_username()}")
-
-        return response
+        return Response(
+            {'detail': 'Deleting a course schedule is not allowed. Each course must have exactly one schedule.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )

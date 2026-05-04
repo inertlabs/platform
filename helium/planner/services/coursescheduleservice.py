@@ -91,7 +91,7 @@ def _get_comments(course):
 
 
 def _get_cache_prefix(course):
-    return f"users:{course.get_user().pk}:courses:{course.pk}:coursescheduleevents:"
+    return f"users:{course.course_group.user_id}:courses:{course.pk}:coursescheduleevents:"
 
 
 def _apply_event_filters(event, _from, to, search):
@@ -106,6 +106,36 @@ def _apply_event_filters(event, _from, to, search):
         return False
 
     return True
+
+
+def _parse_exceptions(course):
+    """
+    Parse exception dates from course and course group.
+    Returns a set of dates when the course does not meet.
+    """
+    exceptions = set()
+
+    # Group-level exceptions (holidays, breaks)
+    if course.course_group.exceptions:
+        for date_str in course.course_group.exceptions.split(','):
+            date_str = date_str.strip()
+            if date_str:
+                try:
+                    exceptions.add(datetime.datetime.strptime(date_str, '%Y%m%d').date())
+                except ValueError:
+                    pass  # Skip invalid date formats
+
+    # Course-level exceptions (professor cancellations)
+    if course.exceptions:
+        for date_str in course.exceptions.split(','):
+            date_str = date_str.strip()
+            if date_str:
+                try:
+                    exceptions.add(datetime.datetime.strptime(date_str, '%Y%m%d').date())
+                except ValueError:
+                    pass  # Skip invalid date formats
+
+    return exceptions
 
 
 def _get_events_from_cache(course, cache_prefix, cached_value, _from=None, to=None, search=None):
@@ -129,7 +159,7 @@ def _get_events_from_cache(course, cache_prefix, cached_value, _from=None, to=No
 
             if _apply_event_filters(event, _from, to, search):
                 events.append(event)
-    except:
+    except (json.JSONDecodeError, KeyError, TypeError):
         invalid_data = True
 
     if invalid_data:
@@ -143,30 +173,32 @@ def _create_events_from_course_schedules(course, course_schedules, _from=None, t
     events = []
     events_filtered = []
 
+    exceptions = _parse_exceptions(course)
+    course_user = course.get_user()
+    user_tz = pytz.timezone(course_user.settings.time_zone)
+    comments = _get_comments(course)
+
+    schedule_list = list(course_schedules.all())
+
     day = course.start_date
     while day <= course.end_date:
-        for course_schedule in course_schedules.iterator():
+        if day in exceptions:
+            day += datetime.timedelta(days=1)
+            continue
+
+        for course_schedule in schedule_list:
             if course_schedule.days_of_week[enums.PYTHON_TO_HELIUM_DAY_OF_WEEK[day.weekday()]] == "1":
                 start_time = _get_start_time_for_weekday(course_schedule,
                                                          enums.PYTHON_TO_HELIUM_DAY_OF_WEEK[day.weekday()])
                 end_time = _get_end_time_for_weekday(course_schedule,
                                                      enums.PYTHON_TO_HELIUM_DAY_OF_WEEK[day.weekday()])
 
-                start = pytz.timezone(course.get_user().settings.time_zone).localize(
-                    datetime.datetime.combine(day, start_time))
-                if start.dst():
-                    start = (start + datetime.timedelta(hours=1))
-                start = start.astimezone(pytz.utc)
+                start = user_tz.localize(
+                    datetime.datetime.combine(day, start_time)).astimezone(pytz.utc)
+                end = user_tz.localize(
+                    datetime.datetime.combine(day, end_time)).astimezone(pytz.utc)
 
-                end = pytz.timezone(course.get_user().settings.time_zone).localize(
-                    datetime.datetime.combine(day, end_time))
-                if end.dst():
-                    end = (end + datetime.timedelta(hours=1))
-                end = end.astimezone(pytz.utc)
-
-                comments = _get_comments(course)
-
-                unique_str = str(course.get_user().pk) + str(
+                unique_str = str(course_user.pk) + str(
                     course_schedule.pk) + start.isoformat() + end.isoformat()
                 event = Event(id=abs(hash(unique_str)) % (10 ** 8),
                               title=course.title,
@@ -176,7 +208,7 @@ def _create_events_from_course_schedules(course, course_schedules, _from=None, t
                               end=end,
                               url=course.website,
                               owner_id=course.pk,
-                              user=course.get_user(),
+                              user=course_user,
                               calendar_item_type=enums.COURSE,
                               comments=comments)
                 event.color = course.color

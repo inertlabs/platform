@@ -62,7 +62,7 @@ class CourseGroupsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
         """
         response = self.create(request, *args, **kwargs)
 
-        logger.info(f"CourseGroup {response.data['id']} created for user {request.user.get_username()}")
+        logger.info(f"CourseGroup {response.data['id']} created for user {request.user.pk}")
 
         return response
 
@@ -98,16 +98,29 @@ class CourseGroupsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMi
         """
         response = self.update(request, *args, **kwargs)
 
-        logger.info(f"CourseGroup {kwargs['pk']} updated for user {request.user.get_username()}")
+        logger.info(f"CourseGroup {kwargs['pk']} updated for user {request.user.pk}")
 
         return response
 
+    def patch(self, request, *args, **kwargs):
+        """
+        Partially update the given course group instance.
+        """
+        response = self.partial_update(request, *args, **kwargs)
+
+        logger.info(f"CourseGroup {kwargs['pk']} partially updated for user {request.user.pk}")
+
+        return response
+
+    @extend_schema(
+        tags=['planner.coursegroup']
+    )
     def delete(self, request, *args, **kwargs):
         """
         Delete the given course group instance.
         """
         response = self.destroy(request, *args, **kwargs)
 
-        logger.info(f"CourseGroup {kwargs['pk']} deleted for user {request.user.get_username()}")
+        logger.info(f"CourseGroup {kwargs['pk']} deleted for user {request.user.pk}")
 
         return response

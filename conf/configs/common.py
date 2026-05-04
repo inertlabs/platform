@@ -4,7 +4,7 @@ Settings common to all deployment methods.
 
 __copyright__ = "Copyright (c) 2025, Helium Edu"
 __license__ = "MIT"
-__version__ = "2.0.5"
+__version__ = "2.1.243"
 
 import os
 import socket
@@ -33,15 +33,15 @@ AWS_REGION = config('AWS_REGION', 'us-east-1')
 PROJECT_NAME = 'Helium'
 PROJECT_TAGLINE = 'Student Planner & Academic Calendar App'
 
-PROJECT_APP_HOST = config('PROJECT_APP_HOST', 'http://localhost:3000' if 'local' in ENVIRONMENT else f'https://www.{ENVIRONMENT_PREFIX}heliumedu.com')
-PROJECT_FLUTTER_APP_HOST = config('PROJECT_FLUTTER_APP_HOST', 'http://localhost:3000' if 'local' in ENVIRONMENT else f'https://{ENVIRONMENT_PREFIX}app.heliumedu.com')
+PROJECT_APP_HOST = config('PROJECT_FLUTTER_APP_HOST', 'http://localhost:8080' if 'local' in ENVIRONMENT else f'https://app.{ENVIRONMENT_PREFIX}heliumedu.com')
 PROJECT_API_HOST = config('PROJECT_API_HOST', 'http://localhost:8000' if 'local' in ENVIRONMENT else f'https://api.{ENVIRONMENT_PREFIX}heliumedu.com')
+PROJECT_APP_LEGACY_HOST = config('PROJECT_APP_HOST', 'http://localhost:3000' if 'local' in ENVIRONMENT else f'https://www.{ENVIRONMENT_PREFIX}heliumedu.com')
 
 # Version information
 
 PROJECT_VERSION = __version__
 
-FRONTEND_LEGACY_VERSION = "1.18.4"
+FRONTEND_LEGACY_VERSION = config('PLATFORM_FRONTEND_LEGACY_VERSION', "latest")
 
 # AWS S3
 
@@ -53,6 +53,11 @@ AWS_S3_SECRET_ACCESS_KEY = config('PLATFORM_AWS_S3_SECRET_ACCESS_KEY')
 TWILIO_ACCOUNT_SID = config('PLATFORM_TWILIO_ACCOUNT_SID')
 TWILIO_AUTH_TOKEN = config('PLATFORM_TWILIO_AUTH_TOKEN')
 TWILIO_SMS_FROM = config('PLATFORM_TWILIO_SMS_FROM')
+
+# Google Analytics
+
+GA4_MEASUREMENT_ID = config('PLATFORM_GA4_MEASUREMENT_ID', default=None)
+GA4_API_SECRET = config('PLATFORM_GA4_API_SECRET', default=None)
 
 # Firebase
 
@@ -75,6 +80,8 @@ FIREBASE_CREDENTIALS = {
 #############################
 
 INSTALLED_APPS = (
+    # Import first, to override Django's auth commands
+    'helium.auth',
     # Django modules
     'django.contrib.admin',
     'django.contrib.auth',
@@ -89,6 +96,11 @@ INSTALLED_APPS = (
     'health_check.cache',
     'health_check.contrib.celery',
     'health_check.contrib.s3boto3_storage',
+    # Two-factor authentication
+    'django_otp',
+    'django_otp.plugins.otp_static',
+    'django_otp.plugins.otp_totp',
+    'two_factor',
     # Third-party modules
     'pipeline',
     'rest_framework',
@@ -99,7 +111,6 @@ INSTALLED_APPS = (
     'django_celery_results',
     'corsheaders',
     # Project modules
-    'helium.auth',
     'helium.common',
     'helium.feed',
     'helium.importexport',
@@ -107,11 +118,13 @@ INSTALLED_APPS = (
 )
 
 MIDDLEWARE = (
+    'django.middleware.security.SecurityMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django_otp.middleware.OTPMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'helium.common.middleware.exceptionmetric.HeliumExceptionMiddleware',
@@ -143,22 +156,49 @@ SERVE_LOCAL = False
 
 REFRESH_TOKEN_PURGE_FREQUENCY_SEC = 60 * 60
 
+REMINDER_WATCHDOG_FREQUENCY_SEC = 60 * 60
+
 FEED_MAX_CACHEABLE_SIZE = 3000000
 
 FEED_CACHE_TTL_SECONDS = 60 * 60 * 3
 # Refresh cache before it expires
 FEED_CACHE_REFRESH_TTL_SECONDS = FEED_CACHE_TTL_SECONDS - (60 * 10)
 REINDEX_FEED_FREQUENCY_SEC = 75
+FEED_CONSECUTIVE_FAILURE_THRESHOLD = 10
+
+# How long calendar clients may cache ICS feeds before revalidating (15 minutes).
+# ETags still ensure correctness on revalidation; this only reduces server-side
+# aggregation query load from high-frequency pollers (e.g. iOS Calendar).
+FEED_ICS_MAX_AGE_SECONDS = 60 * 15
+
+RESEND_VERIFICATION_COOLDOWN_SECONDS = 60
 
 DB_INTEGRITY_RETRIES = 2
 
 DB_INTEGRITY_RETRY_DELAY_SECS = 2
 
-REMINDERS_FREQUENCY_SEC = 60
-
-PURGE_UNVERIFIED_USERS_FREQUENCY_SEC = 60 * 60 * 12
 # Purge users that never finish setting up their account
 UNVERIFIED_USER_TTL_DAYS = 7
+
+# Purge push tokens older than this many days (FCM invalidates tokens after ~60 days of non-use)
+PUSH_TOKEN_TTL_DAYS = 90
+
+# Dormant user purge settings
+PROCESS_DORMANT_USERS_FREQUENCY_SEC = 60 * 60
+DORMANT_USER_THRESHOLD_YEARS = 2
+DORMANT_USER_WARNING_DAYS = [30, 14, 7, 1]
+# Set to 0 to pause dormant email warnings / account deletions
+DORMANT_USER_PURGE_MAX_PER_RUN = 50
+
+# App store review prompt settings
+REVIEW_PROMPT_INITIAL_DELAY_DAYS = 21
+REVIEW_PROMPT_COOLDOWN_DAYS = 90
+REVIEW_PROMPT_MAX_REQUESTED = 5
+REVIEW_PROMPT_HOMEWORK_THRESHOLD = 7
+REVIEW_PROMPT_RECENT_HOMEWORK_THRESHOLD = 4
+REVIEW_PROMPT_RECENT_WINDOW_DAYS = 7
+
+EMAIL_SEND_RATE_PER_SEC = 7
 
 BLACKLIST_REFRESH_TOKEN_DELAY_SECS = 30
 
@@ -166,17 +206,17 @@ BLACKLIST_REFRESH_TOKEN_DELAY_SECS = 30
 
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 AUTH_USER_MODEL = 'helium_auth.User'
-LOGIN_URL = '/login'
-LOGIN_REDIRECT_URL = '/docs'
-LOGOUT_URL = '/logout'
-LOGOUT_REDIRECT_URL = '/docs'
+LOGIN_URL = 'admin:login'
+LOGIN_REDIRECT_URL = '/admin/'
+LOGOUT_URL = 'admin:logout'
+LOGOUT_REDIRECT_URL = '/admin/'
 ROOT_URLCONF = 'conf.urls'
 WSGI_APPLICATION = 'conf.wsgi.application'
 
 HOSTNAME = socket.gethostname()
 
-SUPPORT_URL = f"https://support.{ENVIRONMENT_PREFIX}.heliumedu.com" if 'local' not in ENVIRONMENT else "https://support.heliumedu.com"
-STATUS_URL = f"https://status.{ENVIRONMENT_PREFIX}.heliumedu.com" if 'local' not in ENVIRONMENT else f"{PROJECT_API_HOST}/status"
+SUPPORT_URL = f"https://support.{ENVIRONMENT_PREFIX}heliumedu.com" if 'local' not in ENVIRONMENT else "https://support.heliumedu.com"
+STATUS_URL = f"https://status.{ENVIRONMENT_PREFIX}heliumedu.com" if 'local' not in ENVIRONMENT else f"{PROJECT_API_HOST}/status"
 
 # Healthcheck
 
@@ -195,30 +235,37 @@ HEALTHCHECK_CELERY_TIMEOUT = 10
 # API configuration
 
 REST_FRAMEWORK = {
+    'EXCEPTION_HANDLER': 'helium.common.handlers.exceptions.helium_exception_handler',
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'helium.auth.backends.JWTAuthentication',
     ),
     'DEFAULT_THROTTLE_CLASSES': (
         'rest_framework.throttling.AnonRateThrottle',
-        'rest_framework.throttling.UserRateThrottle'
+        'helium.common.throttles.UserRateThrottle',
     ),
     'DEFAULT_THROTTLE_RATES': {
-        'anon': '100/min',
-        'user': '1000/min'
+        'anon': '10/min',
+        'user': '120/min',
+        'user_legacy': '300/min',  # TODO: Remove once the legacy frontend (www.heliumedu.com) is retired
+        'delete_inactive': '1/min',
     },
     'DEFAULT_FILTER_BACKENDS': ('django_filters.rest_framework.DjangoFilterBackend',),
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
-ACCESS_TOKEN_TTL_MINUTES = 60 * 24 * 7
-ACCESS_TOKEN_TTL_DAYS = int(config('PLATFORM_ACCESS_TOKEN_TTL_DAYS', '30'))
+ACCESS_TOKEN_TTL_MINUTES = 5
+REFRESH_TOKEN_TTL_DAYS = 14
+
+# TTL values for the legacy frontend that doesn't reliably support token refresh
+LEGACY_ACCESS_TOKEN_TTL_MINUTES = 60 * 24 * 7
+LEGACY_REFRESH_TOKEN_TTL_DAYS = int(config('PLATFORM_LEGACY_REFRESH_TOKEN_TTL_DAYS', '30'))
 
 if ACCESS_TOKEN_TTL_MINUTES < 3:
     raise ImproperlyConfigured("ACCESS_TOKEN_TTL_MINUTES cannot be less than 3")
 
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=ACCESS_TOKEN_TTL_MINUTES),
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=ACCESS_TOKEN_TTL_DAYS),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=REFRESH_TOKEN_TTL_DAYS),
     'TOKEN_OBTAIN_SERIALIZER': 'helium.auth.serializers.tokenserializer.TokenObtainSerializer',
     'TOKEN_REFRESH_SERIALIZER': 'helium.auth.serializers.tokenserializer.TokenRefreshSerializer',
     'TOKEN_BLACKLIST_SERIALIZER': 'helium.auth.serializers.tokenserializer.TokenBlacklistSerializer',
@@ -258,11 +305,28 @@ FILE_TYPES = ['json']
 
 MAX_UPLOAD_SIZE = 10485760
 
+BLOCKED_ATTACHMENT_EXTENSIONS = {
+    '.php', '.php3', '.php4', '.php5', '.phtml',
+    '.pyc', '.rb', '.pl',
+    '.sh', '.bash', '.zsh', '.fish',
+    '.ps1', '.psm1', '.psd1',
+    '.bat', '.cmd', '.com',
+    '.exe', '.dll', '.so', '.dylib',
+}
+
+BLOCKED_ATTACHMENT_MIME_TYPES = {
+    'application/x-httpd-php', 'application/x-php',
+    'application/x-sh', 'application/x-shellscript',
+    'application/x-msdownload', 'application/x-executable',
+}
+
 # Email settings
 
 DISABLE_EMAILS = config('PROJECT_DISABLE_EMAILS', 'False') == 'True'
 DISABLE_TEXTS = config('PROJECT_DISABLE_TEXTS', 'False') == 'True'
 DISABLE_PUSH = config('PROJECT_DISABLE_PUSH', 'False') == 'True'
+
+REMINDER_SEND_WINDOW_MINUTES = int(config('PROJECT_REMINDER_SEND_WINDOW_MINUTES', '15'))
 
 ADMIN_EMAIL_ADDRESS = f'support@{ENVIRONMENT_PREFIX}heliumedu.com'
 SERVER_EMAIL = ADMIN_EMAIL_ADDRESS
@@ -274,10 +338,21 @@ EMAIL_HOST = config('PLATFORM_EMAIL_HOST', f'email-smtp.{AWS_REGION}.amazonaws.c
 
 EMAIL_HOST_USER = config('PLATFORM_EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = config('PLATFORM_EMAIL_HOST_PASSWORD')
+SES_CONFIGURATION_SET = f'helium-{ENVIRONMENT}'
+
+SES_COMPLAINT_SUPPRESS_THRESHOLD = int(config('PLATFORM_SES_COMPLAINT_SUPPRESS_THRESHOLD', '2'))
+
+SES_SNS_TOPIC_ARN = config('PLATFORM_SES_SNS_TOPIC_ARN', '')
 
 # Authentication
 
 AUTHENTICATION_BACKENDS = ['django.contrib.auth.backends.AllowAllUsersModelBackend']
+
+ADMIN_ALLOWED_DOMAINS = [d.strip() for d in config('ADMIN_ALLOWED_DOMAINS', default='heliumedu.com').split(',')]
+
+ADMIN_ENFORCE_2FA = (config('PLATFORM_ADMIN_ENFORCE_2FA', default=None) or ('False' if 'local' in ENVIRONMENT else 'True')) == 'True'
+
+TWO_FACTOR_PATCH_ADMIN = False
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -297,46 +372,86 @@ AUTH_PASSWORD_VALIDATORS = [
 # Security
 
 SECRET_KEY = config('PLATFORM_SECRET_KEY')
-CSRF_COOKIE_SECURE = True
-SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = 'local' not in ENVIRONMENT
+SESSION_COOKIE_SECURE = 'local' not in ENVIRONMENT
 ALLOWED_HOSTS = [
-    '127.0.0.1',
-    'localhost',
-    '10.0.2.2',
     urlparse(PROJECT_API_HOST).netloc.split(':')[0]
 ]
+PROJECT_CI_APP_HOST = config('PROJECT_CI_APP_HOST', None)
+
 CSRF_TRUSTED_ORIGINS = [
-    'http://127.0.0.1:3000',
     PROJECT_APP_HOST,
-    strip_www(PROJECT_APP_HOST),
-    PROJECT_FLUTTER_APP_HOST,
-    PROJECT_API_HOST
+    PROJECT_API_HOST,
+    PROJECT_APP_LEGACY_HOST,
+    strip_www(PROJECT_APP_LEGACY_HOST),
 ]
 CORS_ALLOWED_ORIGINS = [
-    'http://127.0.0.1:3000',
     PROJECT_APP_HOST,
-    strip_www(PROJECT_APP_HOST),
-    PROJECT_FLUTTER_APP_HOST,
-    PROJECT_API_HOST
+    PROJECT_API_HOST,
+    PROJECT_APP_LEGACY_HOST,
+    strip_www(PROJECT_APP_LEGACY_HOST),
 ]
+
+if PROJECT_CI_APP_HOST:
+    CSRF_TRUSTED_ORIGINS.append(PROJECT_CI_APP_HOST)
+    CORS_ALLOWED_ORIGINS.append(PROJECT_CI_APP_HOST)
+CORS_ALLOWED_ORIGIN_REGEXES = []
 CORS_ALLOW_HEADERS = default_headers + (
     'cache-control',
+    'sentry-trace',
+    'baggage',
+    'traceparent',
+    'tracestate',
+    'x-client-version',
+    'x-client-platform',
+    'x-request-id',
 )
+
+if 'prod' not in ENVIRONMENT:
+    CSRF_TRUSTED_ORIGINS += [
+        'http://localhost:8080',
+        'http://127.0.0.1:8080',
+        # Legacy frontend
+        'http://localhost:3000',
+        'http://127.0.0.1:3000',
+    ]
+    CORS_ALLOWED_ORIGINS += [
+        'http://localhost:8080',
+        'http://127.0.0.1:8080',
+        # Legacy frontend
+        'http://localhost:3000',
+        'http://127.0.0.1:3000',
+    ]
 
 if 'local' in ENVIRONMENT:
     ALLOWED_HOSTS += [
-        '.ngrok.dev'
+        'localhost',
+        '127.0.0.1',
+        '.ngrok.dev',
     ]
     CSRF_TRUSTED_ORIGINS += [
-        'https://*.ngrok.dev'
+        'http://localhost:8000',
+        'http://127.0.0.1:8000',
+        'https://*.ngrok.dev',
     ]
-    CORS_ALLOWED_ORIGIN_REGEXES = [
+    CORS_ALLOWED_ORIGINS += [
+        'http://localhost:8000',
+        'http://127.0.0.1:8000',
+    ]
+    CORS_ALLOWED_ORIGIN_REGEXES += [
         r"https://\w+\.ngrok\.dev"
     ]
 
 # Logging
 
 DEBUG = config('PLATFORM_DEBUG', 'False') == 'True'
+
+SILENCED_SYSTEM_CHECKS = [
+    'fields.W342',  # ForeignKey(unique=True) on CourseSchedule.course; intentional, not converting to OneToOneField
+]
+
+if 'prod' in ENVIRONMENT and DEBUG:
+    raise ImproperlyConfigured("DEBUG must not be enabled in production environments")
 
 # Static files (CSS, JavaScript, Images)
 
@@ -350,9 +465,26 @@ STATICFILES_FINDERS = (
 
 # Celery
 
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_ACCEPT_CONTENT = ['json']
+
 CELERY_RESULT_BACKEND = 'django-db'
 CELERY_RESULT_EXTENDED = True
 CELERY_RESULT_EXPIRES = 3600 * 24 * 7
+
+# Priority constants for Celery tasks (lower number = higher priority)
+CELERY_PRIORITY_HIGH = 0
+CELERY_PRIORITY_LOW = 9
+
+# Soft time limits for long-running tasks (None = no limit; overridden per environment)
+CELERY_TASK_REINDEX_FEEDS_SOFT_TIME_LIMIT = None
+
+# Enable priority support in Redis broker
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    'priority_steps': list(range(10)),
+    'queue_order_strategy': 'priority',
+}
 
 # Media files
 
@@ -375,6 +507,8 @@ PIPELINE = {
 # Metrics
 
 DATADOG_STATSD_HOST = config('PROJECT_DATADOG_STATSD_HOST', 'localhost')
+
+SENTRY_ENABLED = False
 
 # Server
 

@@ -3,8 +3,10 @@ __license__ = "MIT"
 
 import logging
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from helium.common.utils.validators import validate_and_normalize_date_csv
 from helium.planner.models import Course, CourseGroup
 from helium.planner.serializers.coursescheduleserializer import CourseScheduleSerializer
 
@@ -16,6 +18,7 @@ class CourseSerializer(serializers.ModelSerializer):
     num_homework = serializers.SerializerMethodField()
     num_homework_completed = serializers.SerializerMethodField()
     num_homework_graded = serializers.SerializerMethodField()
+    has_weighted_grading = serializers.SerializerMethodField()
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -27,7 +30,7 @@ class CourseSerializer(serializers.ModelSerializer):
         model = Course
         fields = (
             'id', 'title', 'room', 'credits', 'color', 'website', 'is_online', 'current_grade', 'trend', 'teacher_name',
-            'teacher_email', 'start_date', 'end_date', 'schedules', 'course_group',
+            'teacher_email', 'start_date', 'end_date', 'exceptions', 'schedules', 'course_group',
             # Property fields (which should also be declared as read-only)
             'num_days', 'num_days_completed', 'has_weighted_grading', 'num_homework', 'num_homework_completed',
             'num_homework_graded',)
@@ -35,20 +38,25 @@ class CourseSerializer(serializers.ModelSerializer):
             'course_group', 'current_grade', 'trend', 'num_days', 'num_days_completed', 'has_weighted_grading',
             'num_homework', 'num_homework_completed', 'num_homework_graded',)
 
-    def get_num_homework(self, obj):
+    def get_num_homework(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0
         # (avoids N+1 queries; newly created courses have no homework anyway)
         return getattr(obj, 'annotated_num_homework', 0)
 
-    def get_num_homework_completed(self, obj):
+    def get_num_homework_completed(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0
         # (avoids N+1 queries; newly created courses have no homework anyway)
         return getattr(obj, 'annotated_num_homework_completed', 0)
 
-    def get_num_homework_graded(self, obj):
+    def get_num_homework_graded(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0
         # (avoids N+1 queries; newly created courses have no homework anyway)
         return getattr(obj, 'annotated_num_homework_graded', 0)
+
+    def get_has_weighted_grading(self, obj) -> bool:
+        # Use annotated value if available, otherwise default to False
+        # (avoids N+1 queries against planner_category table)
+        return getattr(obj, 'annotated_has_weighted_grading', False)
 
     def validate(self, attrs):
         start_date = attrs.get('start_date', None)
@@ -60,5 +68,16 @@ class CourseSerializer(serializers.ModelSerializer):
 
         if start_date and end_date and start_date > end_date:
             raise serializers.ValidationError("The 'start_date' must be before the 'end_date'")
+
+        if 'exceptions' in attrs or 'start_date' in attrs or 'end_date' in attrs:
+            exceptions = attrs.get('exceptions', None)
+            if exceptions is None and self.instance:
+                exceptions = self.instance.exceptions
+            if exceptions:
+                try:
+                    attrs['exceptions'] = validate_and_normalize_date_csv(
+                        exceptions, start_date, end_date, range_label='course date range')
+                except DjangoValidationError as e:
+                    raise serializers.ValidationError({'exceptions': e.message})
 
         return attrs

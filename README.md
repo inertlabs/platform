@@ -48,7 +48,7 @@ To create an admin user, you can run:
 docker exec -it platform-api-1 python manage.py createsuperuser
 ```
 
-An admin extends a basic user (when you register from [the `frontend` website](http://localhost:3000/register)) with
+An admin extends a basic user (when you register from [the `frontend` website](http://localhost:8080/signup)) with
 access to [the admin site](http://localhost:8000/admin).
 
 The shell of containers can be accessed using their name, like:
@@ -80,8 +80,6 @@ There are also some special environment variables that can be set in development
   - `local` provisions hosts as `localhost` for use outside of Docker (ex. when using Django's `runserver` command) 
   - `prod` provisions hosts to be suffixed with `heliumedu.com`
   - Any other env name provisions a prod-like hostname with `<ENVIRONMENT>.` as the prefix
-- `PLATFORM_BEAT_MODE`
-  - Set to `True` to start a Beat scheduler (only one should ever be running in the fleet) instead of a Worker when launching from [Celery](https://docs.celeryq.dev/en/stable/getting-started/introduction.html)
 - `USE_AWS_SECRETS_MANAGER`
   - Set to `True` to use AWS Secrets Manager before falling back to environment variables
 - `USE_NGROK`
@@ -102,10 +100,9 @@ make test
 The `frontend` is served from a separate repository and can be found [here](https://github.com/HeliumEdu/frontend#readme).
 The `frontend` and `platform` containers can be started alongside each other to almost entirely
 emulate a `prod`-like environment locally. For functionality that still requires Internet-connected external
-services (ex. emails and text messages), provision [the `dev-local` Terraform Workspace](https://github.com/HeliumEdu/deploy/tree/main/terraform/environments/dev-local),
+services (ex. emails and text messages), provision [the `dev-local` Terraform Workspace](https://github.com/HeliumEdu/infra/tree/main/terraform/environments/dev-local),
 which is meant to work alongside local Docker development.
 
 ### Documentation
 
-Auto-generated API documentation is accessible via any environment at /docs. Additional documentation can be found
-on the [Platform Wiki](https://github.com/HeliumEdu/platform/wiki/Helium-Platform-Documentation).
+Auto-generated API documentation is accessible via any environment at /docs.
