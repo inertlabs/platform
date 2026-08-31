@@ -1,22 +1,23 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import json
 import logging
-import urllib.request
 
 from django.conf import settings
 from django.core.cache import cache
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from helium.common.services.sesreputationservice import verify_sns_message
+from helium.common.throttles import SESWebhookThrottle
+from helium.common.utils import metricutils
+from helium.common.utils.httputils import urlopen_secure
 
 logger = logging.getLogger(__name__)
 
 
+@extend_schema(exclude=True)
 class WebhookSESView(APIView):
     """
     Receives SES bounce and complaint event notifications from AWS SNS.
@@ -34,24 +35,25 @@ class WebhookSESView(APIView):
 
     authentication_classes = []
     permission_classes = [AllowAny]
-    throttle_classes = []
+    throttle_classes = [SESWebhookThrottle]
 
     def post(self, request):
         try:
             body = json.loads(request.body)
         except (json.JSONDecodeError, UnicodeDecodeError):
-            logger.warning("SNS webhook received non-JSON body")
+            logger.info("SNS webhook received non-JSON body")
             return Response(status=status.HTTP_400_BAD_REQUEST)
 
         try:
             verify_sns_message(body)
         except Exception:
-            logger.warning("SNS message signature verification failed", exc_info=True)
+            metricutils.increment('webhook.ses.sig_failed')
+            logger.info("SNS message signature verification failed", exc_info=True)
             return Response(status=status.HTTP_403_FORBIDDEN)
 
         expected_topic_arn = getattr(settings, 'SES_SNS_TOPIC_ARN', '')
         if expected_topic_arn and body.get('TopicArn') != expected_topic_arn:
-            logger.warning(
+            logger.info(
                 f"SNS message TopicArn {body.get('TopicArn')!r} does not match expected {expected_topic_arn!r}"
             )
             return Response(status=status.HTTP_403_FORBIDDEN)
@@ -74,7 +76,7 @@ class WebhookSESView(APIView):
             return Response(status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            urllib.request.urlopen(subscribe_url, timeout=10)
+            urlopen_secure(subscribe_url, timeout=10)
             logger.info("SNS subscription confirmed successfully")
         except Exception:
             logger.error("Failed to confirm SNS subscription", exc_info=True)

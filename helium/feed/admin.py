@@ -1,23 +1,22 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 from django.conf import settings
 from django.contrib import admin as django_admin
 
-from helium.common.admin import admin_site, BaseModelAdmin, ObjectActionsMixin, staff_filter
+from helium.common.admin import admin_site, BaseModelAdmin, ObjectActionsMixin, staff_filter, logged_action
 from helium.common.utils import taskutils
 from helium.feed.models import ExternalCalendar
 from helium.feed.tasks import reindex_feeds
 
 
+@logged_action
 @django_admin.action(description='Force re-index selected calendars')
 def force_reindex_calendars(modeladmin, request, queryset):
     queryset.update(etag=None, last_modified_header=None)
     calendar_ids = list(queryset.values_list('id', flat=True))
-    taskutils.safe_apply_async(reindex_feeds,
-        kwargs={'calendar_ids': calendar_ids},
-        priority=settings.CELERY_PRIORITY_LOW,
-    )
+    for calendar_id in calendar_ids:
+        taskutils.safe_apply_async(reindex_feeds,
+            kwargs={'calendar_id': calendar_id},
+            priority=settings.CELERY_PRIORITY_LOW,
+        )
     modeladmin.message_user(request, f'Re-index queued for {len(calendar_ids)} calendar(s).')
 
 

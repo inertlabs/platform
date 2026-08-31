@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 from helium.common.timezones import TIME_ZONE_CHOICES  # noqa: F401
 
 PYTHON_TO_HELIUM_DAY_OF_WEEK = {0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 0}
@@ -35,15 +32,11 @@ DAY_OF_WEEK_CHOICES = (
     (SATURDAY, 'Saturday')
 )
 
-POPUP = 0
 EMAIL = 1
-TEXT = 2
 PUSH = 3
 REMINDER_TYPE_CHOICES = (
-    (POPUP, 'Popup'),
     (EMAIL, 'Email'),
-    (TEXT, 'Text'),
-    (PUSH, 'Push')
+    (PUSH, 'Push'),
 )
 
 MINUTES = 0
@@ -133,3 +126,38 @@ COLOR_SCHEME_THEME = (
     (DARK, 'Dark'),
     (SYSTEM, 'System'),
 )
+
+STANDARD = 0
+CATEGORY_TEMPLATE_CHOICES = (
+    (STANDARD, 'Standard'),
+)
+
+CATEGORY_TEMPLATES = {
+    STANDARD: (
+        {'title': 'Homework 👨🏽‍💻', 'color': '#E21D55'},
+        {'title': 'Final Exam 📈', 'color': '#AF4F23'},
+        {'title': 'Midterm 📈', 'color': '#A17430'},
+        {'title': 'Project 🔨', 'color': '#05CC90'},
+        {'title': 'Quiz 💡', 'color': '#0D0E38'},
+        {'title': 'Reading 📖', 'color': '#3C1534'},
+        {'title': 'Lab 🧪', 'color': '#553555'},
+    ),
+}
+
+WEEKLY = 0
+AB_DAY = 1
+SIX_DAY_CYCLE = 2
+EIGHT_DAY_CYCLE = 3
+WEEK_AB = 4
+SEVEN_DAY_CYCLE = 5
+TEN_DAY_CYCLE = 6
+SCHEDULE_TEMPLATES = {
+    WEEKLY: {'label': 'Weekly', 'fields': {}},
+    AB_DAY: {'label': 'A/B Day', 'fields': {'cycle_length': 2}},
+    SIX_DAY_CYCLE: {'label': '6-Day Cycle', 'fields': {'cycle_length': 6}},
+    SEVEN_DAY_CYCLE: {'label': '7-Day Cycle', 'fields': {'cycle_length': 7}},
+    EIGHT_DAY_CYCLE: {'label': '8-Day Cycle', 'fields': {'cycle_length': 8}},
+    TEN_DAY_CYCLE: {'label': '10-Day Cycle', 'fields': {'cycle_length': 10}},
+    WEEK_AB: {'label': 'Week A/B', 'fields': {'is_week_based': True}},
+}
+SCHEDULE_TEMPLATE_CHOICES = tuple((key, template['label']) for key, template in SCHEDULE_TEMPLATES.items())

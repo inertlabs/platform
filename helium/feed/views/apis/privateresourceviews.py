@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
 from django.urls import reverse
@@ -28,6 +25,7 @@ class PrivateEnableResourceView(GenericViewSet, HeliumAPIView):
         return user.external_calendars.all()
 
     @extend_schema(
+        summary='Enable private iCal feeds',
         request=None
     )
     def enable(self, request, *args, **kwargs):
@@ -57,6 +55,7 @@ class PrivateDisableResourceView(GenericViewSet, HeliumAPIView):
     serializer_class = PrivateFeedSerializer
 
     @extend_schema(
+        summary='Disable private iCal feeds',
         request=None,
         responses={status.HTTP_204_NO_CONTENT: None}
     )

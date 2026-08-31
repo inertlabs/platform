@@ -1,10 +1,9 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import json
 
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from knox.models import AuthToken
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from helium.auth.models.userpushtoken import UserPushToken
 
@@ -32,7 +31,7 @@ def given_a_user_exists_and_is_authenticated(client, username='test_user', email
     user = given_a_user_exists(username, email, password)
 
     data = {
-        'username': username,
+        'email': email,
         'password': 'test_pass_1!'
     }
     response = client.post(reverse('auth_token_obtain'),
@@ -45,6 +44,27 @@ def given_a_user_exists_and_is_authenticated(client, username='test_user', email
     user.refresh = response.data['refresh']
 
     return user
+
+
+def reauthenticate(client, user):
+    """Re-issue a JWT for the user's current password state and set it on the client. Needed after a
+    test mutates the password directly (e.g. set_password), which rotates the revocation claim and
+    invalidates any previously-issued token once CHECK_REVOKE_TOKEN is enabled (only enforced for
+    users with a usable password)."""
+    token = RefreshToken.for_user(user)
+
+    client.credentials(HTTP_AUTHORIZATION='Bearer ' + str(token.access_token))
+
+    user.access = str(token.access_token)
+    user.refresh = str(token)
+
+    return user
+
+
+def given_api_token(user):
+    instance, token = AuthToken.objects.create(user=user)
+
+    return instance, token
 
 
 def given_user_push_token_exists(user, token='token1', device_id='device1'):

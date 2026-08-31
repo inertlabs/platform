@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 from django.conf import settings
 from django.db import models
 
@@ -10,11 +7,24 @@ from helium.planner.models.basecalendar import BaseCalendar
 
 
 class Event(BaseCalendar):
-    owner_id = models.CharField(help_text='An arbitrary string identifying the owning resource.',
+    owner_id = models.CharField(help_text='An arbitrary string identifying the owning entity.',
                                 max_length=255, blank=True, null=True)
 
     example_schedule = models.BooleanField(help_text='Whether it is part of the example schedule.',
                                            default=False)
+
+    recurrence_rule = models.CharField(
+        help_text=(
+            'iCal RRULE string (e.g. `FREQ=WEEKLY;BYDAY=MO,WE,FR`) that turns this event '
+            'into a recurring series anchored on `start`.'
+        ),
+        max_length=500, blank=True, null=True)
+
+    exception_dates = models.JSONField(
+        help_text=(
+            'List of ISO-8601 datetimes to skip when expanding `recurrence_rule` (iCal EXDATE).'
+        ),
+        blank=True, null=True)
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='events', on_delete=models.CASCADE)
 

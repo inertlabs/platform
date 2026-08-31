@@ -1,16 +1,14 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
+from zoneinfo import ZoneInfo
 
-import pytz
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
-from django.db import IntegrityError
+from django.db import IntegrityError, OperationalError
 from django.utils import timezone
 
 from conf.celery import app
 from helium.common import enums
+from helium.common.periodic import register_periodic
 from helium.common.utils import commonutils
 from helium.common.utils import metricutils, taskutils
 from helium.planner.models import Course, Category, Event, Homework
@@ -19,6 +17,23 @@ from helium.planner.services import gradingservice
 from helium.planner.services import reminderservice
 
 logger = logging.getLogger(__name__)
+
+
+def _retry_on_db_error(ex, metrics, task, args, retries, kwargs=None):
+    """Reschedule `task` after a transient DB error, or re-raise once retries are exhausted or the
+    error isn't retryable. Contending grade-recalc tasks can deadlock or raise an IntegrityError when
+    they touch the same rows in different orders; both clear on a delayed retry.
+    """
+    non_retryable = (isinstance(ex, OperationalError)
+                     and (not ex.args or ex.args[0] not in settings.DB_RETRYABLE_ERROR_CODES))
+    if non_retryable or retries >= settings.DB_INTEGRITY_RETRIES:
+        raise ex
+
+    logger.warning(f"Retryable database error occurred, delaying before retrying `{task.name}` task")
+    taskutils.safe_apply_async(task, args, kwargs=kwargs,
+                               countdown=settings.DB_INTEGRITY_RETRY_DELAY_SECS,
+                               priority=settings.CELERY_PRIORITY_LOW)
+    metricutils.task_stop(metrics, value=0)
 
 
 @app.task(bind=True)
@@ -30,27 +45,16 @@ def recalculate_course_group_grade(self, course_group_id, retries=0):
         gradingservice.recalculate_course_group_grade(course_group_id)
 
         metricutils.task_stop(metrics, value=1)
-    except IntegrityError as ex:  # pragma: no cover
-        if retries < settings.DB_INTEGRITY_RETRIES:
-            # This error is common when importing schedules, as async tasks may come in different orders
-            logger.warning("Integrity error occurred, delaying before retrying `recalculate_course_group_grade` task")
-
-            taskutils.safe_apply_async(recalculate_course_group_grade,
-                (course_group_id, retries + 1),
-                countdown=settings.DB_INTEGRITY_RETRY_DELAY_SECS,
-                priority=settings.CELERY_PRIORITY_LOW,
-            )
-            metricutils.task_stop(metrics, value=0)
-        else:
-            metricutils.task_failure('grade.recalculate.course-group', 'IntegrityError', priority="low")
-            raise ex
+    except (IntegrityError, OperationalError) as ex:  # pragma: no cover
+        _retry_on_db_error(ex, metrics,
+                           recalculate_course_group_grade, (course_group_id, retries + 1), retries)
     except ObjectDoesNotExist:
         logger.info(f"CourseGroup {course_group_id}, or an associated resource, does not exist. Nothing to do.")
         metricutils.task_stop(metrics, value=0)
 
 
 @app.task(bind=True)
-def recalculate_course_grade(self, course_id, retries=0):
+def recalculate_course_grade(self, course_id, retries=0, recalculate_group=True):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("grade.recalculate.course", priority="low", published_at_ms=published_at_ms)
 
@@ -59,23 +63,14 @@ def recalculate_course_grade(self, course_id, retries=0):
 
         gradingservice.recalculate_course_grade(course_id)
 
-        recalculate_course_group_grade(course_group_id)
+        if recalculate_group:
+            recalculate_course_group_grade(course_group_id)
 
         metricutils.task_stop(metrics, value=1)
-    except IntegrityError as ex:  # pragma: no cover
-        if retries < settings.DB_INTEGRITY_RETRIES:
-            # This error is common when importing schedules, as async tasks may come in different orders
-            logger.warning("Integrity error occurred, delaying before retrying `recalculate_course_grade` task")
-
-            taskutils.safe_apply_async(recalculate_course_grade,
-                (course_id, retries + 1),
-                countdown=settings.DB_INTEGRITY_RETRY_DELAY_SECS,
-                priority=settings.CELERY_PRIORITY_LOW,
-            )
-            metricutils.task_stop(metrics, value=0)
-        else:
-            metricutils.task_failure('grade.recalculate.course', 'IntegrityError', priority="low")
-            raise ex
+    except (IntegrityError, OperationalError) as ex:  # pragma: no cover
+        _retry_on_db_error(ex, metrics,
+                           recalculate_course_grade, (course_id, retries + 1), retries,
+                           kwargs={'recalculate_group': recalculate_group})
     except ObjectDoesNotExist:
         logger.info(f"Course {course_id}, or an associated resource, does not exist. Nothing to do.")
         metricutils.task_stop(metrics, value=0)
@@ -86,16 +81,21 @@ def recalculate_course_grades_for_course_group(self, course_group_id):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("grade.recalculate.course-group-all", priority="low", published_at_ms=published_at_ms)
 
+    # Each course's grade must still be recalculated individually, but the course-group-wide grade only
+    # needs to be recalculated once, after all courses are up to date, rather than once per course
     count = 0
     for course_id in Course.objects.for_course_group(course_group_id).values_list("id", flat=True):
-        recalculate_course_grade(course_id)
+        recalculate_course_grade(course_id, recalculate_group=False)
         count += 1
+
+    if count:
+        recalculate_course_group_grade(course_group_id)
 
     metricutils.task_stop(metrics, value=count)
 
 
 @app.task(bind=True)
-def recalculate_category_grade(self, category_id, retries=0):
+def recalculate_category_grade(self, category_id, retries=0, recalculate_course=True):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("grade.recalculate.category", priority="low", published_at_ms=published_at_ms)
 
@@ -104,23 +104,14 @@ def recalculate_category_grade(self, category_id, retries=0):
 
         gradingservice.recalculate_category_grade(category_id)
 
-        recalculate_course_grade(course_id)
+        if recalculate_course:
+            recalculate_course_grade(course_id)
 
         metricutils.task_stop(metrics, value=1)
-    except IntegrityError as ex:  # pragma: no cover
-        if retries < settings.DB_INTEGRITY_RETRIES:
-            # This error is common when importing schedules, as async tasks may come in different orders
-            logger.warning("Integrity error occurred, delaying before retrying `recalculate_category_grade` task")
-
-            taskutils.safe_apply_async(recalculate_category_grade,
-                (category_id, retries + 1),
-                countdown=settings.DB_INTEGRITY_RETRY_DELAY_SECS,
-                priority=settings.CELERY_PRIORITY_LOW,
-            )
-            metricutils.task_stop(metrics, value=0)
-        else:
-            metricutils.task_failure('grade.recalculate.category', 'IntegrityError', priority="low")
-            raise ex
+    except (IntegrityError, OperationalError) as ex:  # pragma: no cover
+        _retry_on_db_error(ex, metrics,
+                           recalculate_category_grade, (category_id, retries + 1), retries,
+                           kwargs={'recalculate_course': recalculate_course})
     except ObjectDoesNotExist:
         logger.info(f"Category {category_id}, or an associated resource, does not exist. Nothing to do.")
         metricutils.task_stop(metrics, value=0)
@@ -131,10 +122,15 @@ def recalculate_category_grades_for_course(self, course_id):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("grade.recalculate.course-categories", priority="low", published_at_ms=published_at_ms)
 
+    # Each category's grade must still be recalculated individually, but the course-wide grade only
+    # needs to be recalculated once, after all categories are up to date, rather than once per category
     count = 0
     for category_id in Category.objects.for_course(course_id).values_list("id", flat=True):
-        recalculate_category_grade(category_id)
+        recalculate_category_grade(category_id, recalculate_course=False)
         count += 1
+
+    if count:
+        recalculate_course_grade(course_id)
 
     metricutils.task_stop(metrics, value=count)
 
@@ -149,7 +145,7 @@ def adjust_reminder_times(self, calendar_item_id, calendar_item_type):
                      .for_calendar_item(calendar_item_id, calendar_item_type)
                      .select_related('homework', 'event', 'course', 'course__course_group')
                      .prefetch_related('course__schedules')
-                     .iterator()):
+                     .iterator(chunk_size=2000)):
         logger.info(f'Adjusting start_of_range for reminder {reminder.pk}.')
 
         # Forcing a reminder to save will recalculate its start_of_range, if necessary
@@ -162,42 +158,68 @@ def adjust_reminder_times(self, calendar_item_id, calendar_item_type):
 @app.task(bind=True)
 def email_reminders(self):
     published_at_ms = metricutils.get_published_at_ms(self)
-    metrics = metricutils.task_start("reminder.email.process", priority="high", published_at_ms=published_at_ms)
+    metrics = metricutils.task_start("reminder.email.process", priority="high",
+                                     published_at_ms=published_at_ms)
 
     if settings.DISABLE_EMAILS:
         logger.warning('Emails disabled. Email reminders not being sent.')
         metricutils.task_stop(metrics, value=0)
         return
 
-    reminderservice.process_email_reminders()
-    metricutils.task_stop(metrics)
+    rate_per_sec = settings.EMAIL_SEND_RATE_PER_SEC
+    reminder_ids = list(Reminder.objects.with_type(enums.EMAIL).unsent().for_today()
+                        .values_list('pk', flat=True))
+
+    for index, reminder_id in enumerate(reminder_ids):
+        taskutils.safe_apply_async(process_email_reminder,
+                                   args=(reminder_id,),
+                                   countdown=index / rate_per_sec,
+                                   priority=settings.CELERY_PRIORITY_HIGH)
+
+    metricutils.task_stop(metrics, value=len(reminder_ids))
 
 
 @app.task(bind=True)
-def text_reminders(self):
+def process_email_reminder(self, reminder_id):
     published_at_ms = metricutils.get_published_at_ms(self)
-    metrics = metricutils.task_start("reminder.text.process", priority="high", published_at_ms=published_at_ms)
+    metrics = metricutils.task_start("reminder.email.process.reminder", priority="high",
+                                     published_at_ms=published_at_ms)
 
-    if settings.DISABLE_TEXTS:
-        logger.warning('Texts disabled. Text reminders not being sent.')
-        metricutils.task_stop(metrics, value=0)
-        return
+    reminderservice.process_email_reminder(reminder_id)
 
-    reminderservice.process_text_reminders()
     metricutils.task_stop(metrics)
 
 
 @app.task(bind=True)
 def push_reminders(self):
     published_at_ms = metricutils.get_published_at_ms(self)
-    metrics = metricutils.task_start("reminder.push.process", priority="high", published_at_ms=published_at_ms)
+    metrics = metricutils.task_start("reminder.push.process", priority="high",
+                                     published_at_ms=published_at_ms)
 
     if settings.DISABLE_PUSH:
         logger.warning('Push disabled. Push reminders not being sent.')
         metricutils.task_stop(metrics, value=0)
         return
 
-    reminderservice.process_push_reminders()
+    reminder_ids = list(Reminder.objects.with_type(enums.PUSH).unsent().for_today()
+                        .values_list('pk', flat=True))
+
+    for reminder_id in reminder_ids:
+        taskutils.safe_apply_async(process_push_reminder,
+                                   args=(reminder_id,),
+                                   priority=settings.CELERY_PRIORITY_HIGH)
+
+    metricutils.task_stop(metrics, value=len(reminder_ids))
+
+
+@app.task(bind=True)
+def process_push_reminder(self, reminder_id):
+    published_at_ms = metricutils.get_published_at_ms(self)
+    metrics = metricutils.task_start("reminder.push.process.reminder", priority="high",
+                                     published_at_ms=published_at_ms)
+
+    reminderservice.process_push_reminder(reminder_id)
+
     metricutils.task_stop(metrics)
 
 
@@ -243,7 +265,7 @@ def send_email_reminder(self, email, subject, reminder_id, calendar_item_id, cal
         metricutils.task_stop(metrics, value=0)
         return
 
-    timezone.activate(pytz.timezone(reminder.user.settings.time_zone))
+    timezone.activate(ZoneInfo(reminder.user.settings.time_zone))
 
     try:
         if calendar_item_type == enums.COURSE:
@@ -280,7 +302,7 @@ def send_email_reminder(self, email, subject, reminder_id, calendar_item_id, cal
 
         commonutils.send_multipart_email('email/reminder',
                                          {
-                                             'PROJECT_NAME': settings.PROJECT_NAME,
+                                             'subject': subject,
                                              'reminder': reminder,
                                              'calendar_item': calendar_item,
                                              'normalized_datetime': normalized_datetime,
@@ -298,15 +320,10 @@ def send_email_reminder(self, email, subject, reminder_id, calendar_item_id, cal
     timezone.deactivate()
 
 
-@app.on_after_finalize.connect
-def setup_periodic_tasks(sender, **kwargs):  # pragma: no cover
-    # Process email reminders
-    sender.add_periodic_task(60, email_reminders.s())
-
-    # Process push reminders
-    sender.add_periodic_task(60, push_reminders.s())
-
-    # Process text reminders
-    sender.add_periodic_task(60, text_reminders.s())
-
-    sender.add_periodic_task(settings.REMINDER_WATCHDOG_FREQUENCY_SEC, reminder_watchdog.s().set(priority=settings.CELERY_PRIORITY_LOW))
+register_periodic(email_reminders, 60,
+                  manually_triggerable=False)
+register_periodic(push_reminders, 60,
+                  manually_triggerable=False)
+register_periodic(reminder_watchdog, settings.REMINDER_WATCHDOG_FREQUENCY_SEC,
+                  priority=settings.CELERY_PRIORITY_LOW,
+                  description="Heal orphaned repeating reminders")

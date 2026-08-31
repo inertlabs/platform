@@ -1,10 +1,8 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 import re
 import time
 
+from celery import current_task
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
@@ -12,11 +10,11 @@ logger = logging.getLogger(__name__)
 from datadog import initialize, statsd
 
 from helium.auth.utils.userutils import is_staff_user
+from helium.common.utils.versionutils import get_client_version
 
 initialize(statsd_host=settings.DATADOG_STATSD_HOST)
 
-DATADOG_METRICS = True
-DATADOG_BASE_TAGS = [f"version:{settings.PROJECT_VERSION}", f"env:{settings.ENVIRONMENT}"]
+_BASE_TAGS = [f"env:{settings.ENVIRONMENT}"]
 
 
 def _normalize_user_agent_tag(user_agent):
@@ -43,24 +41,72 @@ def _normalize_user_agent_tag(user_agent):
     return "other"
 
 
+def _normalize_client_platform(request):
+    """Read the client's OS from X-Client-Platform, or None if absent or unrecognized."""
+    value = (request.headers.get(settings.CLIENT_PLATFORM_HEADER) or "").strip().lower()
+
+    return value if value in settings.CLIENT_PLATFORMS else None
+
+
+def _client_tags(request):
+    """Resolve the client's form factor (`client`) and operating system (`client_os`)."""
+    normalized_ua = _normalize_user_agent_tag(request.headers.get("User-Agent"))
+    client_platform = _normalize_client_platform(request)
+
+    if client_platform in settings.APP_CLIENT_PLATFORMS:
+        client, client_os = "app", client_platform
+    elif client_platform == "web":
+        client, client_os = "web", settings.UA_CLIENT_OS.get(normalized_ua, "other")
+    elif normalized_ua == "mobile_app_flutter":
+        client, client_os = "app", "other"
+    elif normalized_ua == "bot":
+        client, client_os = "bot", "other"
+    elif normalized_ua in settings.UA_CLIENT_OS:
+        client, client_os = "web", settings.UA_CLIENT_OS[normalized_ua]
+    else:
+        client, client_os = "other", "other"
+
+    return [f"user_agent:{normalized_ua}", f"client:{client}", f"client_os:{client_os}"]
+
+
+def _user_tags(user):
+    """Resolve the requester's identity tags. Anonymous users are tagged `staff:false` so that
+    filter doesn't silently drop unauthenticated traffic."""
+    if not user:
+        return []
+
+    is_staff = user.is_authenticated and is_staff_user(user)
+
+    return [
+        f"authenticated:{str(user.is_authenticated).lower()}",
+        f"staff:{str(is_staff).lower()}",
+    ]
+
+
+def _platform_version_tag():
+    return f"platform_version:{settings.PROJECT_VERSION}"
+
+
+def _client_version_tag(request):
+    version = get_client_version(request)
+    if version is None:
+        return "client_version:none"
+    return f"client_version:{'.'.join(str(part) for part in version)}"
+
+
 def increment(metric, request=None, response=None, user=None, value=1, extra_tags=None):
     if not user and request and hasattr(request, 'user'):
         user = request.user
 
     try:
-        tags = DATADOG_BASE_TAGS.copy() + (extra_tags if extra_tags else [])
+        tags = _BASE_TAGS.copy() + (extra_tags if extra_tags else [])
 
-        if user:
-            tags.append(f"authenticated:{str(user.is_authenticated).lower()}")
-            if user.is_authenticated:
-                tags.append(f"staff:{str(is_staff_user(user)).lower()}")
+        tags.extend(_user_tags(user))
 
         if request:
             tags.append(f"method:{request.method}")
-            if request.headers and 'User-Agent' in request.headers:
-                normalized_ua = _normalize_user_agent_tag(request.headers.get('User-Agent'))
-                tags.append(f"user_agent:{normalized_ua}")
-                tags.append(f"client:{'app' if normalized_ua == 'mobile_app_flutter' else 'web'}")
+            if request.headers is not None:
+                tags.extend(_client_tags(request))
         if response:
             tags.append(f"status_code:{response.status_code}")
 
@@ -74,12 +120,9 @@ def increment(metric, request=None, response=None, user=None, value=1, extra_tag
 
 def timing(metric, value, user=None, extra_tags=None):
     try:
-        tags = DATADOG_BASE_TAGS.copy() + (extra_tags if extra_tags else [])
+        tags = _BASE_TAGS.copy() + (extra_tags if extra_tags else [])
 
-        if user:
-            tags.append(f"authenticated:{str(user.is_authenticated).lower()}")
-            if user.is_authenticated:
-                tags.append(f"staff:{str(is_staff_user(user)).lower()}")
+        tags.extend(_user_tags(user))
 
         metric_id = f"platform.{metric}"
         statsd.timing(metric_id, value=value, tags=tags)
@@ -90,16 +133,26 @@ def timing(metric, value, user=None, extra_tags=None):
 
 def gauge(metric, value, user=None, extra_tags=None):
     try:
-        tags = DATADOG_BASE_TAGS.copy() + (extra_tags if extra_tags else [])
+        tags = _BASE_TAGS.copy() + (extra_tags if extra_tags else [])
 
-        if user:
-            tags.append(f"authenticated:{str(user.is_authenticated).lower()}")
-            if user.is_authenticated:
-                tags.append(f"staff:{str(is_staff_user(user)).lower()}")
+        tags.extend(_user_tags(user))
 
         metric_id = f"platform.{metric}"
         statsd.gauge(metric_id, value=value, tags=tags)
         logger.debug(f"Metric: {metric_id} gauge set to {value}, with tags {tags}")
+    except Exception:
+        logger.error("An error occurred while emitting metrics", exc_info=True)
+
+
+def distribution(metric, value, user=None, extra_tags=None):
+    try:
+        tags = _BASE_TAGS.copy() + (extra_tags if extra_tags else [])
+
+        tags.extend(_user_tags(user))
+
+        metric_id = f"platform.{metric}"
+        statsd.distribution(metric_id, value=value, tags=tags)
+        logger.debug(f"Metric: {metric_id} distribution sampled {value}, with tags {tags}")
     except Exception:
         logger.error("An error occurred while emitting metrics", exc_info=True)
 
@@ -109,9 +162,19 @@ def path_to_metric_id(path):
     return re.sub(r'\.{2,}', '.', re.sub('[^a-zA-Z.]+', '', path.replace('/', '.'))).strip(".")
 
 
+def route_to_metric_id(route):
+    """Normalize a resolved route template to a metric ID, dropping dynamic segments so per-request
+    values (e.g. private slugs) never inflate the metric's tag cardinality."""
+    return path_to_metric_id(re.sub(r'<[^>]+>', '', route))
+
+
 def request_start(request):
     try:
-        metric_id = path_to_metric_id(request.path)
+        resolver_match = getattr(request, 'resolver_match', None)
+        if resolver_match is not None and resolver_match.route:
+            metric_id = route_to_metric_id(resolver_match.route)
+        else:
+            metric_id = path_to_metric_id(request.path)
 
         return {
             'Request-Metric-ID': metric_id,
@@ -128,8 +191,23 @@ def request_stop(metrics, request, response):
         increment('request', request=request, response=response, extra_tags=[f"path:{metrics['Request-Metric-ID']}"])
         timing('request.timing', metrics['Request-Metric-Millis'], extra_tags=[f"path:{metrics['Request-Metric-ID']}"])
 
+        increment('platform_version', extra_tags=[_platform_version_tag()])
+        increment('client_version', extra_tags=[_client_version_tag(request)])
+
         for name, value in metrics.items():
             response.headers[name] = value
+    except Exception:
+        logger.error("An error occurred while emitting metrics", exc_info=True)
+
+
+def _stash_metrics_on_request(metrics):
+    """Make a task's metrics reachable from :class:`taskutils.MetricsTask`, which otherwise has no
+    way to know the name the body started under. A no-op outside a task."""
+    try:
+        task = current_task
+
+        if task and getattr(task, 'request', None) is not None:
+            task.request.helium_metrics = metrics
     except Exception:
         logger.error("An error occurred while emitting metrics", exc_info=True)
 
@@ -150,6 +228,8 @@ def task_start(task_name, priority="low", published_at_ms=None):
             queue_wait_ms = max(0, start_time - published_at_ms)
             timing('task.queue_time', queue_wait_ms, extra_tags=[f"name:{task_name}", f"priority:{priority}"])
 
+        _stash_metrics_on_request(metrics)
+
         return metrics
     except Exception:
         logger.error("An error occurred while emitting metrics", exc_info=True)
@@ -166,7 +246,7 @@ def task_stop(metrics, value=1, user=None):
         logger.error("An error occurred while emitting metrics", exc_info=True)
 
 
-def task_failure(task_name, exception_type=None, priority="low"):
+def task_failure(task_name, exception_type=None, priority="low", metrics=None):
     try:
         tags = [f"name:{task_name}", f"priority:{priority}"]
         if exception_type:
@@ -175,6 +255,9 @@ def task_failure(task_name, exception_type=None, priority="low"):
         increment('task.failed', extra_tags=tags)
     except Exception:
         logger.error("An error occurred while emitting metrics", exc_info=True)
+
+    if metrics:
+        task_stop(metrics, value=0)
 
 
 def get_published_at_ms(celery_task):

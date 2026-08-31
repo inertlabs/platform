@@ -1,23 +1,25 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
+from django.contrib.auth import get_user_model, password_validation
 from django.contrib.auth.models import update_last_login
-from django.core.cache import cache
+from django.contrib.auth.tokens import PasswordResetTokenGenerator
+from django.core import exceptions as django_exceptions
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from firebase_admin import auth as firebase_auth
 from rest_framework import status
-from rest_framework.exceptions import ValidationError, NotFound, Throttled, AuthenticationFailed
+from rest_framework.exceptions import ValidationError, NotFound, AuthenticationFailed
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from helium.auth.models import UserOAuthProvider
 from helium.auth.serializers.userserializer import UserSerializer
+from helium.auth.services.pushtokenservice import revoke_push_tokens
 from helium.auth.tasks import clear_email_suppression, send_analytics_event, send_password_reset_email, \
     send_registration_email, send_verification_email
 from helium.auth.utils.userutils import generate_verification_code, generate_unique_username_from_email
@@ -31,8 +33,9 @@ logger = logging.getLogger(__name__)
 
 def forgot_password(request):
     """
-    Generate a new password and send an email to the address specified in the request. For security purposes, whether
-    the email exists in the system or not, the same response "success" will be shown the user.
+    Send a password reset link to the address specified in the request. The link contains a signed uid
+    and token; no password is changed until the user completes the confirmation step. For security
+    purposes, the same 202 response is returned regardless of whether the email is registered.
 
     :param request: the request being processed
     :return: a 202 Response upon success
@@ -42,33 +45,90 @@ def forgot_password(request):
     if 'email' not in request.data:
         raise ValidationError("'email' is required")
 
+    email = request.data['email']
+
     try:
-        user = UserModel.objects.can_login().get(email=request.data['email'])
+        user = UserModel.objects.can_login().get(email=email)
 
-        # Only reset password for users with usable passwords (not OAuth-only users)
         if user.has_usable_password():
-            # Generate a random password for the user
-            password = UserModel.objects.make_random_password()
-            user.set_password(password)
-            user.save()
+            uid = urlsafe_base64_encode(force_bytes(user.pk))
+            token = PasswordResetTokenGenerator().make_token(user)
+            reset_url = f"{settings.PROJECT_APP_HOST}/forgot/confirm?uid={uid}&token={token}"
 
-            logger.info(f'Reset password for user {user.pk} ({redact_email(user.email)})')
+            logger.info(f'Password reset requested for user {user.pk} ({redact_email(user.email)})')
 
             taskutils.safe_apply_async(send_password_reset_email,
-                args=(user.email, password),
+                args=(user.email, reset_url),
                 critical=True,
                 priority=settings.CELERY_PRIORITY_HIGH,
             )
 
             metricutils.increment('action.user.password-reset', request=request, user=user)
         else:
-            # OAuth-only user - don't create a password for security reasons
             logger.info(f'Password reset requested for OAuth-only user {user.pk}, ignoring for security')
             metricutils.increment('action.user.password-reset.oauth-blocked', request=request, user=user)
     except UserModel.DoesNotExist:
-        logger.info(f'Password reset requested for unknown account {redact_email(request.data["email"])}')
+        logger.info(f'Password reset requested for unknown account {redact_email(email)}')
 
     return Response(status=status.HTTP_202_ACCEPTED)
+
+
+def confirm_password_reset(request):
+    """
+    Validate the uid and token from the reset email link and set the user's new password.
+
+    The token is stateless (HMAC over user pk, password hash, last login, and timestamp) and is
+    automatically invalidated once the password is changed.
+
+    :param request: the request being processed (must contain ``uid``, ``token``, and ``password``)
+    :return: a 200 Response upon success
+    :raises NotFound: if the uid does not correspond to a valid user
+    :raises ValidationError: if the token is invalid/expired or the password fails Django's validators
+    """
+    UserModel = get_user_model()
+
+    uid = request.data.get('uid')
+    token = request.data.get('token')
+    new_password = request.data.get('password')
+
+    if not uid or not token or not new_password:
+        raise ValidationError("'uid', 'token', and 'password' are required")
+
+    try:
+        user_pk = force_str(urlsafe_base64_decode(uid))
+        user = UserModel.objects.can_login().get(pk=user_pk)
+    except (TypeError, ValueError, OverflowError, UserModel.DoesNotExist):
+        raise NotFound('No User matches the given query.')
+
+    if not user.has_usable_password():
+        raise ValidationError('Password reset is not available for this account.')
+
+    if not PasswordResetTokenGenerator().check_token(user, token):
+        raise ValidationError('This reset link is invalid or has expired. Please request a new one.')
+
+    try:
+        password_validation.validate_password(password=new_password, user=user)
+    except django_exceptions.ValidationError as e:
+        raise ValidationError({'password': list(e.messages)})
+
+    user.set_password(new_password)
+    # Completing a password reset proves ownership of the account's email address, so it satisfies
+    # the same requirement as clicking the verification link
+    if not user.is_active:
+        user.is_active = True
+    user.save()
+
+    revoke_push_tokens([user])
+
+    logger.info(f'Password reset confirmed for user {user.pk} ({redact_email(user.email)})')
+    metricutils.increment('action.user.password-reset.confirmed', request=request, user=user)
+
+    token = RefreshToken.for_user(user)
+
+    return Response({
+        'access': str(token.access_token),
+        'refresh': str(token),
+    }, status=status.HTTP_200_OK)
 
 
 def verify_email(request):
@@ -80,15 +140,15 @@ def verify_email(request):
     """
     UserModel = get_user_model()
 
-    if 'username' not in request.GET or 'code' not in request.GET:
-        raise ValidationError("'username' and 'code' must be given as query parameters")
+    identifier = request.GET.get('email')
+    code = request.GET.get('code')
 
-    identifier = request.GET['username']
-    code = request.GET['code']
+    if not identifier or not code:
+        raise ValidationError("'email' and 'code' must be given as query parameters")
 
     try:
         user = UserModel.objects.can_login().get(
-            (Q(username__iexact=identifier) | Q(email__iexact=identifier) | Q(email_changing__iexact=identifier)),
+            (Q(email__iexact=identifier) | Q(email_changing__iexact=identifier)),
             verification_code=code,
         )
 
@@ -130,26 +190,19 @@ def verify_email(request):
 def resend_verification_email(request):
     """
     Resend the verification email for an inactive user account or an active user changing their email.
-    Rate limited to once per 60 seconds per user.
 
     :param request: the request being processed
-    :return: a 202 Response upon success, 429 if rate limited
+    :return: a 202 Response upon success
     """
     UserModel = get_user_model()
 
-    if 'username' not in request.GET:
-        raise ValidationError("'username' must be given as a query parameter")
-
-    identifier = request.GET['username']
-    cache_key = f'resend_verification:{identifier.strip().lower()}'
-
-    # Check rate limit
-    if cache.get(cache_key):
-        raise Throttled(detail='Please wait before requesting another verification email.')
+    identifier = request.GET.get('email')
+    if not identifier:
+        raise ValidationError("'email' must be given as a query parameter")
 
     try:
         user = UserModel.objects.can_login().get(
-            Q(username__iexact=identifier) | Q(email__iexact=identifier)
+            Q(email__iexact=identifier)
         )
 
         # Determine if this is a new registration or email change verification
@@ -166,7 +219,7 @@ def resend_verification_email(request):
         target_email = user.email_changing if user.email_changing else user.email
 
         taskutils.safe_apply_async(send_verification_email,
-            args=(target_email, user.username, user.verification_code),
+            args=(target_email, user.verification_code),
             critical=True,
             priority=settings.CELERY_PRIORITY_HIGH,
         )
@@ -174,9 +227,6 @@ def resend_verification_email(request):
         logger.info(f'Resent verification email for user {user.pk} to {redact_email(target_email)}')
 
         metricutils.increment('action.user.verification-resent', request=request, user=user)
-
-        # Set rate limit
-        cache.set(cache_key, True, settings.RESEND_VERIFICATION_COOLDOWN_SECONDS)
 
         return Response(status=status.HTTP_202_ACCEPTED)
     except UserModel.DoesNotExist:
@@ -218,7 +268,9 @@ def oauth_login(request):
         if not email:
             raise AuthenticationFailed(f"Email not provided by {provider_name} account")
 
-        if not email_verified:
+        # Microsoft does not set email_verified for external (non-Microsoft) email
+        # addresses in personal accounts; OAuth authentication is sufficient.
+        if not email_verified and provider != 'microsoft':
             raise AuthenticationFailed(f"Email not verified by {provider_name}")
 
         provider_uid = decoded_token.get('uid')
@@ -333,6 +385,11 @@ def oauth_login(request):
             )
             logger.info(f'Linked {provider_name} OAuth provider to new user {user.id}')
 
+            taskutils.safe_apply_async(send_registration_email,
+                args=(user.email,),
+                priority=settings.CELERY_PRIORITY_HIGH,
+            )
+
         update_last_login(None, user)
         if not is_new_user:
             user.last_activity = timezone.now()
@@ -377,28 +434,29 @@ def delete_example_schedule(user_id):
     except UserModel.DoesNotExist:
         user = None
 
-    (ExternalCalendar.objects
-     .for_user(user_id)
-     .filter(example_schedule=True)
-     .delete())
-    (CourseGroup.objects
-     .for_user(user_id)
-     .filter(example_schedule=True)
-     .delete())
-    (MaterialGroup.objects
-     .for_user(user_id)
-     .filter(example_schedule=True)
-     .delete())
-    (Event.objects
-     .for_user(user_id)
-     .filter(example_schedule=True)
-     .delete())
-    # Only delete standalone notes (no linked entities) - linked notes are already
-    # cascade-deleted when their parent entities are deleted above
-    (Note.objects
-     .for_user(user_id)
-     .filter(example_schedule=True, homework__isnull=True, events__isnull=True, resources__isnull=True)
-     .delete())
+    with transaction.atomic():
+        (ExternalCalendar.objects
+         .for_user(user_id)
+         .filter(example_schedule=True)
+         .delete())
+        (CourseGroup.objects
+         .for_user(user_id)
+         .filter(example_schedule=True)
+         .delete())
+        (MaterialGroup.objects
+         .for_user(user_id)
+         .filter(example_schedule=True)
+         .delete())
+        (Event.objects
+         .for_user(user_id)
+         .filter(example_schedule=True)
+         .delete())
+        # Only delete standalone notes (no linked entities) - linked notes are already
+        # cascade-deleted when their parent entities are deleted above
+        (Note.objects
+         .for_user(user_id)
+         .filter(example_schedule=True, homework__isnull=True, events__isnull=True, resources__isnull=True)
+         .delete())
 
     if user is not None and user.onboarding_completed_at is None:
         user.onboarding_completed_at = timezone.now()
@@ -406,7 +464,7 @@ def delete_example_schedule(user_id):
 
         # Don't report this metric for users created before this metric was introduced, otherwise the huge values it
         # could report for them would throw off data integrity
-        onboarding_tracking_since = datetime(2026, 4, 21, tzinfo=timezone.utc)
+        onboarding_tracking_since = datetime(2026, 4, 21, tzinfo=dt_timezone.utc)
         if user.created_at > onboarding_tracking_since:
             duration_seconds = int((user.onboarding_completed_at - user.created_at).total_seconds())
 

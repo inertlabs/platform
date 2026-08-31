@@ -1,8 +1,4 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
-from datetime import datetime
 
 from drf_spectacular.utils import extend_schema, OpenApiParameter
 from rest_framework.exceptions import ValidationError, NotFound
@@ -14,17 +10,18 @@ from helium.feed.models import ExternalCalendar
 from helium.feed.services import icalexternalcalendarservice
 from helium.planner.models import Event
 from helium.feed.services.icalexternalcalendarservice import HeliumICalError
-from helium.planner.serializers.eventserializer import EventSerializer
-from helium.planner.views.base import HeliumCalendarItemAPIView, _parse_date_param_to_utc
+from helium.feed.serializers.feedeventserializer import FeedEventSerializer
+from helium.planner.views.base import HeliumCalendarItemAPIView, CALENDAR_DATE_RANGE_PARAMETERS, \
+    _parse_date_param_to_utc
 
 logger = logging.getLogger(__name__)
 
 
 @extend_schema(
-    tags=['feed.externalcalendar.event', 'calendar.user']
+    tags=['feed.externalcalendar']
 )
 class UserExternalCalendarAsEventsListView(HeliumCalendarItemAPIView):
-    serializer_class = EventSerializer
+    serializer_class = FeedEventSerializer
     permission_classes = (IsAuthenticated,)
 
     def get_queryset(self):
@@ -33,18 +30,24 @@ class UserExternalCalendarAsEventsListView(HeliumCalendarItemAPIView):
         return Event.objects.none()
 
     @extend_schema(
+        summary='List Events from all ExternalCalendars',
         parameters=[
-            OpenApiParameter(name='from', type=datetime),
-            OpenApiParameter(name='to', type=datetime),
+            *CALENDAR_DATE_RANGE_PARAMETERS,
             OpenApiParameter(name='search', description='A search term.', type=str),
         ]
     )
     def get(self, request, *args, **kwargs):
         """
-        Return all external calendar's that should be shown on the calendar for the authenticated user as a list of ExternalCalendar Event instances.
+        Return all external calendar events the user has shown on their calendar, flattened across every
+        subscribed external calendar.
 
-        The IDs given for each ExternalCalendar Event are sequential, unique only amongst the results of this
-        particular query, and not guaranteed to be consistent across calls.
+        The `id` on each event is derived from the event's ICS UID (or its title, as a fallback) and is stable
+        across requests, but it is not an `Event` primary key.
+
+        Side effect: a subscribed external calendar that fails to fetch or parse repeatedly in a row is
+        auto-disabled (`shown_on_calendar` flipped to `false`), so a transient upstream outage does not take
+        it offline. PATCH it back to `true` once the upstream feed is fixed; the feed is re-validated at that
+        point.
         """
         return super().get(request, *args, **kwargs)
 
@@ -67,18 +70,8 @@ class UserExternalCalendarAsEventsListView(HeliumCalendarItemAPIView):
         for external_calendar in external_calendars:
             try:
                 events += icalexternalcalendarservice.calendar_to_events(external_calendar, _from, to, search)
-            except HeliumICalError:
-                external_calendar.shown_on_calendar = False
-                external_calendar.save()
-                logger.warning(f"External Calendar {external_calendar.pk} is not a valid ICAL feed, disabled.")
-
-        # Re-assign sequential IDs to ensure uniqueness across all calendars.
-        # TODO: Once the legacy frontend (frontend-legacy) is shut down, replace this with
-        # stable IDs derived from each event's ICS UID so the frontend can reliably
-        # deduplicate the same event returned by different date-range queries. The new
-        # frontend already works around this limitation with content-based deduplication.
-        for i, event in enumerate(events):
-            event.id = i
+            except HeliumICalError as e:
+                icalexternalcalendarservice.record_feed_failure(external_calendar, e)
 
         serializer = self.get_serializer(events, many=True)
 
@@ -86,10 +79,10 @@ class UserExternalCalendarAsEventsListView(HeliumCalendarItemAPIView):
 
 
 @extend_schema(
-    tags=['feed.externalcalendar.event']
+    tags=['feed.externalcalendar']
 )
 class ExternalCalendarAsEventsListView(HeliumCalendarItemAPIView):
-    serializer_class = EventSerializer
+    serializer_class = FeedEventSerializer
     permission_classes = (IsAuthenticated, IsOwner,)
 
     def get_queryset(self):
@@ -99,18 +92,23 @@ class ExternalCalendarAsEventsListView(HeliumCalendarItemAPIView):
 
     @extend_schema(
         operation_id='feed_externalcalendar_events_list',
+        summary='List Events from an ExternalCalendar',
         parameters=[
-            OpenApiParameter(name='from', type=datetime),
-            OpenApiParameter(name='to', type=datetime),
+            *CALENDAR_DATE_RANGE_PARAMETERS,
             OpenApiParameter(name='search', description='A search term.', type=str),
         ]
     )
     def get(self, request, *args, **kwargs):
         """
-        Return an external calendar's ICAL feed items as a list of ExternalCalendar Event instances.
+        Return the events from a single subscribed external calendar's iCal feed.
 
-        The IDs given for each ExternalCalendar Event are sequential, unique only amongst the results of this
-        particular query, and not guaranteed to be consistent across calls.
+        The `id` on each event is derived from the event's ICS UID (or its title, as a fallback) and is stable
+        across requests, but it is not an `Event` primary key.
+
+        If the upstream iCal fetch fails or the feed cannot be parsed, the request fails. Repeated
+        consecutive failures also auto-disable the external calendar (`shown_on_calendar` flipped to
+        `false`). PATCH it back to `true` once the upstream feed is fixed; the feed is re-validated at that
+        point.
         """
         return super().get(request, *args, **kwargs)
 
@@ -132,13 +130,11 @@ class ExternalCalendarAsEventsListView(HeliumCalendarItemAPIView):
 
         try:
             events = icalexternalcalendarservice.calendar_to_events(external_calendar, _from, to, search)
-        except HeliumICalError:
-            external_calendar.shown_on_calendar = False
-            external_calendar.save()
+        except HeliumICalError as e:
+            if icalexternalcalendarservice.record_feed_failure(external_calendar, e):
+                raise ValidationError(f"External Calendar {external_calendar.pk} is not a valid ICAL feed, disabled.")
 
-            logger.warning(f"An error occurred while trying to fetch external calendar {external_calendar.pk}", exc_info=True)
-
-            raise ValidationError(f"External Calendar {external_calendar.pk} is not a valid ICAL feed, disabled.")
+            raise ValidationError(str(e))
 
         serializer = self.get_serializer(events, many=True)
 

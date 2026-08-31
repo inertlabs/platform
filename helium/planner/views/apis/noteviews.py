@@ -1,10 +1,7 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse
 from rest_framework import filters
 from rest_framework import status
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, DestroyModelMixin, CreateModelMixin, UpdateModelMixin
@@ -47,21 +44,35 @@ class NotesApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
             return NoteListSerializer
         return self.serializer_class
 
+    @extend_schema(
+        summary='List Notes for the User',
+        parameters=[
+            OpenApiParameter(
+                name='include_content',
+                type=bool,
+                description='By default the `content` field is omitted from list responses to keep them light. '
+                            'Pass `true` to include the full [Quill Delta](https://quilljs.com/docs/delta/) JSON of each note.',
+            ),
+        ],
+    )
     def get(self, request, *args, **kwargs):
         """
-        Return a list of all Note instances for the authenticated user.
-        Excludes content field by default to reduce payload size.
+        Return all notes for the authenticated user.
         """
         return self.list(request, *args, **kwargs)
 
     @extend_schema(
+        summary='Create a Note',
         responses={
             201: NoteExtendedSerializer
         }
     )
     def post(self, request, *args, **kwargs):
         """
-        Create a new Note instance for the authenticated user.
+        Create a note for the authenticated user.
+
+        To link a note, pass exactly one of `homework`, `event`, or `resource` (a `Material`); giving more than one type,
+        more than one item of the same type, or an entity that already has a note returns a 400.
         """
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -92,24 +103,29 @@ class NotesApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, De
             return NoteExtendedSerializer
         return self.serializer_class
 
+    @extend_schema(summary='Retrieve a Note')
     def get(self, request, *args, **kwargs):
         """
-        Return the given Note instance.
+        Return the given note instance.
         """
         return self.retrieve(request, *args, **kwargs)
 
+    @extend_schema(summary='Update a Note', responses={
+        200: NoteExtendedSerializer,
+        204: OpenApiResponse(description='Returned in place of the updated note when a linked note has its '
+                                          'content cleared and is therefore deleted (see endpoint description).'),
+    })
     def put(self, request, *args, **kwargs):
         """
-        Update the given Note instance.
+        Update the given note.
 
-        If content is cleared and Note has linked entities, the Note is deleted
-        and 204 No Content is returned.
+        If `content` is cleared while the note is linked to an entity, the note is deleted and a 204 is
+        returned in place of the updated note.
         """
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        # Check if Note should be deleted due to empty content with linked entities
         if serializer.should_delete_on_empty_content(instance, serializer.validated_data):
             instance.delete()
             logger.info(f"Note {kwargs['pk']} deleted (content cleared) for user {request.user.pk}")
@@ -119,18 +135,22 @@ class NotesApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, De
         logger.info(f"Note {kwargs['pk']} updated for user {request.user.pk}")
         return Response(NoteExtendedSerializer(result).data)
 
+    @extend_schema(summary='Partially update a Note', responses={
+        200: NoteExtendedSerializer,
+        204: OpenApiResponse(description='Returned in place of the updated note when a linked note has its '
+                                          'content cleared and is therefore deleted (see endpoint description).'),
+    })
     def patch(self, request, *args, **kwargs):
         """
-        Update only the given attributes of the given Note instance.
+        Partially update the given note.
 
-        If content is cleared and Note has linked entities, the Note is deleted
-        and 204 No Content is returned.
+        If `content` is given and cleared while the note is linked to an entity, the note is deleted and a
+        204 is returned in place of the updated note.
         """
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
 
-        # Check if Note should be deleted due to empty content with linked entities
         if serializer.should_delete_on_empty_content(instance, serializer.validated_data):
             instance.delete()
             logger.info(f"Note {kwargs['pk']} deleted (content cleared) for user {request.user.pk}")
@@ -140,9 +160,10 @@ class NotesApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, De
         logger.info(f"Note {kwargs['pk']} patched for user {request.user.pk}")
         return Response(NoteExtendedSerializer(result).data)
 
+    @extend_schema(summary='Delete a Note')
     def delete(self, request, *args, **kwargs):
         """
-        Delete the given Note instance.
+        Delete the given note instance.
         """
         response = self.destroy(request, *args, **kwargs)
 

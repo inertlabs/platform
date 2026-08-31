@@ -1,25 +1,27 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
 from django.conf import settings
 from django.contrib.auth import get_user_model, password_validation
 from django.core import exceptions
 from django.db import IntegrityError, transaction
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
 from helium.auth.models import UserSettings
 from helium.auth.serializers.useroauthproviderserializer import UserOAuthProviderSerializer
-from helium.auth.serializers.userprofileserializer import UserProfileSerializer
 from helium.auth.serializers.usersettingsserializer import UserSettingsSerializer
+from helium.auth.services.pushtokenservice import revoke_push_tokens
 from helium.auth.tasks import send_verification_email
 from helium.auth.utils.userutils import generate_verification_code, generate_unique_username_from_email, \
-    is_admin_allowed_email, is_staff_email
+    is_admin_allowed_email
 from helium.common import enums
 from helium.common.utils import taskutils
 
 logger = logging.getLogger(__name__)
+
+EMAIL_IN_USE_MESSAGE = "Sorry, that email is already in use. Try signing in instead."
+
+REGISTRATION_RETRY_MESSAGE = "Please wait a moment and try again."
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -30,8 +32,6 @@ class UserSerializer(serializers.ModelSerializer):
     password = serializers.CharField(help_text='A password to set for the user.',
                                      required=False, write_only=True)
 
-    profile = UserProfileSerializer(required=False, read_only=True)
-
     settings = UserSettingsSerializer(required=False, read_only=True)
 
     oauth_providers = UserOAuthProviderSerializer(many=True, read_only=True)
@@ -41,16 +41,15 @@ class UserSerializer(serializers.ModelSerializer):
     )
 
     has_oauth_providers = serializers.SerializerMethodField(
-        help_text='Whether the user has any OAuth providers linked (Google, Apple, etc.).'
+        help_text='Whether the user has any OAuth providers linked (Google, Apple, Microsoft).'
     )
 
     class Meta:
         model = get_user_model()
-        fields = ('id', 'username', 'email', 'email_changing', 'old_password', 'password',
-                  'profile', 'settings', 'oauth_providers', 'has_usable_password', 'has_oauth_providers',)
+        fields = ('id', 'email', 'email_changing', 'old_password', 'password',
+                  'settings', 'oauth_providers', 'has_usable_password', 'has_oauth_providers',)
         read_only_fields = ('email_changing', 'oauth_providers', 'has_usable_password', 'has_oauth_providers',)
         extra_kwargs = {
-            'username': {'required': False, 'allow_blank': True},
             'email': {'validators': []},
         }
 
@@ -61,12 +60,6 @@ class UserSerializer(serializers.ModelSerializer):
         return obj.oauth_providers.exists()
 
     def validate(self, attrs):
-        email = attrs.get('email', self.instance.email if self.instance else None)
-        username = attrs.get('username', self.instance.username if self.instance else None)
-
-        if username and username.startswith("heliumedu-cluster") and not is_staff_email(email):
-            raise serializers.ValidationError("Sorry, this username is not available.")
-
         # If setting a password and user has a usable password, require old_password for security
         if 'password' in attrs and self.instance:
             if self.instance.has_usable_password() and 'old_password' not in attrs:
@@ -96,9 +89,15 @@ class UserSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     f"Admin email must be within an allowed domain ({', '.join(settings.ADMIN_ALLOWED_DOMAINS)}).")
 
-        if self.instance and self.instance.email != email and UserModel.objects.email_used(self.instance.pk,
-                                                                                           email):
-            raise serializers.ValidationError("Sorry, that email is already in use.")
+        if not self.instance:
+            # A user pending deletion keeps their email reserved until the cascade finishes, so the
+            # address is taken without an account the registrant could sign in to.
+            if UserModel.objects.can_login().email_used(None, email):
+                raise serializers.ValidationError(EMAIL_IN_USE_MESSAGE)
+            elif UserModel.objects.email_used(None, email):
+                raise serializers.ValidationError(REGISTRATION_RETRY_MESSAGE)
+        elif self.instance.email != email and UserModel.objects.email_used(self.instance.pk, email):
+            raise serializers.ValidationError(EMAIL_IN_USE_MESSAGE)
 
         return email
 
@@ -127,7 +126,7 @@ class UserSerializer(serializers.ModelSerializer):
                 instance.verification_code = generate_verification_code()
 
                 taskutils.safe_apply_async(send_verification_email,
-                    args=(instance.email_changing, instance.username, instance.verification_code),
+                    args=(instance.email_changing, instance.verification_code),
                     kwargs={'clear_suppression': True},
                     critical=True,
                     priority=settings.CELERY_PRIORITY_HIGH,
@@ -147,26 +146,24 @@ class UserSerializer(serializers.ModelSerializer):
             instance.set_password(password)
             instance.save()
 
+            revoke_push_tokens([instance])
+
         return instance
 
     def create(self, validated_data):
         password = validated_data.pop('password')
-        username = validated_data.get('username')
-        if not username:
-            validated_data['username'] = generate_unique_username_from_email(
-                validated_data.get('email')
-            )
+        validated_data['username'] = generate_unique_username_from_email(validated_data.get('email'))
         try:
             with transaction.atomic():
                 instance = super().create(validated_data)
         except IntegrityError:
-            raise serializers.ValidationError('Registration failed due to a conflict. Please try again.')
+            raise serializers.ValidationError(EMAIL_IN_USE_MESSAGE)
 
         instance.set_password(password)
         instance.save()
 
         taskutils.safe_apply_async(send_verification_email,
-            args=(instance.email, instance.username, instance.verification_code),
+            args=(instance.email, instance.verification_code),
             kwargs={'clear_suppression': True},
             critical=True,
             priority=settings.CELERY_PRIORITY_HIGH,
@@ -182,7 +179,7 @@ class UserSerializer(serializers.ModelSerializer):
             with transaction.atomic():
                 instance = super().create(validated_data)
         except IntegrityError:
-            raise serializers.ValidationError('Registration failed due to a conflict. Please try again.')
+            raise serializers.ValidationError(REGISTRATION_RETRY_MESSAGE)
 
         # OAuth users bypass local passwords
         instance.set_unusable_password()
@@ -192,12 +189,6 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class UserCreateSerializer(serializers.Serializer):
-    username = serializers.CharField(
-        required=False,
-        allow_blank=True,
-        help_text=get_user_model()._meta.get_field('username').help_text
-    )
-
     email = serializers.CharField(help_text=get_user_model()._meta.get_field('email').help_text)
 
     password = serializers.CharField(help_text=get_user_model()._meta.get_field('password').help_text)
@@ -210,10 +201,18 @@ class UserCreateSerializer(serializers.Serializer):
 
 
 class UserVerifySerializer(serializers.Serializer):
-    username = serializers.CharField(help_text='The username for the user.')
+    email = serializers.CharField(help_text='The email for the user.')
 
     code = serializers.CharField(help_text=get_user_model()._meta.get_field('verification_code').help_text)
 
 
 class UserForgotSerializer(serializers.Serializer):
     email = serializers.CharField(help_text='The email for the user.')
+
+
+class UserForgotConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField(help_text='The base64-encoded user ID from the reset email link.')
+
+    token = serializers.CharField(help_text='The password reset token from the reset email link.')
+
+    password = serializers.CharField(help_text='The new password to set.')

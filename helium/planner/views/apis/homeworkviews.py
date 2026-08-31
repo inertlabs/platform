@@ -1,11 +1,7 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
-from datetime import datetime
 
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema, OpenApiParameter
+from drf_spectacular.utils import extend_schema, OpenApiExample
 from rest_framework import filters, status
 from rest_framework.mixins import RetrieveModelMixin, DestroyModelMixin, CreateModelMixin, \
     UpdateModelMixin
@@ -19,13 +15,14 @@ from helium.planner.filters import HomeworkFilter
 from helium.planner.models import Homework
 from helium.planner.permissions import IsCourseGroupOwner, IsCourseOwner
 from helium.planner.serializers.homeworkserializer import HomeworkSerializer, HomeworkExtendedSerializer
-from helium.planner.views.base import HeliumCalendarItemAPIView
+from helium.planner.services.homeworkservice import clone_homework
+from helium.planner.views.base import HeliumCalendarItemAPIView, CALENDAR_DATE_RANGE_PARAMETERS
 
 logger = logging.getLogger(__name__)
 
 
 @extend_schema(
-    tags=['planner.homework', 'calendar.user']
+    tags=['planner.homework']
 )
 class UserHomeworkApiListView(HeliumCalendarItemAPIView):
     serializer_class = HomeworkExtendedSerializer
@@ -43,10 +40,8 @@ class UserHomeworkApiListView(HeliumCalendarItemAPIView):
             return Homework.objects.none()
 
     @extend_schema(
-        parameters=[
-            OpenApiParameter(name='from', type=datetime),
-            OpenApiParameter(name='to', type=datetime),
-        ]
+        summary='List all Homework for the User',
+        parameters=CALENDAR_DATE_RANGE_PARAMETERS,
     )
     def get(self, request, *args, **kwargs):
         """
@@ -80,10 +75,8 @@ class CourseGroupCourseHomeworkApiListView(HeliumCalendarItemAPIView, CreateMode
         return self.serializer_class
 
     @extend_schema(
-        parameters=[
-            OpenApiParameter(name='from', type=datetime),
-            OpenApiParameter(name='to', type=datetime),
-        ]
+        summary='List Homework for a Course',
+        parameters=CALENDAR_DATE_RANGE_PARAMETERS,
     )
     def get(self, request, *args, **kwargs):
         """
@@ -99,9 +92,55 @@ class CourseGroupCourseHomeworkApiListView(HeliumCalendarItemAPIView, CreateMode
         serializer.save(course_id=self.kwargs['course'])
 
     @extend_schema(
+        summary='Create Homework for a Course',
         responses={
             201: HomeworkExtendedSerializer
-        }
+        },
+        examples=[
+            OpenApiExample(
+                'new_ungraded_assignment',
+                summary='Ungraded assignment due later this term',
+                description=(
+                    'An ungraded assignment. `current_grade` uses the sentinel `-1/100`; the '
+                    'gradebook ignores rows with that value.'
+                ),
+                value={
+                    'title': 'Problem Set 3',
+                    'all_day': False,
+                    'show_end_time': False,
+                    'start': '2026-09-21T23:59:00-07:00',
+                    'end': '2026-09-21T23:59:00-07:00',
+                    'priority': 50,
+                    'current_grade': '-1/100',
+                    'completed': False,
+                    'category': 4242,
+                    'materials': [],
+                },
+                request_only=True,
+            ),
+            OpenApiExample(
+                'completed_graded_assignment',
+                summary='Completed assignment with a recorded grade',
+                description=(
+                    'A completed, graded assignment. `current_grade` uses the `n/d` form (87 out '
+                    'of 100) and `completed` is `true`. The `category` must reference a graded '
+                    'category on the same course.'
+                ),
+                value={
+                    'title': 'Midterm Exam',
+                    'all_day': False,
+                    'show_end_time': True,
+                    'start': '2026-10-14T10:00:00-07:00',
+                    'end': '2026-10-14T11:30:00-07:00',
+                    'priority': 80,
+                    'current_grade': '87/100',
+                    'completed': True,
+                    'category': 4243,
+                    'materials': [],
+                },
+                request_only=True,
+            ),
+        ],
     )
     def post(self, request, *args, **kwargs):
         """
@@ -149,6 +188,7 @@ class CourseGroupCourseHomeworkApiDetailView(HeliumAPIView, RetrieveModelMixin, 
             return HomeworkExtendedSerializer
         return self.serializer_class
 
+    @extend_schema(summary='Retrieve a Homework')
     def get(self, request, *args, **kwargs):
         """
         Return the given homework instance. For convenience, homework instances on a GET are serialized with
@@ -158,6 +198,7 @@ class CourseGroupCourseHomeworkApiDetailView(HeliumAPIView, RetrieveModelMixin, 
 
         return response
 
+    @extend_schema(summary='Update a Homework', responses={200: HomeworkExtendedSerializer})
     def put(self, request, *args, **kwargs):
         """
         Update the given homework instance.
@@ -178,9 +219,9 @@ class CourseGroupCourseHomeworkApiDetailView(HeliumAPIView, RetrieveModelMixin, 
 
         logger.info(f"Homework {kwargs['pk']} updated for user {request.user.pk}")
 
-        # Return extended serializer with note field
         return Response(HomeworkExtendedSerializer(serializer.instance).data)
 
+    @extend_schema(summary='Partially update a Homework', responses={200: HomeworkExtendedSerializer})
     def patch(self, request, *args, **kwargs):
         """
         Update only the given attributes of the given homework instance.
@@ -202,10 +243,10 @@ class CourseGroupCourseHomeworkApiDetailView(HeliumAPIView, RetrieveModelMixin, 
 
         logger.info(f"Homework {kwargs['pk']} patched for user {request.user.pk}")
 
-        # Return extended serializer with note field
         return Response(HomeworkExtendedSerializer(serializer.instance).data)
 
     @extend_schema(
+        summary='Delete a Homework',
         tags=['planner.homework']
     )
     def delete(self, request, *args, **kwargs):
@@ -217,3 +258,35 @@ class CourseGroupCourseHomeworkApiDetailView(HeliumAPIView, RetrieveModelMixin, 
         logger.info(f"Homework {kwargs['pk']} deleted for user {request.user.pk}")
 
         return response
+
+
+@extend_schema(
+    tags=['planner.homework']
+)
+class CourseGroupCourseHomeworkApiCloneView(HeliumAPIView, RetrieveModelMixin):
+    serializer_class = HomeworkExtendedSerializer
+    permission_classes = (IsAuthenticated, IsOwner, IsCourseGroupOwner, IsCourseOwner)
+
+    def get_queryset(self):
+        if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
+            user = self.request.user
+            return Homework.objects.for_user(user.pk).for_course(self.kwargs['course'])
+        else:
+            return Homework.objects.none()
+
+    @extend_schema(
+        summary='Clone a Homework',
+        request=None,
+        responses={
+            201: HomeworkExtendedSerializer
+        }
+    )
+    def post(self, request, *args, **kwargs):
+        """
+        Clone the given homework instance, including its reminders.
+        """
+        source = self.get_object()
+
+        clone = clone_homework(source)
+
+        return Response(HomeworkExtendedSerializer(clone).data, status=status.HTTP_201_CREATED)

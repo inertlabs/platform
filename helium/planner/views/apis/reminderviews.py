@@ -1,14 +1,17 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
+from django.conf import settings
 from drf_spectacular.utils import extend_schema
 from rest_framework.mixins import RetrieveModelMixin, DestroyModelMixin, CreateModelMixin, \
     UpdateModelMixin, ListModelMixin
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.viewsets import ViewSet
 
 from helium.common.permissions import IsOwner
+from helium.common.tasks import send_dismiss_pushes
+from helium.common.utils import taskutils
 from helium.common.views.base import HeliumAPIView
 from helium.planner import permissions
 from helium.planner.filters import ReminderFilter
@@ -55,12 +58,13 @@ class RemindersApiListView(HeliumAPIView, CreateModelMixin, ListModelMixin):
             return Reminder.objects.none()
 
     @extend_schema(
-        tags=['planner.reminder', 'calendar.user']
+        summary='List Reminders for the User',
+        tags=['planner.reminder'],
+        responses={200: ReminderExtendedSerializer(many=True)},
     )
     def get(self, request, *args, **kwargs):
         """
-        Return a list of all reminder instances for the authenticated user. For convenience, reminder instances on a
-        GET are serialized to a depth of two to avoid the need for redundant API calls.
+        Return all reminders for the authenticated user. The parent `homework`, `event`, or `course` is nested inline.
         """
         self.serializer_class = ReminderExtendedSerializer
 
@@ -72,13 +76,19 @@ class RemindersApiListView(HeliumAPIView, CreateModelMixin, ListModelMixin):
         serializer.save(user=self.request.user)
 
     @extend_schema(
+        summary='Create a Reminder',
         responses={
             201: ReminderSerializer
         }
     )
     def post(self, request, *args, **kwargs):
         """
-        Create a new reminder instance for the authenticated user.
+        Create a reminder for the authenticated user.
+
+        Exactly one of `event`, `homework`, or `course` must be given — that's the parent the reminder
+        fires against. `course`-typed reminders are repeating: only one active reminder is kept per
+        (`course`, `type`, `offset`, `offset_type`) combination, and the next occurrence is rolled
+        forward by the server as each one fires.
         """
         if 'event' in request.data:
             permissions.check_event_permission(request.user.pk, request.data['event'])
@@ -128,10 +138,10 @@ class RemindersApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin
         else:
             return Reminder.objects.none()
 
+    @extend_schema(summary='Retrieve a Reminder', responses={200: ReminderExtendedSerializer})
     def get(self, request, *args, **kwargs):
         """
-        Return the given reminder instance. For convenience, reminder instances on a GET are serialized to a depth of
-        two to avoid the need for redundant API calls.
+        Return the given reminder instance. The parent `homework`, `event`, or `course` is nested inline.
         """
         self.serializer_class = ReminderExtendedSerializer
 
@@ -139,9 +149,10 @@ class RemindersApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin
 
         return response
 
-    def put(self, request, *args, **kwargs):
+    @extend_schema(summary='Update a Reminder')
+    def patch(self, request, *args, **kwargs):
         """
-        Update the given reminder instance.
+        Update the given reminder. Fields not supplied are left unchanged.
         """
         if 'event' in request.data:
             permissions.check_event_permission(request.user.pk, request.data['event'])
@@ -156,15 +167,24 @@ class RemindersApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin
 
         return response
 
-    def patch(self, request, *args, **kwargs):
-        """
-        Update only the given attributes of the given reminder instance.
-        """
-        response = self.partial_update(request, *args, **kwargs)
+    def perform_update(self, serializer):
+        was_dismissed = Reminder.objects.values_list('dismissed', flat=True).get(
+            pk=serializer.instance.pk
+        )
+        reminder = serializer.save()
 
-        logger.info(f"Reminder {kwargs['pk']} updated for user {request.user.pk}")
-
-        return response
+        # On the false->true dismiss transition, clear the reminder's already-
+        # delivered push from all of the user's devices.
+        if reminder.dismissed and not was_dismissed:
+            push_tokens = list(
+                {t.device_id: t.token for t in reminder.user.push_tokens.all()}.values()
+            )
+            if push_tokens:
+                taskutils.safe_apply_async(
+                    send_dismiss_pushes,
+                    args=(push_tokens, reminder.pk),
+                    priority=settings.CELERY_PRIORITY_HIGH,
+                )
 
     def perform_destroy(self, instance):
         if instance.course_id:
@@ -186,14 +206,66 @@ class RemindersApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin
             instance.delete()
 
     @extend_schema(
+        summary='Delete a Reminder',
         tags=['planner.reminder']
     )
     def delete(self, request, *args, **kwargs):
         """
-        Delete the given reminder instance.
+        Delete the given reminder.
+
+        For `course`-typed reminders, this also deletes every active reminder in the same series
+        (matched on `course`, `type`, `offset`, `offset_type`) plus any past sent-but-undismissed
+        reminders for that `course` / `type` — so the series is fully torn down, not just the
+        single targeted row.
         """
         response = self.destroy(request, *args, **kwargs)
 
         logger.info(f"Reminder {kwargs['pk']} deleted for user {request.user.pk}")
 
         return response
+
+
+@extend_schema(
+    tags=['planner.reminder']
+)
+class RemindersApiDismissAllView(ViewSet, HeliumAPIView):
+    serializer_class = ReminderSerializer
+    permission_classes = (IsAuthenticated,)
+    filterset_class = ReminderFilter
+
+    def get_queryset(self):
+        if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
+            return self.request.user.reminders.filter(dismissed=False)
+        else:
+            return Reminder.objects.none()
+
+    @extend_schema(summary='Dismiss all Reminders for the User')
+    def dismiss_all(self, request, *args, **kwargs):
+        """
+        Dismiss every reminder matching the given filters — the bulk equivalent of `PATCH
+        /planner/reminders/{id}/` with `dismissed: true`, applied to all matches instead of one.
+
+        Accepts the same filters as the reminders list endpoint (`type`, `sent`, `start_of_range__lte`,
+        etc.) to scope which reminders are dismissed; already-dismissed reminders are always excluded.
+        """
+        queryset = self.filter_queryset(self.get_queryset())
+
+        reminder_ids = list(queryset.values_list('pk', flat=True))
+
+        if reminder_ids:
+            queryset.update(dismissed=True)
+
+            push_tokens = list(
+                {t.device_id: t.token for t in request.user.push_tokens.all()}.values()
+            )
+            if push_tokens:
+                for reminder_id in reminder_ids:
+                    taskutils.safe_apply_async(
+                        send_dismiss_pushes,
+                        args=(push_tokens, reminder_id),
+                        priority=settings.CELERY_PRIORITY_HIGH,
+                    )
+
+        logger.info(f"{len(reminder_ids)} Reminder(s) dismissed for user {request.user.pk}")
+
+        return Response(status=status.HTTP_204_NO_CONTENT)

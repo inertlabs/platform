@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 from django.conf import settings
 from django.db import models
 
@@ -14,7 +11,7 @@ class ExternalCalendar(BaseModel):
     title = models.CharField(help_text='A display name.',
                              max_length=255, db_index=True)
 
-    url = models.URLField(help_text='A public-facing URL to a valid ICAL feed.',
+    url = models.URLField(help_text='A public-facing URL to a valid iCal feed.',
                           max_length=3000)
 
     color = models.CharField(
@@ -33,7 +30,7 @@ class ExternalCalendar(BaseModel):
     last_modified_header = models.CharField(help_text='The Last-Modified header from the last successful iCal fetch.',
                                             max_length=255, blank=True, null=True)
 
-    last_sync_error = models.TextField(help_text='Error message from the most recent failed sync attempt, if any.',
+    last_sync_error = models.TextField(help_text='Error message from the most recent failed sync attempt.',
                                        blank=True, null=True)
 
     consecutive_failures = models.PositiveIntegerField(

@@ -1,25 +1,20 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
 from drf_spectacular.utils import extend_schema
-from rest_framework.mixins import CreateModelMixin, ListModelMixin, RetrieveModelMixin, UpdateModelMixin, \
-    DestroyModelMixin
+from rest_framework.mixins import CreateModelMixin, ListModelMixin, UpdateModelMixin, DestroyModelMixin
 from rest_framework.permissions import IsAuthenticated
 
 from helium.auth.filters import UserPushTokenFilter
 from helium.auth.models.userpushtoken import UserPushToken
 from helium.auth.serializers.userpushtokenserializer import UserPushTokenSerializer
 from helium.common.permissions import IsOwner
+from helium.common.utils import metricutils
 from helium.common.views.base import HeliumAPIView
 
 logger = logging.getLogger(__name__)
 
 
-@extend_schema(
-    tags=['auth.pushtoken']
-)
+@extend_schema(exclude=True)
 class UserPushTokenApiListView(HeliumAPIView, CreateModelMixin, ListModelMixin):
     serializer_class = UserPushTokenSerializer
     permission_classes = (IsAuthenticated,)
@@ -40,19 +35,34 @@ class UserPushTokenApiListView(HeliumAPIView, CreateModelMixin, ListModelMixin):
 
         return response
 
+    def _reclaim_device_from_other_accounts(self, token) -> None:
+        """
+        Retire any other account's registration for this device.
+
+        FCM issues one token per install, so the same token under a different user means the device
+        changed hands. A client whose session expired rather than being signed out cannot reach the
+        API to retire its own registration, so the account signing in does it.
+
+        :param token: the registration token being claimed.
+        """
+        reclaimed, _ = UserPushToken.objects.filter(token=token).exclude(user=self.request.user).delete()
+
+        if reclaimed:
+            logger.info(f'Reclaimed {reclaimed} push token(s) from a previous account on this device')
+            metricutils.increment('action.push.token.reclaimed', value=reclaimed)
+
     def perform_create(self, serializer):
+        token = serializer.validated_data['token']
+
+        self._reclaim_device_from_other_accounts(token)
+
         obj, _ = UserPushToken.objects.update_or_create(
             user=self.request.user,
             device_id=serializer.validated_data['device_id'],
-            defaults={'token': serializer.validated_data['token']},
+            defaults={'token': token},
         )
         serializer.instance = obj
 
-    @extend_schema(
-        responses={
-            201: UserPushTokenSerializer
-        }
-    )
     def post(self, request, *args, **kwargs):
         """
         Create or update the push token for the authenticated user's device.
@@ -64,10 +74,8 @@ class UserPushTokenApiListView(HeliumAPIView, CreateModelMixin, ListModelMixin):
         return response
 
 
-@extend_schema(
-    tags=['auth.pushtoken']
-)
-class UserPushTokenApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin):
+@extend_schema(exclude=True)
+class UserPushTokenApiDetailView(HeliumAPIView, UpdateModelMixin, DestroyModelMixin):
     serializer_class = UserPushTokenSerializer
     permission_classes = (IsAuthenticated, IsOwner,)
 
@@ -78,18 +86,6 @@ class UserPushTokenApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelM
         else:
             return UserPushToken.objects.none()
 
-    @extend_schema(deprecated=True, exclude=True)
-    def get(self, request, *args, **kwargs):
-        """
-        Return the given push token instance.
-        """
-        response = self.retrieve(request, *args, **kwargs)
-
-        return response
-
-    @extend_schema(
-        tags=['auth.pushtoken']
-    )
     def delete(self, request, *args, **kwargs):
         """
         Delete the given push token instance.

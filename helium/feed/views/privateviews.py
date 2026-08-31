@@ -1,7 +1,5 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
+from datetime import datetime, timezone as tz
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -11,34 +9,62 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, OpenApiResponse
 from rest_framework.exceptions import NotFound
 
+from helium.auth.utils.userutils import is_staff_user
+from helium.common.utils import redisutils
 from helium.common.views.base import HeliumAPIView
 from helium.feed.services import icalprivateservice
 
 logger = logging.getLogger(__name__)
 
+_FEED_FETCH_SET_TTL_SECONDS = 86400 * 181
+
+
+def _record_feed_fetch(user, private_slug):
+    try:
+        staff_tag = 'true' if is_staff_user(user) else 'false'
+        today = datetime.now(tz.utc).date().isoformat()
+        key = f'feeds:active_slugs:{staff_tag}:{today}'
+        pipe = redisutils.get_redis_client().pipeline()
+        pipe.sadd(key, private_slug)
+        pipe.expire(key, _FEED_FETCH_SET_TTL_SECONDS)
+        pipe.execute()
+    except Exception:
+        logger.warning("Failed to record feed fetch", exc_info=True)
+
 
 @extend_schema(
-    tags=['feed.private.event']
+    tags=['feed.private']
 )
 class PrivateEventsICALResourceView(HeliumAPIView):
     @extend_schema(
+        operation_id='feed_private_events_ical',
+        summary='Download the private Events iCal feed',
         responses={
-            200: OpenApiResponse(
-                response=OpenApiTypes.BINARY,
-                description='iCalendar file containing events'
+            (200, 'text/calendar'): OpenApiResponse(
+                response=OpenApiTypes.STR,
+                description='iCal (.ics) feed of the user\'s events.'
             )
         }
     )
     def get(self, request, private_slug):
         """
-        Return a list of all event instances for the private slug (defined in a user's settings) formatted for an ICAL stream. The response will
-        contain a `Content-Disposition` of `attachment; filename=Helium_<username>_events.ics`, so if the request is
-        initiated from an HTML form, the response will be a downloadable file in a browser.
+        Return an iCal (`text/calendar`) feed of all event instances for the given private slug.
+        Intended for subscription in calendar applications (Google Calendar, Apple Calendar, etc.) —
+        the response is plain iCal text, not JSON.
+
+        Private feeds are opt-in. A user's `private_slug` (on their settings) is `null` while feeds
+        are disabled; calling `PUT /feed/private/enable/` generates a new slug and returns the three
+        feed URLs (events, homework, course schedules). `PUT /feed/private/disable/` clears the slug
+        and immediately invalidates all existing feed URLs.
+
+        A `Content-Disposition: attachment; filename=Helium_<user>_events.ics` header is set so that
+        browser-initiated requests download the feed as a file.
         """
         UserModel = get_user_model()
 
         try:
             user = UserModel.objects.get_by_private_slug(private_slug)
+            _record_feed_fetch(user, private_slug)
 
             last_modified = icalprivateservice.get_events_last_modified(user)
             etag = icalprivateservice.generate_etag(user.pk, last_modified)
@@ -62,27 +88,38 @@ class PrivateEventsICALResourceView(HeliumAPIView):
 
 
 @extend_schema(
-    tags=['feed.private.event']
+    tags=['feed.private']
 )
 class PrivateHomeworkICALResourceView(HeliumAPIView):
     @extend_schema(
+        operation_id='feed_private_homework_ical',
+        summary='Download the private Homework iCal feed',
         responses={
-            200: OpenApiResponse(
-                response=OpenApiTypes.BINARY,
-                description='iCalendar file containing homework'
+            (200, 'text/calendar'): OpenApiResponse(
+                response=OpenApiTypes.STR,
+                description='iCal (.ics) feed of the user\'s homework.'
             )
         }
     )
     def get(self, request, private_slug):
         """
-        Return a list of all homework instances for the private slug (defined in a user's settings) for an ICAL stream.
-        The response will contain a `Content-Disposition` of `attachment; filename=Helium_<username>_homework.ics`,
-        so if the request is initiated from an HTML form, the response will be a downloadable file in a browser.
+        Return an iCal (`text/calendar`) feed of all homework instances for the given private slug.
+        Intended for subscription in calendar applications (Google Calendar, Apple Calendar, etc.) —
+        the response is plain iCal text, not JSON.
+
+        Private feeds are opt-in. A user's `private_slug` (on their settings) is `null` while feeds
+        are disabled; calling `PUT /feed/private/enable/` generates a new slug and returns the three
+        feed URLs (events, homework, course schedules). `PUT /feed/private/disable/` clears the slug
+        and immediately invalidates all existing feed URLs.
+
+        A `Content-Disposition: attachment; filename=Helium_<user>_homework.ics` header is set so that
+        browser-initiated requests download the feed as a file.
         """
         UserModel = get_user_model()
 
         try:
             user = UserModel.objects.get_by_private_slug(private_slug)
+            _record_feed_fetch(user, private_slug)
 
             last_modified = icalprivateservice.get_homework_last_modified(user)
             etag = icalprivateservice.generate_etag(user.pk, last_modified)
@@ -106,28 +143,38 @@ class PrivateHomeworkICALResourceView(HeliumAPIView):
 
 
 @extend_schema(
-    tags=['feed.private.event']
+    tags=['feed.private']
 )
 class PrivateCourseSchedulesICALResourceView(HeliumAPIView):
     @extend_schema(
+        operation_id='feed_private_courseschedules_ical',
+        summary='Download the private CourseSchedule iCal feed',
         responses={
-            200: OpenApiResponse(
-                response=OpenApiTypes.BINARY,
-                description='iCalendar file containing course schedules'
+            (200, 'text/calendar'): OpenApiResponse(
+                response=OpenApiTypes.STR,
+                description='iCal (.ics) feed of the user\'s course schedules.'
             )
         }
     )
     def get(self, request, private_slug):
         """
-        Return a list of all course schedule instances for the private slug (defined in a user's settings) for an ICAL
-        stream. The response will contain a `Content-Disposition` of
-        `attachment; filename=Helium_<username>_coursescheduleevents.ics`, so if the request is initiated from an HTML
-        form, the response will be a downloadable file in a browser.
+        Return an iCal (`text/calendar`) feed of all course schedule instances for the given
+        private slug. Intended for subscription in calendar applications (Google Calendar, Apple
+        Calendar, etc.) — the response is plain iCal text, not JSON.
+
+        Private feeds are opt-in. A user's `private_slug` (on their settings) is `null` while feeds
+        are disabled; calling `PUT /feed/private/enable/` generates a new slug and returns the three
+        feed URLs (events, homework, course schedules). `PUT /feed/private/disable/` clears the slug
+        and immediately invalidates all existing feed URLs.
+
+        A `Content-Disposition: attachment; filename=Helium_<user>_coursescheduleevents.ics` header is
+        set so that browser-initiated requests download the feed as a file.
         """
         UserModel = get_user_model()
 
         try:
             user = UserModel.objects.get_by_private_slug(private_slug)
+            _record_feed_fetch(user, private_slug)
 
             last_modified = icalprivateservice.get_courseschedules_last_modified(user)
             etag = icalprivateservice.generate_etag(user.pk, last_modified)

@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 
 from django.conf import settings
@@ -15,9 +12,9 @@ class CourseGroup(BaseModel):
     title = models.CharField(help_text='A display name.',
                              max_length=255)
 
-    start_date = models.DateField(help_text='An ISO-8601 date.')
+    start_date = models.DateField(help_text='ISO-8601 date. Must be on-or-before `end_date`.')
 
-    end_date = models.DateField(help_text='An ISO-8601 date.')
+    end_date = models.DateField(help_text='ISO-8601 date. Must be on-or-after `start_date`.')
 
     shown_on_calendar = models.BooleanField(help_text='Whether items should be shown on the calendar.',
                                             default=True)
@@ -47,7 +44,7 @@ class CourseGroup(BaseModel):
         super().clean()
         if self.exceptions:
             self.exceptions = validate_and_normalize_date_csv(
-                self.exceptions, self.start_date, self.end_date, range_label='course group date range')
+                self.exceptions, self.start_date, self.end_date, range_label='group date range')
 
     def __str__(self):  # pragma: no cover
         return f'{self.title} ({self.get_user().get_username()})'

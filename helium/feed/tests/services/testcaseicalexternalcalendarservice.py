@@ -1,10 +1,8 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 import os
 from unittest import mock
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -66,7 +64,7 @@ class TestCaseFetchIcalConditional(TestCase):
     def setUp(self):
         self.user = userhelper.given_a_user_exists()
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     def test_fetch_returns_calendar_on_200(self, mock_urlopen):
         # GIVEN
         external_calendar = externalcalendarhelper.given_external_calendar_exists(self.user)
@@ -85,7 +83,7 @@ class TestCaseFetchIcalConditional(TestCase):
         # Verify it's a valid calendar object
         self.assertEqual(result.name, 'VCALENDAR')
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     def test_fetch_stores_etag_header(self, mock_urlopen):
         # GIVEN
         external_calendar = externalcalendarhelper.given_external_calendar_exists(self.user)
@@ -103,7 +101,7 @@ class TestCaseFetchIcalConditional(TestCase):
         external_calendar.refresh_from_db()
         self.assertEqual(external_calendar.etag, '"new-etag-value"')
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     def test_fetch_stores_last_modified_header(self, mock_urlopen):
         # GIVEN
         external_calendar = externalcalendarhelper.given_external_calendar_exists(self.user)
@@ -121,7 +119,7 @@ class TestCaseFetchIcalConditional(TestCase):
         external_calendar.refresh_from_db()
         self.assertEqual(external_calendar.last_modified_header, 'Wed, 01 Jan 2025 12:00:00 GMT')
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     def test_fetch_sends_if_none_match_header(self, mock_urlopen):
         # GIVEN
         external_calendar = externalcalendarhelper.given_external_calendar_exists(self.user)
@@ -140,7 +138,7 @@ class TestCaseFetchIcalConditional(TestCase):
         request = call_args[0][0]
         self.assertEqual(request.get_header('If-none-match'), '"existing-etag"')
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     def test_fetch_sends_if_modified_since_header(self, mock_urlopen):
         # GIVEN
         external_calendar = externalcalendarhelper.given_external_calendar_exists(self.user)
@@ -159,7 +157,7 @@ class TestCaseFetchIcalConditional(TestCase):
         request = call_args[0][0]
         self.assertEqual(request.get_header('If-modified-since'), 'Wed, 01 Jan 2025 00:00:00 GMT')
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     def test_fetch_returns_none_on_304_not_modified(self, mock_urlopen):
         # GIVEN
         external_calendar = externalcalendarhelper.given_external_calendar_exists(self.user)
@@ -173,7 +171,7 @@ class TestCaseFetchIcalConditional(TestCase):
         # THEN
         self.assertIsNone(result)
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     def test_fetch_raises_on_invalid_ical(self, mock_urlopen):
         # GIVEN
         external_calendar = externalcalendarhelper.given_external_calendar_exists(self.user)
@@ -195,7 +193,7 @@ class TestCaseReindexStaleFeedCaches(TestCase):
     def tearDown(self):
         cache.clear()
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     @override_settings(FEED_CACHE_REFRESH_TTL_SECONDS=0)
     def test_reindex_fetches_and_parses_stale_feeds(self, mock_urlopen):
         # GIVEN
@@ -217,7 +215,7 @@ class TestCaseReindexStaleFeedCaches(TestCase):
         self.assertEqual(external_calendar.etag, '"new-etag"')
         mock_urlopen.assert_called_once()
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     @override_settings(FEED_CACHE_REFRESH_TTL_SECONDS=0)
     def test_reindex_handles_304_not_modified(self, mock_urlopen):
         # GIVEN
@@ -238,7 +236,7 @@ class TestCaseReindexStaleFeedCaches(TestCase):
         # etag should remain unchanged
         self.assertEqual(external_calendar.etag, '"existing-etag"')
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     @override_settings(FEED_CACHE_REFRESH_TTL_SECONDS=0)
     def test_reindex_increments_consecutive_failures(self, mock_urlopen):
         # GIVEN
@@ -260,7 +258,7 @@ class TestCaseReindexStaleFeedCaches(TestCase):
         self.assertEqual(external_calendar.consecutive_failures, 1)
         self.assertIsNotNone(external_calendar.last_sync_error)
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     @override_settings(FEED_CACHE_REFRESH_TTL_SECONDS=0, FEED_CONSECUTIVE_FAILURE_THRESHOLD=3)
     def test_reindex_disables_calendar_after_threshold(self, mock_urlopen):
         # GIVEN
@@ -281,7 +279,7 @@ class TestCaseReindexStaleFeedCaches(TestCase):
         self.assertFalse(external_calendar.shown_on_calendar)
         self.assertEqual(external_calendar.consecutive_failures, 3)
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     @override_settings(FEED_CACHE_REFRESH_TTL_SECONDS=0)
     def test_reindex_clears_cache_on_modified_feed(self, mock_urlopen):
         # GIVEN
@@ -302,12 +300,12 @@ class TestCaseReindexStaleFeedCaches(TestCase):
         # WHEN
         icalexternalcalendarservice.reindex_stale_feed_caches()
 
-        # THEN - cache should be refreshed with new data
+        # THEN
         cached_data = cache.get(cache_key)
         self.assertIsNotNone(cached_data)
         self.assertNotEqual(cached_data, '[]')
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     @override_settings(FEED_CACHE_REFRESH_TTL_SECONDS=0)
     def test_reindex_preserves_cache_on_304(self, mock_urlopen):
         # GIVEN
@@ -325,9 +323,79 @@ class TestCaseReindexStaleFeedCaches(TestCase):
         # WHEN
         icalexternalcalendarservice.reindex_stale_feed_caches()
 
-        # THEN - cache should be preserved (not deleted)
+        # THEN
         cached_data = cache.get(cache_key)
         self.assertEqual(cached_data, '[{"id": 1, "title": "Cached Event"}]')
+
+
+class TestCaseReindexSweepResilience(TestCase):
+    def setUp(self):
+        self.user = userhelper.given_a_user_exists()
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+
+    def given_two_stale_calendars(self):
+        stale = timezone.now() - timezone.timedelta(hours=5)
+        first = externalcalendarhelper.given_external_calendar_exists(self.user, title='A Calendar')
+        second = externalcalendarhelper.given_external_calendar_exists(self.user, title='B Calendar')
+        ExternalCalendar.objects.filter(pk__in=[first.pk, second.pk]).update(last_index=stale)
+
+        return first, second
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.metricutils.increment')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.fetch_ical_conditional')
+    @override_settings(FEED_CACHE_REFRESH_TTL_SECONDS=0)
+    def test_unexpected_error_does_not_stop_the_sweep(self, mock_fetch, mock_increment):
+        # GIVEN
+        first, second = self.given_two_stale_calendars()
+        mock_fetch.side_effect = [AttributeError('malformed feed'), None]
+
+        # WHEN
+        icalexternalcalendarservice.reindex_stale_feed_caches()
+
+        # THEN
+        self.assertEqual(mock_fetch.call_count, 2)
+        second.refresh_from_db()
+        self.assertIsNotNone(second.last_index)
+        first.refresh_from_db()
+        self.assertTrue(first.shown_on_calendar)
+        self.assertEqual(first.consecutive_failures, 0)
+        self.assertIn(mock.call('feed.ical.failed', extra_tags=['reason:unexpected']),
+                      mock_increment.call_args_list)
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.fetch_ical_conditional')
+    @override_settings(FEED_CACHE_REFRESH_TTL_SECONDS=0)
+    def test_soft_time_limit_is_not_swallowed(self, mock_fetch):
+        # GIVEN
+        self.given_two_stale_calendars()
+        mock_fetch.side_effect = SoftTimeLimitExceeded()
+
+        # WHEN
+        with self.assertRaises(SoftTimeLimitExceeded):
+            icalexternalcalendarservice.reindex_stale_feed_caches()
+
+        # THEN
+        self.assertEqual(mock_fetch.call_count, 1)
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
+    @override_settings(FEED_CACHE_REFRESH_TTL_SECONDS=0)
+    def test_feed_with_a_vevent_missing_dtstart_still_reindexes(self, mock_urlopen):
+        # GIVEN
+        external_calendar = externalcalendarhelper.given_external_calendar_exists(self.user)
+        ExternalCalendar.objects.filter(pk=external_calendar.pk).update(
+            last_index=timezone.now() - timezone.timedelta(hours=5))
+        icalfeedhelper.given_urlopen_mock_from_file(os.path.join('resources', 'no_dtstart.ical'), mock_urlopen)
+
+        # WHEN
+        icalexternalcalendarservice.reindex_stale_feed_caches()
+
+        # THEN
+        external_calendar.refresh_from_db()
+        self.assertTrue(external_calendar.shown_on_calendar)
+        self.assertEqual(external_calendar.consecutive_failures, 0)
+        self.assertIsNone(external_calendar.last_sync_error)
 
 
 class TestCaseCalendarToEvents(TestCase):
@@ -338,7 +406,7 @@ class TestCaseCalendarToEvents(TestCase):
     def tearDown(self):
         cache.clear()
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     def test_calendar_to_events_returns_events(self, mock_urlopen):
         # GIVEN
         external_calendar = externalcalendarhelper.given_external_calendar_exists(self.user)
@@ -353,7 +421,7 @@ class TestCaseCalendarToEvents(TestCase):
         # THEN
         self.assertGreater(len(events), 0)
 
-    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen')
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     def test_calendar_to_events_uses_cache_when_available(self, mock_urlopen):
         # GIVEN
         external_calendar = externalcalendarhelper.given_external_calendar_exists(self.user)

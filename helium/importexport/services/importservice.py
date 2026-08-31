@@ -1,26 +1,27 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 import json
 import logging
 import os
 from contextlib import contextmanager
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
-import pytz
 from django.conf import settings
 from django.db import transaction
 from django.db.models.signals import post_save
 from django.http import HttpRequest
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 
 from helium.common import enums
-from helium.common.utils import metricutils
+from helium.common.utils import metricutils, taskutils
+from helium.common.utils.commonutils import local_midnight_as_utc
+from helium.common.utils.course_exception_helpers import get_course_exceptions
 from helium.feed.serializers.externalcalendarserializer import ExternalCalendarSerializer
-from helium.planner.models import CourseGroup, Course, CourseSchedule, Homework, Event, Category, Note, Reminder, \
+from helium.feed.models import ExternalCalendar
+from helium.planner.models import CourseGroup, Course, CourseSchedule, Homework, Event, Category, Reminder, \
     MaterialGroup, Material
 from helium.planner.serializers.categoryserializer import CategorySerializer
 from helium.planner.serializers.coursegroupserializer import CourseGroupSerializer
@@ -30,20 +31,41 @@ from helium.planner.serializers.eventserializer import EventSerializer
 from helium.planner.serializers.homeworkserializer import HomeworkSerializer
 from helium.planner.serializers.materialgroupserializer import MaterialGroupSerializer
 from helium.planner.serializers.materialserializer import MaterialSerializer
+from helium.planner.serializers.noteserializer import NoteSerializer
 from helium.planner.serializers.reminderserializer import ReminderSerializer
 from helium.planner.services import coursescheduleservice
 from helium.planner.services import gradingservice
 from helium.planner.services import reminderservice
-from helium.planner.tasks import adjust_reminder_times
+from helium.planner.tasks import adjust_reminder_times, recalculate_category_grades_for_course
 from helium.planner.utils.quillutils import html_to_quill
 from helium.planner.views.apis.coursescheduleviews import CourseGroupCourseCourseSchedulesApiListView
 
 logger = logging.getLogger(__name__)
 
+_SECTIONS_WITH_IDS = (
+    'external_calendars', 'course_groups', 'courses', 'course_schedules', 'categories',
+    'material_groups', 'materials', 'events', 'homework', 'reminders', 'notes',
+)
+
+_SUPPRESSED_SENDERS = frozenset({Course, CourseSchedule, Category, Homework, Event})
+
+
+def _row_validation_error(section, row_id, errors):
+    """
+    Flatten a row's serializer errors into messages naming the section and `id` they came from,
+    so a bare field name can't be read as belonging to the wrong entity.
+    """
+    messages = []
+    for field, field_errors in errors.items():
+        for error in (field_errors if isinstance(field_errors, (list, tuple)) else [field_errors]):
+            messages.append(f'{section} id {row_id}, {field}: {error}')
+
+    return ValidationError({section: messages})
+
 
 def _extract_legacy_notes(data, legacy_field='comments'):
     """
-    Extract and convert legacy HTML notes field to Quill JSON format.
+    Legacy parameter, permanently accepted on import; converts legacy HTML to Quill JSON format.
 
     Reads the legacy field from data (preserving it) and returns the converted Quill JSON content.
     Returns None if no legacy content or conversion fails.
@@ -60,6 +82,84 @@ def _extract_legacy_notes(data, legacy_field='comments'):
     return None
 
 
+def _coerce_id(value, section, key='id'):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise ValidationError({section: f"Invalid `{key}` value: {value!r} is not a valid id."})
+
+
+def _validate_section_ids(data):
+    """
+    Pre-pass over the payload to verify all row ids are integer or integer-coercible strings, and
+    that ids within a section are unique. Surfaces malformed hand-rolled files as a clean 400.
+    """
+    for section in _SECTIONS_WITH_IDS:
+        rows = data.get(section, []) or []
+        if not isinstance(rows, list):
+            raise ValidationError({section: f"Section `{section}` must be a list."})
+
+        seen = set()
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                raise ValidationError({section: f"Row {index} in `{section}` must be an object."})
+
+            if 'id' not in row:
+                raise ValidationError({section: f"Row {index} in `{section}` is missing required key `id`."})
+
+            coerced = _coerce_id(row['id'], section)
+            if coerced in seen:
+                raise ValidationError({section: f"Duplicate id `{coerced}` in `{section}`."})
+            seen.add(coerced)
+            row['id'] = coerced
+
+
+def _resolve_parent(remap, raw_id, section, parent_key):
+    """
+    Resolve a parent FK id via the remap dict. Raises ValidationError if the id is missing or
+    doesn't resolve — surfaces hand-rolled broken references as 400 rather than letting them
+    crash deeper in the stack as IntegrityError → 500.
+    """
+    if raw_id is None:
+        raise ValidationError(
+            {section: f"Missing required parent reference `{parent_key}` in section `{section}`."})
+
+    coerced = _coerce_id(raw_id, section, key=parent_key)
+    resolved = remap.get(coerced)
+    if resolved is None:
+        raise ValidationError(
+            {section: f"Unresolved `{parent_key}` reference `{coerced}` in section `{section}`."})
+    return resolved
+
+
+def _build_legacy_note_payload(content, *, homework_id=None, event_id=None, resource_id=None, material_id=None):
+    """
+    Build the input dict for a legacy-content Note linked to exactly one entity. `resource_id` is
+    the authoritative kwarg; `material_id` is a fallback alias for legacy callers.
+    """
+    payload = {'title': '', 'content': content}
+    if homework_id is not None:
+        payload['homework'] = [homework_id]
+    if event_id is not None:
+        payload['events'] = [event_id]
+    resource_pk = resource_id if resource_id is not None else material_id
+    if resource_pk is not None:
+        payload['resources'] = [resource_pk]
+    return payload
+
+
+def _create_note_from_payload(payload, user, example_schedule, section, row_id):
+    """
+    `section` and `row_id` describe the row the note came from — for a legacy `comments` /
+    `details` note that is the parent Assignment, Event or Resource, which is what the
+    uploader has to go edit.
+    """
+    serializer = NoteSerializer(data=payload)
+    if serializer.is_valid():
+        return serializer.save(user=user, example_schedule=example_schedule)
+    raise _row_validation_error(section, row_id, serializer.errors)
+
+
 def _import_external_calendars(external_calendars, user, example_schedule):
     for external_calendar in external_calendars:
         serializer = ExternalCalendarSerializer(data=external_calendar)
@@ -67,11 +167,7 @@ def _import_external_calendars(external_calendars, user, example_schedule):
         if serializer.is_valid():
             serializer.save(user=user, example_schedule=example_schedule)
         else:
-            raise ValidationError({
-                'external_calendars': {
-                    external_calendar['id']: serializer.errors
-                }
-            })
+            raise _row_validation_error('external_calendars', external_calendar['id'], serializer.errors)
 
     logger.info(f"Imported {len(external_calendars)} external calendars.")
 
@@ -91,11 +187,7 @@ def _import_course_groups(course_groups, user, example_schedule):
             instance = serializer.save(user=user, example_schedule=example_schedule)
             course_group_remap[course_group['id']] = instance.pk
         else:
-            raise ValidationError({
-                'course_groups': {
-                    course_group['id']: serializer.errors
-                }
-            })
+            raise _row_validation_error('course_groups', course_group['id'], serializer.errors)
 
     logger.info(f"Imported {len(course_groups)} course groups.")
 
@@ -106,19 +198,19 @@ def _import_courses(courses, course_group_remap):
     course_remap = {}
 
     for course in courses:
-        course['course_group'] = course_group_remap.get(course['course_group'], None)
+        course.pop('template', None)
+
+        course_group_id = _resolve_parent(
+            course_group_remap, course.get('course_group'), 'courses', 'course_group')
+        course['course_group'] = course_group_id
 
         serializer = CourseSerializer(data=course)
 
         if serializer.is_valid():
-            instance = serializer.save(course_group_id=course['course_group'])
+            instance = serializer.save(course_group_id=course_group_id)
             course_remap[course['id']] = instance.pk
         else:
-            raise ValidationError({
-                'courses': {
-                    course['id']: serializer.errors
-                }
-            })
+            raise _row_validation_error('courses', course['id'], serializer.errors)
 
     logger.info(f"Imported {len(courses)} courses.")
 
@@ -127,21 +219,19 @@ def _import_courses(courses, course_group_remap):
 
 def _import_course_schedules(course_schedules, course_remap):
     for course_schedule in course_schedules:
-        course_schedule['course'] = course_remap.get(course_schedule['course'], None)
+        course_id = _resolve_parent(
+            course_remap, course_schedule.get('course'), 'course_schedules', 'course')
+        course_schedule['course'] = course_id
 
         view = CourseGroupCourseCourseSchedulesApiListView()
-        view.kwargs = {'course': course_schedule['course']}
+        view.kwargs = {'course': course_id}
         context = {'view': view}
         serializer = CourseScheduleSerializer(data=course_schedule, context=context)
 
         if serializer.is_valid():
-            serializer.save(course_id=course_schedule['course'])
+            serializer.save(course_id=course_id)
         else:
-            raise ValidationError({
-                'course_schedules': {
-                    course_schedule['id']: serializer.errors
-                }
-            })
+            raise _row_validation_error('course_schedules', course_schedule['id'], serializer.errors)
 
     logger.info(f"Imported {len(course_schedules)} course schedules.")
 
@@ -152,23 +242,26 @@ def _import_categories(categories, request, course_remap):
     category_remap = {}
 
     for category in categories:
-        request.parser_context['kwargs']['course'] = course_remap.get(category['course'], None)
+        course_id = _resolve_parent(course_remap, category.get('course'), 'categories', 'course')
+        request.parser_context['kwargs']['course'] = course_id
 
         serializer = CategorySerializer(data=category, context={'request': request})
 
         if serializer.is_valid():
-            instance = serializer.save(course_id=course_remap.get(category['course'], None))
+            instance = serializer.save(course_id=course_id)
             category_remap[category['id']] = instance.pk
         else:
-            raise ValidationError({
-                'categories': {
-                    category['id']: serializer.errors
-                }
-            })
+            raise _row_validation_error('categories', category['id'], serializer.errors)
 
     logger.info(f"Imported {len(categories)} categories.")
 
     return category_remap
+
+
+def _ensure_courses_have_categories(course_remap):
+    for course_id in course_remap.values():
+        if not Category.objects.filter(course_id=course_id).exists():
+            Category.objects.get_uncategorized(course_id)
 
 
 def _import_material_groups(material_groups, user, example_schedule):
@@ -181,13 +274,9 @@ def _import_material_groups(material_groups, user, example_schedule):
             instance = serializer.save(user=user, example_schedule=example_schedule)
             material_group_remap[material_group['id']] = instance.pk
         else:
-            raise ValidationError({
-                'material_groups': {
-                    material_group['id']: serializer.errors
-                }
-            })
+            raise _row_validation_error('material_groups', material_group['id'], serializer.errors)
 
-    logger.info(f"Imported {len(material_groups)} material groups.")
+    logger.info(f"Imported {len(material_groups)} resource groups.")
 
     return material_group_remap
 
@@ -196,33 +285,39 @@ def _import_materials(materials, material_group_remap, course_remap, user, examp
     material_remap = {}
 
     for material in materials:
-        material['material_group'] = material_group_remap.get(material['material_group'], None)
-        for i, course in enumerate(material['courses']):
-            material['courses'][i] = course_remap.get(course, None)
+        if 'resource_group' in material:
+            raw_group = material.get('resource_group')
+            parent_key = 'resource_group'
+        else:
+            raw_group = material.get('material_group')
+            parent_key = 'material_group'
+        material_group_id = _resolve_parent(
+            material_group_remap, raw_group, 'materials', parent_key)
+        material['material_group'] = material_group_id
+        material.pop('resource_group', None)
+
+        courses = material.get('courses') or []
+        if not isinstance(courses, list):
+            raise ValidationError({'materials': "Field `courses` must be a list."})
+        for i, course in enumerate(courses):
+            courses[i] = _resolve_parent(course_remap, course, 'materials', 'courses')
+        material['courses'] = courses
 
         legacy_notes_content = _extract_legacy_notes(material, legacy_field='details')
         serializer = MaterialSerializer(data=material)
 
         if serializer.is_valid():
-            instance = serializer.save(material_group_id=material['material_group'])
+            instance = serializer.save(material_group_id=material_group_id)
             material_remap[material['id']] = instance.pk
 
             if legacy_notes_content:
-                note = Note.objects.create(
-                    title='',
-                    content=legacy_notes_content,
-                    user=user,
-                    example_schedule=example_schedule,
-                )
-                note.resources.add(instance)
+                _create_note_from_payload(
+                    _build_legacy_note_payload(legacy_notes_content, resource_id=instance.pk),
+                    user, example_schedule, 'materials', material['id'])
         else:
-            raise ValidationError({
-                'materials': {
-                    material['id']: serializer.errors
-                }
-            })
+            raise _row_validation_error('materials', material['id'], serializer.errors)
 
-    logger.info(f"Imported {len(materials)} materials.")
+    logger.info(f"Imported {len(materials)} resources.")
 
     return material_remap
 
@@ -239,19 +334,11 @@ def _import_events(events, user, example_schedule):
             event_remap[event['id']] = instance.pk
 
             if legacy_notes_content:
-                note = Note.objects.create(
-                    title='',
-                    content=legacy_notes_content,
-                    user=user,
-                    example_schedule=example_schedule,
-                )
-                note.events.add(instance)
+                _create_note_from_payload(
+                    _build_legacy_note_payload(legacy_notes_content, event_id=instance.pk),
+                    user, example_schedule, 'events', event['id'])
         else:
-            raise ValidationError({
-                'events': {
-                    event['id']: serializer.errors
-                }
-            })
+            raise _row_validation_error('events', event['id'], serializer.errors)
 
     logger.info(f"Imported {len(events)} events.")
 
@@ -262,33 +349,46 @@ def _import_homework(homework, course_remap, category_remap, material_remap, use
     homework_remap = {}
 
     for h in homework:
-        h['course'] = course_remap.get(h['course'], None)
-        h['category'] = category_remap.get(h['category'], None) if \
-            ('category' in h and h['category']) else None
-        for i, material in enumerate(h['materials']):
-            h['materials'][i] = material_remap.get(material, None)
+        course_id = _resolve_parent(course_remap, h.get('course'), 'homework', 'course')
+        h['course'] = course_id
+
+        if h.get('category'):
+            h['category'] = _resolve_parent(category_remap, h.get('category'), 'homework', 'category')
+        else:
+            h['category'] = None
+
+        if 'resources' in h and 'materials' in h:
+            raise ValidationError(
+                {'homework': "Provide either 'resources' or 'materials' on a homework row, not both."})
+        field_key = 'resources' if 'resources' in h else 'materials'
+        materials = h.pop('resources', None) if 'resources' in h else h.get('materials')
+        materials = materials or []
+        if not isinstance(materials, list):
+            raise ValidationError({'homework': f"Field `{field_key}` must be a list."})
+        for i, material in enumerate(materials):
+            materials[i] = _resolve_parent(material_remap, material, 'homework', field_key)
+        h['materials'] = materials
 
         legacy_notes_content = _extract_legacy_notes(h, legacy_field='comments')
         serializer = HomeworkSerializer(data=h)
 
         if serializer.is_valid():
-            instance = serializer.save(course_id=h['course'])
+            instance = serializer.save(course_id=course_id)
             homework_remap[h['id']] = instance.pk
 
+            # completed_at is read-only (inferred by Homework.save() the first time completed flips true),
+            # so the serializer ignores it. Restore the original value from a user's own export rather
+            # than letting save() re-stamp it to import time. Seed imports keep the fresh stamp.
+            completed_at = parse_datetime(h['completed_at']) if h.get('completed_at') else None
+            if completed_at and not example_schedule:
+                Homework.objects.filter(pk=instance.pk).update(completed_at=completed_at)
+
             if legacy_notes_content:
-                note = Note.objects.create(
-                    title='',
-                    content=legacy_notes_content,
-                    user=user,
-                    example_schedule=example_schedule,
-                )
-                note.homework.add(instance)
+                _create_note_from_payload(
+                    _build_legacy_note_payload(legacy_notes_content, homework_id=instance.pk),
+                    user, example_schedule, 'homework', h['id'])
         else:
-            raise ValidationError({
-                'homework': {
-                    h['id']: serializer.errors
-                }
-            })
+            raise _row_validation_error('homework', h['id'], serializer.errors)
 
     logger.info(f"Imported {len(homework)} homework.")
 
@@ -296,61 +396,86 @@ def _import_homework(homework, course_remap, category_remap, material_remap, use
 
 
 def _import_reminders(reminders, user, event_remap, homework_remap, course_remap):
+    seen = set()
+    created = 0
     for reminder in reminders:
-        reminder['homework'] = homework_remap.get(reminder['homework'], None) if \
-            ('homework' in reminder and reminder['homework']) else None
-        reminder['event'] = event_remap.get(reminder['event'], None) if \
-            ('event' in reminder and reminder['event']) else None
-        reminder['course'] = course_remap.get(reminder['course'], None) if \
-            ('course' in reminder and reminder['course']) else None
+        # Forward-migrate deprecated reminder types (POPUP=0, TEXT=2) to PUSH so legacy exports
+        # keep importing cleanly.
+        if reminder.get('type') in (0, 2):
+            reminder['type'] = enums.PUSH
+
+        reminder['homework'] = _resolve_parent(
+            homework_remap, reminder.get('homework'), 'reminders', 'homework') \
+            if reminder.get('homework') else None
+        reminder['event'] = _resolve_parent(
+            event_remap, reminder.get('event'), 'reminders', 'event') \
+            if reminder.get('event') else None
+        reminder['course'] = _resolve_parent(
+            course_remap, reminder.get('course'), 'reminders', 'course') \
+            if reminder.get('course') else None
+
+        # Skip exact duplicates: legacy exports paired a Popup and a Push reminder that now
+        # collapse to identical rows. Import only the first.
+        key = (reminder.get('homework'), reminder.get('event'), reminder.get('course'),
+               reminder.get('offset'), reminder.get('offset_type'), reminder.get('type'),
+               reminder.get('message'))
+        if key in seen:
+            continue
+        seen.add(key)
 
         serializer = ReminderSerializer(data=reminder)
 
         if serializer.is_valid():
             serializer.save(user=user)
+            created += 1
         else:
-            raise ValidationError({
-                'reminders': {
-                    reminder['id']: serializer.errors
-                }
-            })
+            raise _row_validation_error('reminders', reminder.get('id'), serializer.errors)
 
-    logger.info(f"Imported {len(reminders)} reminders.")
+    logger.info(f"Imported {created} reminders.")
 
-    return len(reminders)
+    return created
 
 
 def _import_notes(notes, user, homework_remap, event_remap, material_remap, example_schedule):
-    """Import notes, including those linked to entities.
-
-    Handles both standalone notes and notes linked to homework/events/materials.
-    For linked notes, the entity IDs are remapped to their new values.
+    """
+    Import notes via NoteSerializer, including those linked to entities. Handles both standalone
+    notes and notes linked to homework/events/materials/resources. Entity ids are remapped to
+    their newly-created values before serializer validation, so an unresolved id surfaces as a
+    clean 400 rather than silently dropping the link.
     """
     notes_count = 0
 
     for note_data in notes:
-        note = Note.objects.create(
-            title=note_data.get('title', ''),
-            content=note_data.get('content', {}),
-            user=user,
-            example_schedule=example_schedule,
-        )
+        if not isinstance(note_data, dict):
+            raise ValidationError({'notes': "Each note must be an object."})
 
-        for old_hw_id in note_data.get('homework', []):
-            new_hw_id = homework_remap.get(old_hw_id)
-            if new_hw_id:
-                note.homework.add(new_hw_id)
+        if 'resources' in note_data and 'materials' in note_data:
+            raise ValidationError(
+                {'notes': "Provide either 'resources' or 'materials' on a note, not both."})
 
-        for old_event_id in note_data.get('events', []):
-            new_event_id = event_remap.get(old_event_id)
-            if new_event_id:
-                note.events.add(new_event_id)
+        if 'materials' in note_data and 'resources' not in note_data:
+            resources_input = note_data.get('materials', [])
+        else:
+            resources_input = note_data.get('resources', [])
 
-        for old_material_id in note_data.get('resources', []):
-            new_material_id = material_remap.get(old_material_id)
-            if new_material_id:
-                note.resources.add(new_material_id)
+        payload = {
+            'title': note_data.get('title', ''),
+            'content': note_data.get('content') or {},
+            'homework': [
+                _resolve_parent(homework_remap, raw_id, 'notes', 'homework')
+                for raw_id in (note_data.get('homework') or [])
+            ],
+            'events': [
+                _resolve_parent(event_remap, raw_id, 'notes', 'events')
+                for raw_id in (note_data.get('events') or [])
+            ],
+            'resources': [
+                _resolve_parent(material_remap, raw_id, 'notes', 'resources')
+                for raw_id in (resources_input or [])
+            ],
+        }
 
+        _create_note_from_payload(payload, user, example_schedule, 'notes', note_data['id'])
         notes_count += 1
 
     logger.info(f"Imported {notes_count} notes.")
@@ -358,16 +483,18 @@ def _import_notes(notes, user, homework_remap, event_remap, material_remap, exam
     return notes_count
 
 
-_SUPPRESSED_SENDERS = frozenset({Course, CourseSchedule, Category, Homework, Event})
-
-
 @contextmanager
-def _suppress_post_save_signals():
+def suppress_post_save_signals():
+    """Skip the per-row grade and reminder recalculations an import makes redundant.
+
+    Swaps the process-wide receiver list, so every thread sees it. Safe only where the caller owns
+    the process, as a prefork Celery worker does; never use it to serve a request.
+    """
     sender_ids = {id(s) for s in _SUPPRESSED_SENDERS}
     original_receivers = post_save.receivers
     post_save.receivers = [
-        (key, ref) for key, ref in original_receivers
-        if not (isinstance(key, tuple) and len(key) >= 2 and key[1] in sender_ids)
+        item for item in original_receivers
+        if not (isinstance(item[0], tuple) and len(item[0]) >= 2 and item[0][1] in sender_ids)
     ]
     post_save.sender_receivers_cache.clear()
     try:
@@ -396,6 +523,7 @@ def _bulk_import_example_schedule(data, user):
             shown_on_calendar=cg.get('shown_on_calendar', True),
             overall_grade=Decimal(cg.get('overall_grade', '-1')),
             trend=cg.get('trend'),
+            exceptions=cg.get('exceptions', ''),
             example_schedule=True,
             user=user,
         )
@@ -413,9 +541,10 @@ def _bulk_import_example_schedule(data, user):
             current_grade=Decimal(c.get('current_grade', '-1')),
             trend=c.get('trend'),
             teacher_name=c.get('teacher_name', ''),
-            teacher_email=c.get('teacher_email') or None,
+            teacher_email=c.get('teacher_email') or '',
             start_date=c['start_date'],
             end_date=c['end_date'],
+            exceptions=c.get('exceptions', ''),
             course_group_id=course_group_remap[c['course_group']],
         )
         course_remap[c['id']] = instance.pk
@@ -457,7 +586,7 @@ def _bulk_import_example_schedule(data, user):
         category_remap[cat['id']] = instance.pk
 
     # --- MaterialGroup ---
-    for mg in data.get('material_groups', []):
+    for mg in _resolve_top_level_resource_groups(data):
         instance = MaterialGroup.objects.create(
             title=mg['title'],
             shown_on_calendar=mg.get('shown_on_calendar', True),
@@ -469,14 +598,15 @@ def _bulk_import_example_schedule(data, user):
     # --- Material (with M2M courses + legacy details→notes) ---
     MaterialCourseThrough = Material.courses.through
     m2m_rows = []
-    for m in data.get('materials', []):
+    for m in _resolve_top_level_resources(data):
+        raw_group = m['resource_group'] if 'resource_group' in m else m['material_group']
         instance = Material.objects.create(
             title=m['title'],
             status=m.get('status', enums.OWNED),
             condition=m.get('condition', enums.BRAND_NEW),
             website=m.get('website') or None,
             price=m.get('price', ''),
-            material_group_id=material_group_remap[m['material_group']],
+            material_group_id=material_group_remap[raw_group],
         )
         material_remap[m['id']] = instance.pk
         for course_id in [course_remap[c] for c in m.get('courses', [])]:
@@ -484,11 +614,23 @@ def _bulk_import_example_schedule(data, user):
 
         legacy_content = _extract_legacy_notes(m, legacy_field='details')
         if legacy_content:
-            note = Note.objects.create(title='', content=legacy_content, user=user, example_schedule=True)
-            note.resources.add(instance)
+            _create_note_from_payload(
+                _build_legacy_note_payload(legacy_content, resource_id=instance.pk),
+                user, example_schedule=True, section='materials', row_id=m['id'])
 
     if m2m_rows:
         MaterialCourseThrough.objects.bulk_create(m2m_rows)
+
+    # --- ExternalCalendar ---
+    for ec in data.get('external_calendars', []):
+        ExternalCalendar.objects.create(
+            title=ec['title'],
+            url=ec['url'],
+            color=ec.get('color', '#000000'),
+            shown_on_calendar=ec.get('shown_on_calendar', True),
+            example_schedule=True,
+            user=user,
+        )
 
     # --- Event ---
     for e in data.get('events', []):
@@ -501,6 +643,8 @@ def _bulk_import_example_schedule(data, user):
             priority=e.get('priority', 50),
             url=e.get('url') or None,
             owner_id=e.get('owner_id') or None,
+            recurrence_rule=e.get('recurrence_rule'),
+            exception_dates=e.get('exception_dates'),
             example_schedule=True,
             user=user,
         )
@@ -526,8 +670,9 @@ def _bulk_import_example_schedule(data, user):
         )
         instance.save()
         homework_remap[h['id']] = instance.pk
-        hw_material_m2m.append((instance.pk, [material_remap[m] for m in h.get('materials', [])]))
-        hw_legacy_notes.append((instance, legacy_notes_content))
+        hw_resources_field = h['resources'] if 'resources' in h else h.get('materials', [])
+        hw_material_m2m.append((instance.pk, [material_remap[m] for m in hw_resources_field]))
+        hw_legacy_notes.append((instance, legacy_notes_content, h['id']))
 
     HomeworkMaterialThrough = Homework.materials.through
     hw_m2m_rows = []
@@ -537,19 +682,19 @@ def _bulk_import_example_schedule(data, user):
     if hw_m2m_rows:
         HomeworkMaterialThrough.objects.bulk_create(hw_m2m_rows)
 
-    for instance, legacy_content in hw_legacy_notes:
+    for instance, legacy_content, row_id in hw_legacy_notes:
         if legacy_content:
-            note = Note.objects.create(title='', content=legacy_content, user=user, example_schedule=True)
-            note.homework.add(instance)
+            _create_note_from_payload(
+                _build_legacy_note_payload(legacy_content, homework_id=instance.pk),
+                user, example_schedule=True, section='homework', row_id=row_id)
 
     # --- Reminder (individual save for start_of_range computation) ---
     for r in data.get('reminders', []):
         instance = Reminder(
-            title=r['title'],
             message=r.get('message', ''),
             offset=r.get('offset', 30),
             offset_type=r.get('offset_type', enums.MINUTES),
-            type=r.get('type', enums.POPUP),
+            type=r.get('type', enums.PUSH),
             sent=r.get('sent', False),
             dismissed=r.get('dismissed', False),
             homework_id=homework_remap[r['homework']] if r.get('homework') else None,
@@ -559,45 +704,55 @@ def _bulk_import_example_schedule(data, user):
         )
         instance.save()
 
-    # --- Note (with M2M links) ---
-    NoteHwThrough = Note.homework.through
-    NoteEventThrough = Note.events.through
-    NoteResourceThrough = Note.resources.through
-    hw_rows, event_rows, resource_rows = [], [], []
-    for n in data.get('notes', []):
-        note = Note.objects.create(
-            title=n.get('title', ''),
-            content=n.get('content'),
-            example_schedule=True,
-            user=user,
-        )
-        for hw_id in n.get('homework', []):
-            if hw_id in homework_remap:
-                hw_rows.append(NoteHwThrough(note_id=note.pk, homework_id=homework_remap[hw_id]))
-        for e_id in n.get('events', []):
-            if e_id in event_remap:
-                event_rows.append(NoteEventThrough(note_id=note.pk, event_id=event_remap[e_id]))
-        for m_id in n.get('resources', []):
-            if m_id in material_remap:
-                resource_rows.append(NoteResourceThrough(note_id=note.pk, material_id=material_remap[m_id]))
-
-    if hw_rows:
-        NoteHwThrough.objects.bulk_create(hw_rows)
-    if event_rows:
-        NoteEventThrough.objects.bulk_create(event_rows)
-    if resource_rows:
-        NoteResourceThrough.objects.bulk_create(resource_rows)
+    notes = data.get('notes', [])
+    if notes:
+        _import_notes(notes, user, homework_remap, event_remap, material_remap, example_schedule=True)
 
     metricutils.increment("user.import.schedule")
 
     logger.info(
         f"Bulk imported example schedule: {len(course_group_remap)} course groups, "
         f"{len(course_remap)} courses, {len(data.get('course_schedules', []))} schedules, "
-        f"{len(category_remap)} categories, {len(material_group_remap)} material groups, "
-        f"{len(material_remap)} materials, {len(event_remap)} events, "
+        f"{len(category_remap)} categories, {len(material_group_remap)} resource groups, "
+        f"{len(material_remap)} resources, {len(data.get('external_calendars', []))} external calendars, "
+        f"{len(event_remap)} events, "
         f"{len(homework_remap)} homework, {len(data.get('reminders', []))} reminders, "
         f"{len(data.get('notes', []))} notes"
     )
+
+
+def _resolve_top_level_resources(data):
+    """
+    Read the top-level resources list. `resources` is the authoritative key; `materials` is a
+    permanent key-based alias. Both present is invalid.
+    """
+    has_resources = 'resources' in data
+    has_materials = 'materials' in data
+
+    if has_resources and has_materials:
+        raise ValidationError("Provide either 'resources' or 'materials', not both.")
+    if has_resources:
+        return data.get('resources', []) or []
+    if has_materials:
+        return data.get('materials', []) or []
+    return []
+
+
+def _resolve_top_level_resource_groups(data):
+    """
+    Read the top-level resource_groups list. `resource_groups` is the authoritative key;
+    `material_groups` is a permanent key-based alias. Both present is invalid.
+    """
+    has_resource_groups = 'resource_groups' in data
+    has_material_groups = 'material_groups' in data
+
+    if has_resource_groups and has_material_groups:
+        raise ValidationError("Provide either 'resource_groups' or 'material_groups', not both.")
+    if has_resource_groups:
+        return data.get('resource_groups', []) or []
+    if has_material_groups:
+        return data.get('material_groups', []) or []
+    return []
 
 
 @transaction.atomic
@@ -609,6 +764,17 @@ def import_user(request, data, example_schedule=False):
     :param request: The request performing the import.
     :param data: The data that will be imported for the user.
     """
+    if not isinstance(data, dict):
+        raise ValidationError("Import payload must be a JSON object.")
+
+    materials = _resolve_top_level_resources(data)
+    data['materials'] = materials
+
+    material_groups = _resolve_top_level_resource_groups(data)
+    data['material_groups'] = material_groups
+
+    _validate_section_ids(data)
+
     external_calendars = data.get('external_calendars', [])
     external_calendar_count = _import_external_calendars(external_calendars, request.user,
                                                          example_schedule) if external_calendars else 0
@@ -625,11 +791,12 @@ def import_user(request, data, example_schedule=False):
     categories = data.get('categories', [])
     category_remap = _import_categories(categories, request, course_remap) if categories else {}
 
+    _ensure_courses_have_categories(course_remap)
+
     material_groups = data.get('material_groups', [])
     material_group_remap = _import_material_groups(material_groups, request.user,
                                                    example_schedule) if material_groups else {}
 
-    materials = data.get('materials', [])
     material_remap = _import_materials(materials, material_group_remap, course_remap, request.user,
                                        example_schedule) if materials else {}
 
@@ -647,6 +814,10 @@ def import_user(request, data, example_schedule=False):
     notes_count = _import_notes(notes, request.user, homework_remap, event_remap, material_remap,
                                 example_schedule) if notes else 0
 
+    for course_id in set(course_remap.values()):
+        taskutils.safe_apply_async(recalculate_category_grades_for_course,
+            args=(course_id,), priority=settings.CELERY_PRIORITY_LOW)
+
     metricutils.increment("user.import.schedule")
 
     return (external_calendar_count, len(course_group_remap), len(course_remap), course_schedules_count,
@@ -657,7 +828,6 @@ def import_user(request, data, example_schedule=False):
 def _shift_datetime_to_target_date(original_dt, target_date, user_tz, all_day=False):
     """
     Shift a datetime to a new target date while preserving the local wall-clock time.
-    Uses pytz to handle DST transitions automatically.
 
     For all-day events, wall-clock time is meaningless (the fixture's stored hour is an
     artifact of whichever timezone authored it), so midnight in the user's timezone is
@@ -665,24 +835,21 @@ def _shift_datetime_to_target_date(original_dt, target_date, user_tz, all_day=Fa
 
     :param original_dt: The original aware datetime (in UTC)
     :param target_date: The target date to shift to
-    :param user_tz: The user's pytz timezone
+    :param user_tz: The user's ZoneInfo timezone
     :param all_day: If True, use midnight instead of preserving wall-clock time
     :return: New aware datetime in UTC with same local time on target date
     """
     if all_day:
-        naive_target = datetime.datetime(
-            target_date.year, target_date.month, target_date.day,
-            0, 0, 0, 0
-        )
-    else:
-        local_dt = original_dt.astimezone(user_tz)
-        naive_target = datetime.datetime(
-            target_date.year, target_date.month, target_date.day,
-            local_dt.hour, local_dt.minute, 0, 0
-        )
+        return local_midnight_as_utc(target_date, user_tz)
 
-    aware_target = user_tz.localize(naive_target)
-    return aware_target.astimezone(pytz.UTC)
+    local_dt = original_dt.astimezone(user_tz)
+    naive_target = datetime.datetime(
+        target_date.year, target_date.month, target_date.day,
+        local_dt.hour, local_dt.minute, 0, 0
+    )
+
+    aware_target = naive_target.replace(tzinfo=user_tz)
+    return aware_target.astimezone(datetime.timezone.utc)
 
 
 def _get_most_recent_course_occurrence_start(reminder):
@@ -695,31 +862,30 @@ def _get_most_recent_course_occurrence_start(reminder):
     if not course_schedules:
         return None
 
-    user_tz = pytz.timezone(course.get_user().settings.time_zone)
+    user_tz = ZoneInfo(course.get_user().settings.time_zone)
     now = datetime.datetime.now(user_tz)
     today = now.date()
 
-    exceptions = reminder._parse_exceptions()
+    exceptions = get_course_exceptions(course)
     day = min(today, course.end_date)
-    day_names = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
 
     while day >= course.start_date:
         if day in exceptions:
             day -= datetime.timedelta(days=1)
             continue
 
-        weekday = enums.PYTHON_TO_HELIUM_DAY_OF_WEEK[day.weekday()]
+        # Multiple schedules can meet the same day (lecture + lab, or a cycle-day slot) — take the latest.
+        candidates = []
+        for course_schedule in course_schedules:
+            for start_time, _end_time in coursescheduleservice.schedule_meeting_times_for_day(
+                    course_schedule, day, exceptions):
+                local_start = datetime.datetime.combine(day, start_time).replace(tzinfo=user_tz)
 
-        active_schedule = next(
-            (s for s in course_schedules if s.days_of_week[weekday] == "1"),
-            None,
-        )
-        if active_schedule:
-            start_time = getattr(active_schedule, f'{day_names[weekday]}_start_time')
-            local_start = user_tz.localize(datetime.datetime.combine(day, start_time))
+                if local_start <= now:
+                    candidates.append(local_start)
 
-            if local_start <= now:
-                return local_start.astimezone(pytz.utc)
+        if candidates:
+            return max(candidates).astimezone(datetime.timezone.utc)
 
         day -= datetime.timedelta(days=1)
 
@@ -727,7 +893,7 @@ def _get_most_recent_course_occurrence_start(reminder):
 
 
 def _adjust_schedule_relative_to(user, adjust_month):
-    user_tz = pytz.timezone(user.settings.time_zone)
+    user_tz = ZoneInfo(user.settings.time_zone)
     timezone.activate(user_tz)
 
     now = timezone.now().astimezone(user_tz)
@@ -738,109 +904,111 @@ def _adjust_schedule_relative_to(user, adjust_month):
         adjusted_year -= 1
 
     try:
-        adjusted_month = now.replace(year=adjusted_year, month=adjusted_month, day=1, hour=0, minute=0, second=0,
-                                     microsecond=0)
-        days_ahead = 0 - adjusted_month.weekday()
-        if days_ahead < 0:
-            days_ahead += 7
-        first_monday = adjusted_month + datetime.timedelta(days_ahead)
-        first_monday_date = first_monday.date()
+        # Savepoint so a failure here can't poison import_example_schedule's outer transaction.
+        with transaction.atomic():
+            adjusted_month = now.replace(year=adjusted_year, month=adjusted_month, day=1, hour=0, minute=0, second=0,
+                                         microsecond=0)
+            days_ahead = 0 - adjusted_month.weekday()
+            if days_ahead < 0:
+                days_ahead += 7
+            first_monday = adjusted_month + datetime.timedelta(days_ahead)
+            first_monday_date = first_monday.date()
 
-        logger.info(f'Adjusting schedule relative to new month: {adjusted_month}')
-        logger.info(f'Start of week adjusted ahead {days_ahead} days')
-        logger.info(f'First Monday set to {first_monday}')
+            logger.info(f'Adjusting schedule relative to new month: {adjusted_month}')
+            logger.info(f'Start of week adjusted ahead {days_ahead} days')
+            logger.info(f'First Monday set to {first_monday}')
 
-        for course_group in (CourseGroup.objects.for_user(user.pk)
-                .filter(example_schedule=True).iterator()):
-            delta = (course_group.end_date - course_group.start_date).days
-            CourseGroup.objects.filter(pk=course_group.pk).update(
-                start_date=first_monday_date,
-                end_date=first_monday_date + datetime.timedelta(days=delta))
+            for course_group in (CourseGroup.objects.for_user(user.pk)
+                    .filter(example_schedule=True).iterator()):
+                delta = (course_group.end_date - course_group.start_date).days
+                CourseGroup.objects.filter(pk=course_group.pk).update(
+                    start_date=first_monday_date,
+                    end_date=first_monday_date + datetime.timedelta(days=delta))
 
-        homework_to_update = []
-        for homework in (Homework.objects.for_user(user.pk)
-                .filter(course__course_group__example_schedule=True)
-                .select_related('course')):
-            course = homework.course
-            start_delta = (homework.start.date() - course.start_date).days
-            end_delta = (homework.end.date() - course.start_date).days
-            target_start_date = first_monday_date + datetime.timedelta(days=start_delta)
-            target_end_date = first_monday_date + datetime.timedelta(days=end_delta)
+            homework_to_update = []
+            for homework in (Homework.objects.for_user(user.pk)
+                    .filter(course__course_group__example_schedule=True)
+                    .select_related('course')):
+                course = homework.course
+                start_delta = (homework.start.date() - course.start_date).days
+                end_delta = (homework.end.date() - course.start_date).days
+                target_start_date = first_monday_date + datetime.timedelta(days=start_delta)
+                target_end_date = first_monday_date + datetime.timedelta(days=end_delta)
 
-            homework.start = _shift_datetime_to_target_date(homework.start, target_start_date, user_tz,
-                                                             all_day=homework.all_day)
-            homework.end = _shift_datetime_to_target_date(homework.end, target_end_date, user_tz,
-                                                           all_day=homework.all_day)
-            homework_to_update.append(homework)
+                homework.start = _shift_datetime_to_target_date(homework.start, target_start_date, user_tz,
+                                                                 all_day=homework.all_day)
+                homework.end = _shift_datetime_to_target_date(homework.end, target_end_date, user_tz,
+                                                               all_day=homework.all_day)
+                homework_to_update.append(homework)
 
-        if homework_to_update:
-            Homework.objects.bulk_update(homework_to_update, ['start', 'end'])
-            hw_ids_with_reminders = set(
-                Reminder.objects.filter(homework__in=[h.pk for h in homework_to_update])
-                .values_list('homework_id', flat=True).distinct()
-            )
-            for homework in homework_to_update:
-                if homework.pk in hw_ids_with_reminders:
-                    adjust_reminder_times(homework.pk, homework.calendar_item_type)
+            if homework_to_update:
+                Homework.objects.bulk_update(homework_to_update, ['start', 'end'])
+                hw_ids_with_reminders = set(
+                    Reminder.objects.filter(homework__in=[h.pk for h in homework_to_update])
+                    .values_list('homework_id', flat=True).distinct()
+                )
+                for homework in homework_to_update:
+                    if homework.pk in hw_ids_with_reminders:
+                        adjust_reminder_times(homework.pk, homework.calendar_item_type)
 
-        first_event_start = Event.objects.for_user(user.pk).filter(example_schedule=True).first().start
+            first_event_start = Event.objects.for_user(user.pk).filter(example_schedule=True).first().start
 
-        first_event_month = first_event_start.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        days_ahead = 0 - first_event_month.weekday()
-        if days_ahead < 0:
-            days_ahead += 7
-        first_event_monday = first_event_month + datetime.timedelta(days_ahead)
-        events_delta = (first_monday - first_event_monday).days
+            first_event_month = first_event_start.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            days_ahead = 0 - first_event_month.weekday()
+            if days_ahead < 0:
+                days_ahead += 7
+            first_event_monday = first_event_month + datetime.timedelta(days_ahead)
+            events_delta = (first_monday - first_event_monday).days
 
-        events_to_update = []
-        for event in (Event.objects.for_user(user.pk)
-                .filter(example_schedule=True)):
-            start_delta = (event.start.date() - first_monday.date()).days + events_delta
-            end_delta = (event.end.date() - first_monday.date()).days + events_delta
-            target_start_date = first_monday_date + datetime.timedelta(days=start_delta)
-            target_end_date = first_monday_date + datetime.timedelta(days=end_delta)
+            events_to_update = []
+            for event in (Event.objects.for_user(user.pk)
+                    .filter(example_schedule=True)):
+                start_delta = (event.start.date() - first_monday.date()).days + events_delta
+                end_delta = (event.end.date() - first_monday.date()).days + events_delta
+                target_start_date = first_monday_date + datetime.timedelta(days=start_delta)
+                target_end_date = first_monday_date + datetime.timedelta(days=end_delta)
 
-            event.start = _shift_datetime_to_target_date(event.start, target_start_date, user_tz,
-                                                          all_day=event.all_day)
-            event.end = _shift_datetime_to_target_date(event.end, target_end_date, user_tz,
-                                                        all_day=event.all_day)
-            events_to_update.append(event)
+                event.start = _shift_datetime_to_target_date(event.start, target_start_date, user_tz,
+                                                              all_day=event.all_day)
+                event.end = _shift_datetime_to_target_date(event.end, target_end_date, user_tz,
+                                                            all_day=event.all_day)
+                events_to_update.append(event)
 
-        if events_to_update:
-            Event.objects.bulk_update(events_to_update, ['start', 'end'])
-            event_ids_with_reminders = set(
-                Reminder.objects.filter(event__in=[e.pk for e in events_to_update])
-                .values_list('event_id', flat=True).distinct()
-            )
-            for event in events_to_update:
-                if event.pk in event_ids_with_reminders:
-                    adjust_reminder_times(event.pk, event.calendar_item_type)
+            if events_to_update:
+                Event.objects.bulk_update(events_to_update, ['start', 'end'])
+                event_ids_with_reminders = set(
+                    Reminder.objects.filter(event__in=[e.pk for e in events_to_update])
+                    .values_list('event_id', flat=True).distinct()
+                )
+                for event in events_to_update:
+                    if event.pk in event_ids_with_reminders:
+                        adjust_reminder_times(event.pk, event.calendar_item_type)
 
-        for course in (Course.objects.for_user(user.pk)
-                .filter(course_group__example_schedule=True).iterator()):
-            delta = (course.end_date - course.start_date).days
-            Course.objects.filter(pk=course.pk).update(
-                start_date=first_monday_date,
-                end_date=first_monday_date + datetime.timedelta(days=delta))
+            for course in (Course.objects.for_user(user.pk)
+                    .filter(course_group__example_schedule=True).iterator()):
+                delta = (course.end_date - course.start_date).days
+                Course.objects.filter(pk=course.pk).update(
+                    start_date=first_monday_date,
+                    end_date=first_monday_date + datetime.timedelta(days=delta))
 
-            coursescheduleservice.clear_cached_course_schedule(course)
+                coursescheduleservice.clear_cached_course_schedule(course)
 
-        for reminder in (Reminder.objects
-                .filter(course__isnull=False, sent=True, course__course_group__example_schedule=True, user=user)
-                .select_related('user', 'user__settings', 'course', 'course__course_group')
-                .prefetch_related('course__schedules')
-                .iterator()):
-            past_start = _get_most_recent_course_occurrence_start(reminder)
-            if past_start:
-                offset_delta = datetime.timedelta(
-                    **{enums.REMINDER_OFFSET_TYPE_CHOICES[reminder.offset_type][1]: int(reminder.offset)})
-                Reminder.objects.filter(pk=reminder.pk).update(
-                    start_of_range=past_start - offset_delta)
+            for reminder in (Reminder.objects
+                    .filter(course__isnull=False, sent=True, course__course_group__example_schedule=True, user=user)
+                    .select_related('user', 'user__settings', 'course', 'course__course_group')
+                    .prefetch_related('course__schedules')
+                    .iterator(chunk_size=2000)):
+                past_start = _get_most_recent_course_occurrence_start(reminder)
+                if past_start:
+                    offset_delta = datetime.timedelta(
+                        **{enums.REMINDER_OFFSET_TYPE_CHOICES[reminder.offset_type][1]: int(reminder.offset)})
+                    Reminder.objects.filter(pk=reminder.pk).update(
+                        start_of_range=past_start - offset_delta)
 
-            reminderservice.create_next_repeating_reminder(reminder)
+                reminderservice.create_next_repeating_reminder(reminder)
 
-        logger.info(
-            f'Dates adjusted on imported example schedule relative to the start of the month for new user {user.pk}')
+            logger.info(
+                f'Dates adjusted on imported example schedule relative to the start of the month for new user {user.pk}')
     except Exception:
         logger.error("An error occurred adjusting example schedule dates.", exc_info=True)
 
@@ -854,23 +1022,23 @@ def import_example_schedule(user):
     try:
         data = json.loads(json_str)
 
-        with _suppress_post_save_signals():
+        with transaction.atomic():
             _bulk_import_example_schedule(data, user)
 
-        _adjust_schedule_relative_to(user, -1)
+            _adjust_schedule_relative_to(user, -1)
 
-        for category_id in Category.objects.for_user(user.pk).values_list('pk', flat=True):
-            gradingservice.recalculate_category_grade(category_id)
+            for category_id in Category.objects.for_user(user.pk).values_list('pk', flat=True):
+                gradingservice.recalculate_category_grade(category_id)
 
-        course_group_ids = set()
-        for course in (Course.objects.for_user(user.pk)
-                .filter(course_group__example_schedule=True)
-                .select_related('course_group')):
-            gradingservice.recalculate_course_grade(course.pk)
-            course_group_ids.add(course.course_group_id)
+            course_group_ids = set()
+            for course in (Course.objects.for_user(user.pk)
+                    .filter(course_group__example_schedule=True)
+                    .select_related('course_group')):
+                gradingservice.recalculate_course_grade(course.pk)
+                course_group_ids.add(course.course_group_id)
 
-        for course_group_id in course_group_ids:
-            gradingservice.recalculate_course_group_grade(course_group_id)
+            for course_group_id in course_group_ids:
+                gradingservice.recalculate_course_group_grade(course_group_id)
     except ValueError:
         raise ValidationError({
             'details': 'Invalid JSON.'

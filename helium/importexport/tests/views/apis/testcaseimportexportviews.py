@@ -1,29 +1,27 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 import json
-import logging
 import os
+import tempfile
 from unittest import mock
+from zoneinfo import ZoneInfo
 
-import pytz
 from dateutil.relativedelta import relativedelta
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
+from helium.common import enums
 from helium.feed.models import ExternalCalendar
 from helium.feed.tests.helpers import externalcalendarhelper
 from helium.planner.models import CourseGroup, Course, CourseSchedule, Category, MaterialGroup, Material, Event, \
     Homework, Reminder, Note
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, categoryhelper, \
     materialgrouphelper, materialhelper, eventhelper, homeworkhelper, attachmenthelper, reminderhelper
-
-logger = logging.getLogger(__name__)
 
 
 class TestCaseImportExportViews(APITestCase):
@@ -57,7 +55,7 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(response1.status_code, status.HTTP_200_OK)
         self.assertEqual(
             {'external_calendars': 1, 'course_groups': 2, 'courses': 2, 'course_schedules': 2, 'categories': 2,
-             'material_groups': 1, 'materials': 1, 'events': 2, 'homework': 2, 'reminders': 2, 'notes': 0}, response1.data)
+             'resource_groups': 1, 'resources': 1, 'events': 2, 'homework': 2, 'reminders': 2, 'notes': 0}, response1.data)
         # We are intentionally uploading this file twice so that, in the case of unit tests, the key IDs do not line
         # up and the remapping is properly tested
         with open(os.path.join(os.path.dirname(__file__), os.path.join('../../resources', 'sample.json'))) as fp:
@@ -72,7 +70,7 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(response2.status_code, status.HTTP_200_OK)
         self.assertEqual(
             {'external_calendars': 1, 'course_groups': 2, 'courses': 2, 'course_schedules': 2, 'categories': 2,
-             'material_groups': 1, 'materials': 1, 'events': 2, 'homework': 2, 'reminders': 2, 'notes': 0}, response2.data)
+             'resource_groups': 1, 'resources': 1, 'events': 2, 'homework': 2, 'reminders': 2, 'notes': 0}, response2.data)
         external_calendars = ExternalCalendar.objects.all()
         course_groups = CourseGroup.objects.all()
         courses = Course.objects.all()
@@ -176,7 +174,7 @@ class TestCaseImportExportViews(APITestCase):
         materialhelper.verify_material_matches_data(self, materials[1],
                                                     {'title': '📘 Test Material', 'status': 3, 'condition': 7,
                                                      'website': 'http://www.material.com', 'price': '9.99',
-                                                     'details': 'Return by 7/1',  # Legacy field preserved on import
+                                                     'details': 'Return by 7/1',
                                                      'material_group': material_groups[1].pk, 'courses': []})
         # Verify legacy 'details' was converted to Note
         self.assertTrue(materials[1].notes_set.exists())
@@ -229,17 +227,81 @@ class TestCaseImportExportViews(APITestCase):
         reminderhelper.verify_reminder_matches_data(self, reminders[2], {'id': 1, 'title': 'Test Homework Reminder',
                                                                          'message': 'You need to do something now.',
                                                                          'start_of_range': '2017-05-08T15:45:00Z',
-                                                                         'offset': 15, 'offset_type': 0, 'type': 2,
+                                                                         'offset': 15, 'offset_type': 0, 'type': 3,
                                                                          'sent': False, 'dismissed': False,
                                                                          'homework': homework[0].pk,
                                                                          'event': None, 'user': user.pk})
         reminderhelper.verify_reminder_matches_data(self, reminders[3], {'id': 3, 'title': 'Test Homework Reminder',
                                                                          'message': 'You need to do something now.',
                                                                          'start_of_range': '2017-05-08T15:45Z',
-                                                                         'offset': 15, 'offset_type': 0, 'type': 2,
+                                                                         'offset': 15, 'offset_type': 0, 'type': 3,
                                                                          'sent': False, 'dismissed': False,
                                                                          'homework': homework[2].pk,
                                                                          'event': None, 'user': user.pk})
+
+    def test_import_blocks_template_and_provisions_uncategorized(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        import_data = {
+            'course_groups': [{
+                'id': 1, 'title': 'Test Group', 'start_date': '2024-01-01', 'end_date': '2024-05-01',
+                'shown_on_calendar': True, 'overall_grade': '-1', 'user': 1,
+            }],
+            'courses': [{
+                'id': 1, 'title': 'Test Course', 'room': '', 'credits': '3.00', 'color': '#4986e7',
+                'website': '', 'is_online': False, 'current_grade': '-1', 'teacher_name': '',
+                'teacher_email': '', 'start_date': '2024-01-01', 'end_date': '2024-05-01', 'course_group': 1,
+                'template': 0,
+            }],
+            'categories': [],
+        }
+
+        # WHEN
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
+            json.dump(import_data, f)
+            f.flush()
+            with open(f.name, 'rb') as fp:
+                response = self.client.post(reverse('importexport_import'), {'file[]': [fp]})
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        course = Course.objects.get(title='Test Course')
+        categories = Category.objects.filter(course=course)
+        self.assertEqual(categories.count(), 1)
+        self.assertEqual(categories.first().title, 'Uncategorized')
+
+    def test_import_course_with_categories_gets_no_uncategorized(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        import_data = {
+            'course_groups': [{
+                'id': 1, 'title': 'Test Group', 'start_date': '2024-01-01', 'end_date': '2024-05-01',
+                'shown_on_calendar': True, 'overall_grade': '-1', 'user': 1,
+            }],
+            'courses': [{
+                'id': 1, 'title': 'Test Course', 'room': '', 'credits': '3.00', 'color': '#4986e7',
+                'website': '', 'is_online': False, 'current_grade': '-1', 'teacher_name': '',
+                'teacher_email': '', 'start_date': '2024-01-01', 'end_date': '2024-05-01', 'course_group': 1,
+            }],
+            'categories': [{
+                'id': 1, 'title': 'Homework', 'weight': '0.00', 'average_grade': '-1',
+                'grade_by_weight': '0', 'color': '#4986e7', 'course': 1,
+            }],
+        }
+
+        # WHEN
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
+            json.dump(import_data, f)
+            f.flush()
+            with open(f.name, 'rb') as fp:
+                response = self.client.post(reverse('importexport_import'), {'file[]': [fp]})
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        course = Course.objects.get(title='Test Course')
+        categories = Category.objects.filter(course=course)
+        self.assertEqual(categories.count(), 1)
+        self.assertEqual(categories.first().title, 'Homework')
 
     def test_import_invalid_json(self):
         # GIVEN
@@ -269,6 +331,48 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(Homework.objects.count(), 0)
         self.assertEqual(Reminder.objects.count(), 0)
 
+    def test_import_multiple_files_rejected(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        sample_path = os.path.join(os.path.dirname(__file__), os.path.join('../../resources', 'sample.json'))
+
+        # WHEN
+        with open(sample_path) as fp1, open(sample_path) as fp2:
+            data = {
+                'file[]': [fp1, fp2]
+            }
+            response = self.client.post(
+                reverse('importexport_import'),
+                data)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['details'], 'Upload exactly one file per request.')
+        self.assertEqual(ExternalCalendar.objects.count(), 0)
+        self.assertEqual(CourseGroup.objects.count(), 0)
+        self.assertEqual(Course.objects.count(), 0)
+        self.assertEqual(CourseSchedule.objects.count(), 0)
+        self.assertEqual(Category.objects.count(), 0)
+        self.assertEqual(MaterialGroup.objects.count(), 0)
+        self.assertEqual(Material.objects.count(), 0)
+        self.assertEqual(Event.objects.count(), 0)
+        self.assertEqual(Homework.objects.count(), 0)
+        self.assertEqual(Reminder.objects.count(), 0)
+
+    def test_import_no_files_rejected(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self.client.post(
+            reverse('importexport_import'),
+            {},
+            format='multipart')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['details'], 'Upload exactly one file per request.')
+
     def test_import_invalid_relationships(self):
         # GIVEN
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -284,10 +388,8 @@ class TestCaseImportExportViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('course', response.data['homework'][1])
-        self.assertIn('may not be null', response.data['homework'][1]['course'][0])
-        self.assertIn('materials', response.data['homework'][1])
-        self.assertIn('object does not exist', response.data['homework'][1]['materials'][0])
+        self.assertIn('homework', response.data)
+        self.assertIn('Unresolved `course`', str(response.data['homework']))
         self.assertEqual(ExternalCalendar.objects.count(), 0)
         self.assertEqual(CourseGroup.objects.count(), 0)
         self.assertEqual(Course.objects.count(), 0)
@@ -317,7 +419,7 @@ class TestCaseImportExportViews(APITestCase):
         course_schedule2 = courseschedulehelper.given_course_schedule_exists(course2)
         courseschedulehelper.given_course_schedule_exists(course3)
         category1 = categoryhelper.given_category_exists(course1, title='Uncategorized')
-        category2 = categoryhelper.given_category_exists(course2)
+        category2 = categoryhelper.given_category_exists(course2, weight=100)
         category3 = categoryhelper.given_category_exists(course3)
         material_group1 = materialgrouphelper.given_material_group_exists(user1)
         material_group2 = materialgrouphelper.given_material_group_exists(user2)
@@ -356,6 +458,276 @@ class TestCaseImportExportViews(APITestCase):
         homeworkhelper.verify_homework_matches_data(self, homework1, data['homework'][0])
         homeworkhelper.verify_homework_matches_data(self, homework2, data['homework'][1])
         reminderhelper.verify_reminder_matches_data(self, reminder, data['reminders'][0])
+        # Computed, annotation-backed summary fields are exported but derived read-only, so they are
+        # not covered by the verify_*_matches_data helpers; assert them directly to ensure the export
+        # reports real values rather than silently defaulting to 0/False
+        self.assertEqual(data['courses'][0]['num_homework'], 1)
+        self.assertEqual(data['courses'][0]['num_homework_completed'], 1)
+        self.assertEqual(data['courses'][0]['num_homework_graded'], 1)
+        self.assertFalse(data['courses'][0]['has_weighted_grading'])
+        self.assertEqual(data['courses'][1]['num_homework'], 1)
+        self.assertEqual(data['courses'][1]['num_homework_completed'], 0)
+        self.assertEqual(data['courses'][1]['num_homework_graded'], 0)
+        self.assertTrue(data['courses'][1]['has_weighted_grading'])
+        self.assertEqual(data['course_groups'][0]['num_homework'], 1)
+        self.assertEqual(data['course_groups'][0]['num_homework_completed'], 1)
+        self.assertEqual(data['course_groups'][0]['num_homework_graded'], 1)
+        self.assertEqual(data['course_groups'][1]['num_homework'], 1)
+        self.assertEqual(data['course_groups'][1]['num_homework_completed'], 0)
+        self.assertEqual(data['course_groups'][1]['num_homework_graded'], 0)
+        self.assertEqual(data['categories'][0]['num_homework'], 1)
+        self.assertEqual(data['categories'][0]['num_homework_completed'], 1)
+        self.assertEqual(data['categories'][0]['num_homework_graded'], 1)
+        self.assertEqual(data['categories'][1]['num_homework'], 1)
+        self.assertEqual(data['categories'][1]['num_homework_completed'], 0)
+        self.assertEqual(data['categories'][1]['num_homework_graded'], 0)
+
+    def test_export_import_preserves_event_recurrence(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        eventhelper.given_event_exists(
+            user,
+            title='♻️ Recurring Event',
+            recurrence_rule='FREQ=WEEKLY;BYDAY=MO,WE,FR',
+            exception_dates=['2017-05-15T12:00:00Z', '2017-05-22T12:00:00Z'],
+        )
+
+        # WHEN
+        export_response = self.client.get(reverse('importexport_export'))
+        self.assertEqual(export_response.status_code, status.HTTP_200_OK)
+        export_data = json.loads(export_response.content.decode('utf-8'))
+
+        # THEN
+        self.assertEqual(len(export_data['events']), 1)
+        self.assertEqual(export_data['events'][0]['recurrence_rule'], 'FREQ=WEEKLY;BYDAY=MO,WE,FR')
+        self.assertEqual(
+            export_data['events'][0]['exception_dates'],
+            ['2017-05-15T12:00:00Z', '2017-05-22T12:00:00Z'],
+        )
+
+        # WHEN
+        upload_path = os.path.join(os.path.dirname(__file__), '..', '..', 'resources', '_rrule_roundtrip.json')
+        try:
+            with open(upload_path, 'w') as fp:
+                json.dump(export_data, fp)
+            with open(upload_path) as fp:
+                import_response = self.client.post(reverse('importexport_import'), {'file[]': [fp]})
+        finally:
+            if os.path.exists(upload_path):
+                os.remove(upload_path)
+
+        # THEN
+        self.assertEqual(import_response.status_code, status.HTTP_200_OK)
+        events = Event.objects.filter(user=user).order_by('pk')
+        self.assertEqual(events.count(), 2)
+        imported = events.last()
+        eventhelper.verify_event_matches_data(
+            self,
+            imported,
+            {
+                'title': '♻️ Recurring Event',
+                'all_day': False,
+                'show_end_time': True,
+                'start': '2017-05-08T12:00:00Z',
+                'end': '2017-05-08T14:00:00Z',
+                'priority': 75,
+                'owner_id': '12345',
+                'recurrence_rule': 'FREQ=WEEKLY;BYDAY=MO,WE,FR',
+                'exception_dates': ['2017-05-15T12:00:00Z', '2017-05-22T12:00:00Z'],
+                'user': user.pk,
+            },
+        )
+
+    def test_export_import_preserves_multiple_schedules_per_course(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        courseschedulehelper.given_course_schedule_exists(course, days_of_week='0101010')
+        courseschedulehelper.given_course_schedule_exists(course, days_of_week='0010100')
+
+        # WHEN
+        export_response = self.client.get(reverse('importexport_export'))
+        self.assertEqual(export_response.status_code, status.HTTP_200_OK)
+        export_data = json.loads(export_response.content.decode('utf-8'))
+
+        # THEN
+        self.assertEqual(len(export_data['course_schedules']), 2)
+
+        # WHEN
+        upload_path = os.path.join(os.path.dirname(__file__), '..', '..', 'resources', '_multi_schedule_roundtrip.json')
+        try:
+            with open(upload_path, 'w') as fp:
+                json.dump(export_data, fp)
+            with open(upload_path) as fp:
+                import_response = self.client.post(reverse('importexport_import'), {'file[]': [fp]})
+        finally:
+            if os.path.exists(upload_path):
+                os.remove(upload_path)
+
+        # THEN
+        self.assertEqual(import_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(import_response.data['course_schedules'], 2)
+        imported_course = Course.objects.exclude(pk=course.pk).get(course_group__user=user)
+        imported_schedules = CourseSchedule.objects.filter(course=imported_course).order_by('pk')
+        self.assertEqual(len(imported_schedules), 2)
+        self.assertEqual({s.days_of_week for s in imported_schedules}, {'0101010', '0010100'})
+
+    def test_export_import_preserves_cycle_schedule(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        courseschedulehelper.given_cycle_schedule_exists(
+            course, cycle_length=6, anchor_date=datetime.date(2026, 3, 2),
+            cycle_slots=[{'indices': [1, 3], 'start_time': '09:00:00', 'end_time': '09:50:00'}])
+
+        # WHEN
+        export_response = self.client.get(reverse('importexport_export'))
+        self.assertEqual(export_response.status_code, status.HTTP_200_OK)
+        export_data = json.loads(export_response.content.decode('utf-8'))
+
+        # THEN
+        self.assertEqual(len(export_data['course_schedules']), 1)
+        self.assertEqual(export_data['course_schedules'][0]['cycle_length'], 6)
+
+        # WHEN
+        upload = SimpleUploadedFile('roundtrip.json', json.dumps(export_data).encode(), content_type='application/json')
+        import_response = self.client.post(reverse('importexport_import'), {'file[]': [upload]})
+
+        # THEN
+        self.assertEqual(import_response.status_code, status.HTTP_200_OK)
+        imported_course = Course.objects.exclude(pk=course.pk).get(course_group__user=user)
+        imported = CourseSchedule.objects.get(course=imported_course)
+        self.assertEqual(imported.cycle_length, 6)
+        self.assertEqual(imported.anchor_date, datetime.date(2026, 3, 2))
+        self.assertEqual(imported.cycle_slots,
+                         [{'indices': [1, 3], 'start_time': '09:00:00', 'end_time': '09:50:00'}])
+
+    def test_export_import_preserves_week_based_schedule(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        courseschedulehelper.given_week_based_schedule_exists(
+            course, days_of_week='0100000', week_offset=1, anchor_date=datetime.date(2026, 3, 2))
+
+        # WHEN
+        export_response = self.client.get(reverse('importexport_export'))
+        self.assertEqual(export_response.status_code, status.HTTP_200_OK)
+        export_data = json.loads(export_response.content.decode('utf-8'))
+
+        # THEN
+        self.assertEqual(len(export_data['course_schedules']), 1)
+        self.assertTrue(export_data['course_schedules'][0]['is_week_based'])
+        self.assertEqual(export_data['course_schedules'][0]['week_offset'], 1)
+
+        # WHEN
+        upload = SimpleUploadedFile('roundtrip.json', json.dumps(export_data).encode(), content_type='application/json')
+        import_response = self.client.post(reverse('importexport_import'), {'file[]': [upload]})
+
+        # THEN
+        self.assertEqual(import_response.status_code, status.HTTP_200_OK)
+        imported_course = Course.objects.exclude(pk=course.pk).get(course_group__user=user)
+        imported = CourseSchedule.objects.get(course=imported_course)
+        self.assertTrue(imported.is_week_based)
+        self.assertEqual(imported.week_offset, 1)
+        self.assertEqual(imported.anchor_date, datetime.date(2026, 3, 2))
+
+    def test_export_import_preserves_schedule_date_window(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        schedule = courseschedulehelper.given_course_schedule_exists(course)
+        schedule.start_date = datetime.date(2026, 3, 9)
+        schedule.end_date = datetime.date(2026, 4, 24)
+        schedule.save()
+
+        # WHEN
+        export_response = self.client.get(reverse('importexport_export'))
+        self.assertEqual(export_response.status_code, status.HTTP_200_OK)
+        export_data = json.loads(export_response.content.decode('utf-8'))
+
+        # THEN
+        self.assertEqual(export_data['course_schedules'][0]['start_date'], '2026-03-09')
+        self.assertEqual(export_data['course_schedules'][0]['end_date'], '2026-04-24')
+
+        # WHEN
+        upload = SimpleUploadedFile('roundtrip.json', json.dumps(export_data).encode(), content_type='application/json')
+        import_response = self.client.post(reverse('importexport_import'), {'file[]': [upload]})
+
+        # THEN
+        self.assertEqual(import_response.status_code, status.HTTP_200_OK)
+        imported_course = Course.objects.exclude(pk=course.pk).get(course_group__user=user)
+        imported = CourseSchedule.objects.get(course=imported_course)
+        self.assertEqual(imported.start_date, datetime.date(2026, 3, 9))
+        self.assertEqual(imported.end_date, datetime.date(2026, 4, 24))
+
+    def test_export_import_preserves_schedule_template(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        schedule = courseschedulehelper.given_cycle_schedule_exists(course)
+        schedule.template = enums.AB_DAY
+        schedule.save()
+
+        # WHEN
+        export_response = self.client.get(reverse('importexport_export'))
+        self.assertEqual(export_response.status_code, status.HTTP_200_OK)
+        export_data = json.loads(export_response.content.decode('utf-8'))
+
+        # THEN
+        self.assertEqual(export_data['course_schedules'][0]['template'], enums.AB_DAY)
+
+        # WHEN
+        upload = SimpleUploadedFile('roundtrip.json', json.dumps(export_data).encode(), content_type='application/json')
+        import_response = self.client.post(reverse('importexport_import'), {'file[]': [upload]})
+
+        # THEN
+        self.assertEqual(import_response.status_code, status.HTTP_200_OK)
+        imported_course = Course.objects.exclude(pk=course.pk).get(course_group__user=user)
+        imported = CourseSchedule.objects.get(course=imported_course)
+        self.assertEqual(imported.template, enums.AB_DAY)
+        self.assertEqual(imported.cycle_length, 2)
+
+    def test_export_import_preserves_homework_completed_at(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        category = categoryhelper.given_category_exists(course)
+        homework = homeworkhelper.given_homework_exists(course, category=category, completed=True,
+                                                        current_grade='90/100')
+        original_completed_at = datetime.datetime(2017, 3, 1, 9, 30, tzinfo=datetime.timezone.utc)
+        Homework.objects.filter(pk=homework.pk).update(completed_at=original_completed_at)
+
+        # WHEN
+        export_response = self.client.get(reverse('importexport_export'))
+        self.assertEqual(export_response.status_code, status.HTTP_200_OK)
+        export_data = json.loads(export_response.content.decode('utf-8'))
+
+        # THEN
+        self.assertEqual(len(export_data['homework']), 1)
+        self.assertEqual(parse_datetime(export_data['homework'][0]['completed_at']), original_completed_at)
+
+        # WHEN
+        upload_path = os.path.join(os.path.dirname(__file__), '..', '..', 'resources', '_completed_at_roundtrip.json')
+        try:
+            with open(upload_path, 'w') as fp:
+                json.dump(export_data, fp)
+            with open(upload_path) as fp:
+                import_response = self.client.post(reverse('importexport_import'), {'file[]': [fp]})
+        finally:
+            if os.path.exists(upload_path):
+                os.remove(upload_path)
+
+        # THEN
+        self.assertEqual(import_response.status_code, status.HTTP_200_OK)
+        homework_qs = Homework.objects.for_user(user.pk).order_by('pk')
+        self.assertEqual(homework_qs.count(), 2)
+        self.assertEqual(homework_qs.last().completed_at, original_completed_at)
 
     def test_user_registration_imports_example_schedule(self):
         # WHEN
@@ -365,8 +737,8 @@ class TestCaseImportExportViews(APITestCase):
                                                 'time_zone': 'America/Chicago'}),
                                     content_type='application/json')
 
-        # GIVEN: compute anchor relative to user's local timezone (matches _adjust_schedule_relative_to)
-        user_tz = pytz.timezone('America/Chicago')
+        # GIVEN
+        user_tz = ZoneInfo('America/Chicago')
         now = timezone.now().astimezone(user_tz)
         adjusted_month = now.month - 1
         adjusted_year = now.year
@@ -392,7 +764,7 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(MaterialGroup.objects.count(), 3)
         self.assertEqual(Material.objects.count(), 5)
         self.assertEqual(Homework.objects.count(), 53)
-        self.assertEqual(Reminder.objects.count(), 16)
+        self.assertEqual(Reminder.objects.count(), 9)
         self.assertEqual(Event.objects.count(), 9)
 
         homework1 = Homework.objects.all()[0]
@@ -440,8 +812,8 @@ class TestCaseImportExportViews(APITestCase):
         # WHEN
         response = self.client.post(reverse('importexport_import_exampleschedule'))
 
-        # GIVEN: compute anchor relative to user's local timezone (matches _adjust_schedule_relative_to)
-        user_tz = pytz.timezone('America/Los_Angeles')
+        # GIVEN
+        user_tz = ZoneInfo('America/Los_Angeles')
         now = timezone.now().astimezone(user_tz)
         adjusted_month = now.month - 1
         adjusted_year = now.year
@@ -469,8 +841,8 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(Material.objects.count(), 5)
         self.assertEqual(Homework.objects.count(), 53)
         self.assertEqual(Event.objects.count(), 9)
-        # 15 from fixture + 1 created by create_next_repeating_reminder for the course reminder
-        self.assertEqual(Reminder.objects.count(), 16)
+        # 8 from fixture + 1 created by create_next_repeating_reminder for the course reminder
+        self.assertEqual(Reminder.objects.count(), 9)
         # 28 direct notes + 1 legacy homework comment + 1 legacy material details = 30
         self.assertEqual(Note.objects.count(), 30)
 
@@ -504,11 +876,11 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(creative_writing.course_group, course_group)
 
         programming = Course.objects.get(title='Fundamentals of Programming 💻')
-        self.assertEqual(programming.room, 'ENG 202')
+        self.assertEqual(programming.room, '')
         self.assertEqual(float(programming.credits), 3.0)
         self.assertEqual(programming.color, '#05cc90')
         self.assertEqual(programming.website, 'https://automatetheboringstuff.com')
-        self.assertFalse(programming.is_online)
+        self.assertTrue(programming.is_online)
         self.assertEqual(float(programming.current_grade), 89.0833)
         self.assertAlmostEqual(programming.trend, 0.006485167832167846)
         self.assertEqual(programming.teacher_name, 'Dr. Alex Gallagher')
@@ -718,13 +1090,13 @@ class TestCaseImportExportViews(APITestCase):
 
         # --- Reminders ---
         all_reminders = Reminder.objects.all()
-        self.assertEqual(all_reminders.count(), 16)
+        self.assertEqual(all_reminders.count(), 9)
 
         hw_reminders = all_reminders.filter(homework__isnull=False)
         event_reminders = all_reminders.filter(event__isnull=False)
         course_reminders = all_reminders.filter(course__isnull=False)
-        self.assertEqual(hw_reminders.count(), 12)
-        self.assertEqual(event_reminders.count(), 2)
+        self.assertEqual(hw_reminders.count(), 6)
+        self.assertEqual(event_reminders.count(), 1)
         self.assertGreaterEqual(course_reminders.count(), 1)
 
         # Verify every reminder belongs to the user and has exactly one parent
@@ -737,23 +1109,23 @@ class TestCaseImportExportViews(APITestCase):
             ])
             self.assertEqual(parents, 1)
 
-        # Event reminders: two types (0 and 3) for the same event
+        # Event reminder: a single Push (type 3)
         for reminder in event_reminders:
             self.assertEqual(reminder.event, study_midterm)
-            self.assertEqual(reminder.title, 'Bring notes for group')
+            self.assertEqual(reminder.message, 'Bring notes for group')
             self.assertEqual(reminder.message, 'Bring notes for group')
             self.assertEqual(reminder.offset, 30)
             self.assertEqual(reminder.offset_type, 0)
             self.assertTrue(reminder.sent)
             self.assertFalse(reminder.dismissed)
         event_reminder_types = set(event_reminders.values_list('type', flat=True))
-        self.assertEqual(event_reminder_types, {0, 3})
+        self.assertEqual(event_reminder_types, {3})
 
         # Course reminder should reference Creative Writing
         course_reminder = course_reminders.filter(sent=True).first()
         self.assertIsNotNone(course_reminder)
         self.assertEqual(course_reminder.course, creative_writing)
-        self.assertEqual(course_reminder.title, 'Class starts soon')
+        self.assertEqual(course_reminder.message, 'Class starts soon')
         self.assertEqual(course_reminder.message, 'Class starts soon')
         self.assertEqual(course_reminder.offset, 10)
         self.assertEqual(course_reminder.offset_type, 0)
@@ -778,7 +1150,7 @@ class TestCaseImportExportViews(APITestCase):
         )
         self.assertEqual(standalone_notes.count(), 1)
         welcome_note = standalone_notes.first()
-        self.assertEqual(welcome_note.title, 'Ace Your Classes - Welcome to Helium!')
+        self.assertEqual(welcome_note.title, 'A Study Session Template')
         self.assertIn('ops', welcome_note.content)
         self.assertTrue(welcome_note.example_schedule)
         self.assertEqual(welcome_note.user, user)
@@ -825,8 +1197,107 @@ class TestCaseImportExportViews(APITestCase):
         user.settings.refresh_from_db()
         self.assertTrue(user.settings.show_getting_started)
 
+    def test_reimport_exampleschedule_after_dismiss_all_does_not_touch_prior_import(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        first_response = self.client.post(reverse('importexport_import_exampleschedule'))
+        self.assertEqual(first_response.status_code, status.HTTP_204_NO_CONTENT)
+
+        first_course_group = CourseGroup.objects.get()
+        first_homework_ids = set(Homework.objects.values_list('pk', flat=True))
+        first_event_ids = set(Event.objects.values_list('pk', flat=True))
+        first_reminder_ids = set(Reminder.objects.values_list('pk', flat=True))
+
+        # GIVEN
+        # The user dismisses all of their sent reminders from the first import, via the same
+        # dismiss-all-reminders endpoint the app uses for notifications
+        dismiss_response = self.client.patch(reverse('planner_reminders_dismiss_all') + '?sent=true')
+        self.assertEqual(dismiss_response.status_code, status.HTTP_204_NO_CONTENT)
+        dismissed_reminders = Reminder.objects.filter(pk__in=first_reminder_ids, sent=True)
+        self.assertTrue(dismissed_reminders.exists())
+        self.assertTrue(all(dismissed_reminders.values_list('dismissed', flat=True)))
+
+        # GIVEN
+        # A snapshot of the first import's state immediately before the second import, so the
+        # second import's date adjustments can be proven not to have touched any of it
+        first_course_group_snapshot = (
+            first_course_group.start_date, first_course_group.end_date, first_course_group.updated_at)
+        first_homework_snapshot = {
+            h.pk: (h.start, h.end, h.updated_at) for h in Homework.objects.filter(pk__in=first_homework_ids)
+        }
+        first_event_snapshot = {
+            e.pk: (e.start, e.end, e.updated_at) for e in Event.objects.filter(pk__in=first_event_ids)
+        }
+        first_reminder_snapshot = {
+            r.pk: (r.start_of_range, r.sent, r.dismissed, r.updated_at)
+            for r in Reminder.objects.filter(pk__in=first_reminder_ids)
+        }
+
+        # WHEN
+        second_response = self.client.post(reverse('importexport_import_exampleschedule'))
+
+        # THEN
+        # No server error occurs
+        self.assertEqual(second_response.status_code, status.HTTP_204_NO_CONTENT)
+
+        # THEN
+        # A second, independent CourseGroup was created for the new import
+        self.assertEqual(CourseGroup.objects.count(), 2)
+        self.assertTrue(CourseGroup.objects.exclude(pk=first_course_group.pk).exists())
+
+        # THEN
+        # The first import's CourseGroup dates/timestamp are untouched
+        first_course_group.refresh_from_db()
+        self.assertEqual(
+            (first_course_group.start_date, first_course_group.end_date, first_course_group.updated_at),
+            first_course_group_snapshot)
+
+        # THEN
+        # The first import's Homework rows are untouched
+        for homework in Homework.objects.filter(pk__in=first_homework_ids):
+            self.assertEqual((homework.start, homework.end, homework.updated_at),
+                             first_homework_snapshot[homework.pk])
+
+        # THEN
+        # The first import's Event rows are untouched
+        for event in Event.objects.filter(pk__in=first_event_ids):
+            self.assertEqual((event.start, event.end, event.updated_at),
+                             first_event_snapshot[event.pk])
+
+        # THEN
+        # The first import's (already-dismissed) Reminder rows are untouched — in particular,
+        # `sent` was never reset to False on a dismissed reminder, which is what tripped the
+        # `reminder_dismissed_requires_sent` constraint in the original incident
+        for reminder in Reminder.objects.filter(pk__in=first_reminder_ids):
+            self.assertEqual(
+                (reminder.start_of_range, reminder.sent, reminder.dismissed, reminder.updated_at),
+                first_reminder_snapshot[reminder.pk])
+
+    def test_reimport_exampleschedule_after_dismiss_all_succeeds_and_adds_second_group(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        first_response = self.client.post(reverse('importexport_import_exampleschedule'))
+        self.assertEqual(first_response.status_code, status.HTTP_204_NO_CONTENT)
+        first_course_group = CourseGroup.objects.get()
+
+        # GIVEN
+        # The user dismisses all of their sent reminders from the first import
+        dismiss_response = self.client.patch(reverse('planner_reminders_dismiss_all') + '?sent=true')
+        self.assertEqual(dismiss_response.status_code, status.HTTP_204_NO_CONTENT)
+
+        # WHEN
+        second_response = self.client.post(reverse('importexport_import_exampleschedule'))
+
+        # THEN
+        # No server error occurs
+        self.assertEqual(second_response.status_code, status.HTTP_204_NO_CONTENT)
+
+        # THEN
+        # A second, independent CourseGroup was created for the new import
+        self.assertEqual(CourseGroup.objects.count(), 2)
+        self.assertTrue(CourseGroup.objects.exclude(pk=first_course_group.pk).exists())
+
     def test_import_legacy_notes_converted_to_quill(self):
-        """Test that importing legacy HTML comments/details converts them to Quill JSON notes."""
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
@@ -878,7 +1349,7 @@ class TestCaseImportExportViews(APITestCase):
                 'condition': 0,
                 'website': '',
                 'price': '',
-                'details': '<b>ISBN:</b> 978-1234567890',  # Legacy HTML
+                'details': '<b>ISBN:</b> 978-1234567890',
                 'material_group': 1,
                 'courses': []
             }],
@@ -891,7 +1362,7 @@ class TestCaseImportExportViews(APITestCase):
                 'end': '2024-02-01T11:00:00Z',
                 'priority': 50,
                 'url': None,
-                'comments': '<ul><li>Item 1</li><li>Item 2</li></ul>',  # Legacy HTML list
+                'comments': '<ul><li>Item 1</li><li>Item 2</li></ul>',
                 'user': 1
             }],
             'homework': [{
@@ -903,7 +1374,7 @@ class TestCaseImportExportViews(APITestCase):
                 'end': '2024-02-01T12:00:00Z',
                 'priority': 50,
                 'url': None,
-                'comments': '<p>Due by <strong>midnight</strong></p>',  # Legacy HTML with formatting
+                'comments': '<p>Due by <strong>midnight</strong></p>',
                 'current_grade': '-1/100',
                 'completed': False,
                 'category': 1,
@@ -956,7 +1427,6 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(Note.objects.filter(user=user).count(), 3)
 
     def test_import_notes_with_direct_entity_links(self):
-        """Test importing notes with direct M2M links to entities (new format)."""
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
@@ -1116,3 +1586,297 @@ class TestCaseImportExportViews(APITestCase):
         self.assertFalse(standalone_note.homework.exists())
         self.assertFalse(standalone_note.events.exists())
         self.assertFalse(standalone_note.resources.exists())
+
+    def _minimal_import_payload(self):
+        return {
+            'course_groups': [{
+                'id': 1, 'title': 'G', 'start_date': '2024-01-01', 'end_date': '2024-05-01',
+                'shown_on_calendar': True, 'overall_grade': '-1', 'user': 1,
+            }],
+            'courses': [{
+                'id': 1, 'title': 'C', 'room': '', 'credits': '3.00', 'color': '#4986e7',
+                'website': '', 'is_online': False, 'current_grade': '-1', 'teacher_name': '',
+                'teacher_email': '', 'start_date': '2024-01-01', 'end_date': '2024-05-01',
+                'course_group': 1,
+            }],
+            'categories': [{
+                'id': 1, 'title': 'Default', 'weight': '0.00', 'average_grade': '-1',
+                'grade_by_weight': '0', 'color': '#4986e7', 'course': 1,
+            }],
+            'material_groups': [{
+                'id': 1, 'title': 'MG', 'shown_on_calendar': True, 'user': 1,
+            }],
+            'materials': [{
+                'id': 1, 'title': 'M', 'status': 0, 'condition': 0, 'website': '',
+                'price': '', 'material_group': 1, 'courses': [],
+            }],
+            'events': [],
+            'homework': [],
+            'reminders': [],
+            'notes': [],
+            'course_schedules': [],
+        }
+
+    def _post_import(self, payload):
+        import tempfile
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
+            json.dump(payload, f)
+            f.flush()
+            with open(f.name, 'rb') as fp:
+                return self.client.post(reverse('importexport_import'), {'file[]': [fp]})
+
+    def test_import_note_invalid_payload_rejects_whole_import(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['events'] = [{
+            'id': 10, 'title': 'E', 'all_day': False, 'show_end_time': False,
+            'start': '2024-02-01T10:00:00Z', 'end': '2024-02-01T11:00:00Z', 'priority': 50,
+        }]
+        payload['homework'] = [{
+            'id': 20, 'title': 'H', 'all_day': False, 'show_end_time': False,
+            'start': '2024-02-01T10:00:00Z', 'end': '2024-02-01T12:00:00Z', 'priority': 50,
+            'current_grade': '-1/100', 'completed': False, 'category': 1, 'materials': [],
+            'course': 1,
+        }]
+        payload['notes'] = [{
+            'id': 1, 'title': 'Bad', 'content': {'ops': [{'insert': 'x\n'}]},
+            'homework': [20], 'events': [10], 'resources': [],
+        }]
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('notes', response.data)
+        self.assertIsInstance(response.data['notes'], list)
+        self.assertIn('notes id 1, ', str(response.data['notes'][0]))
+        self.assertEqual(CourseGroup.objects.count(), 0)
+        self.assertEqual(Course.objects.count(), 0)
+        self.assertEqual(Homework.objects.count(), 0)
+        self.assertEqual(Event.objects.count(), 0)
+        self.assertEqual(Note.objects.count(), 0)
+
+    def test_import_unresolved_course_group_returns_400_not_500(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['courses'][0]['course_group'] = 999
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('courses', response.data)
+        self.assertIn('Unresolved `course_group`', str(response.data['courses']))
+        self.assertEqual(Course.objects.count(), 0)
+
+    def test_import_unresolved_course_on_category_returns_400_not_500(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['categories'][0]['course'] = 999
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('categories', response.data)
+        self.assertIn('Unresolved `course`', str(response.data['categories']))
+
+    def test_import_unresolved_course_on_schedule_returns_400_not_500(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['course_schedules'] = [{
+            'id': 1, 'days_of_week': '0101010',
+            'sun_start_time': '00:00:00', 'sun_end_time': '00:00:00',
+            'mon_start_time': '10:00:00', 'mon_end_time': '10:50:00',
+            'tue_start_time': '00:00:00', 'tue_end_time': '00:00:00',
+            'wed_start_time': '10:00:00', 'wed_end_time': '10:50:00',
+            'thu_start_time': '00:00:00', 'thu_end_time': '00:00:00',
+            'fri_start_time': '10:00:00', 'fri_end_time': '10:50:00',
+            'sat_start_time': '00:00:00', 'sat_end_time': '00:00:00',
+            'course': 999,
+        }]
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('course_schedules', response.data)
+        self.assertIn('Unresolved `course`', str(response.data['course_schedules']))
+
+    def test_import_row_field_error_names_section_and_id(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        del payload['courses'][0]['start_date']
+        del payload['courses'][0]['end_date']
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('courses', response.data)
+        errors = response.data['courses']
+        self.assertIsInstance(errors, list)
+        self.assertIn('courses id 1, start_date: This field is required.', errors)
+        self.assertIn('courses id 1, end_date: This field is required.', errors)
+        self.assertEqual(CourseGroup.objects.count(), 0)
+        self.assertEqual(Course.objects.count(), 0)
+
+    def test_import_duplicate_id_within_section_rejected(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['courses'].append({**payload['courses'][0], 'title': 'C2'})
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('courses', response.data)
+        self.assertIn('Duplicate id', str(response.data['courses']))
+
+    def test_import_non_integer_id_rejected(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['courses'][0]['id'] = {'oops': 'not-an-id'}
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('courses', response.data)
+        self.assertIn('not a valid id', str(response.data['courses']))
+
+    def test_import_string_int_id_coerced(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['course_groups'][0]['id'] = '1'
+        payload['courses'][0]['id'] = '1'
+        payload['courses'][0]['course_group'] = '1'
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(Course.objects.count(), 1)
+
+    def test_import_missing_id_in_section_rejected(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        del payload['courses'][0]['id']
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('courses', response.data)
+        self.assertIn('missing required key `id`', str(response.data['courses']))
+
+    def test_import_both_resources_and_materials_top_level_rejected(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['resources'] = list(payload['materials'])
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Provide either 'resources' or 'materials'", str(response.data))
+        self.assertEqual(Material.objects.count(), 0)
+
+    def test_import_top_level_resources_alias_succeeds(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['resources'] = payload.pop('materials')
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(Material.objects.count(), 1)
+
+    def test_import_top_level_materials_alias_succeeds(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(Material.objects.count(), 1)
+
+    def test_import_note_both_resources_and_materials_rejected(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['notes'] = [{
+            'id': 1, 'title': 'Bad', 'content': {'ops': [{'insert': 'x\n'}]},
+            'resources': [1], 'materials': [1],
+        }]
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Provide either 'resources' or 'materials'", str(response.data))
+        self.assertEqual(Note.objects.count(), 0)
+
+    def test_import_note_materials_alias_succeeds(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['notes'] = [{
+            'id': 1, 'title': 'Alias', 'content': {'ops': [{'insert': 'x\n'}]},
+            'materials': [1],
+        }]
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        note = Note.objects.get(title='Alias')
+        self.assertEqual(note.resources.count(), 1)
+
+    def test_import_homework_unresolved_material_returns_400(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['homework'] = [{
+            'id': 10, 'title': 'H', 'all_day': False, 'show_end_time': False,
+            'start': '2024-02-01T10:00:00Z', 'end': '2024-02-01T12:00:00Z', 'priority': 50,
+            'current_grade': '-1/100', 'completed': False, 'category': 1,
+            'materials': [9999],
+            'course': 1,
+        }]
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('homework', response.data)
+        self.assertIn('Unresolved `materials`', str(response.data['homework']))

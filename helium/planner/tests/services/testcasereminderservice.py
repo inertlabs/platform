@@ -1,18 +1,16 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 from unittest import mock
+from zoneinfo import ZoneInfo
 
-import pytz
 from django.conf import settings
 from django.test import TestCase
 from django.utils import timezone
 
 from helium.auth.tests.helpers import userhelper
 from helium.common import enums
-from helium.planner.models import Reminder
+from helium.planner.models import CourseSchedule, Reminder
 from helium.planner.services import reminderservice
+from helium.planner.tasks import email_reminders
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper, eventhelper, reminderhelper
 
 
@@ -31,10 +29,10 @@ class TestCaseReminderService(TestCase):
                                                 end=timezone.now() + datetime.timedelta(minutes=10))
         event2 = eventhelper.given_event_exists(user,
                                                 start=datetime.datetime.now().replace(
-                                                    tzinfo=pytz.timezone(user.settings.time_zone)) + datetime.timedelta(
+                                                    tzinfo=ZoneInfo(user.settings.time_zone)) + datetime.timedelta(
                                                     days=1),
                                                 end=datetime.datetime.now().replace(
-                                                    tzinfo=pytz.timezone(user.settings.time_zone)) + datetime.timedelta(
+                                                    tzinfo=ZoneInfo(user.settings.time_zone)) + datetime.timedelta(
                                                     days=1, hours=1))
         reminder1 = reminderhelper.given_reminder_exists(user, type=enums.EMAIL, event=event1)
         reminder2 = reminderhelper.given_reminder_exists(user, type=enums.EMAIL, homework=homework)
@@ -44,7 +42,7 @@ class TestCaseReminderService(TestCase):
         reminderhelper.given_reminder_exists(user, type=enums.EMAIL, sent=True, event=event1)
 
         # WHEN
-        reminderservice.process_email_reminders()
+        email_reminders()
 
         # THEN
         self.assertEqual(mock_send_multipart_email.call_count, 2)
@@ -54,61 +52,6 @@ class TestCaseReminderService(TestCase):
         self.assertTrue(reminder1.sent)
         self.assertTrue(reminder2.sent)
         self.assertFalse(reminder3.sent)
-
-    @mock.patch('helium.common.tasks.send_sms')
-    def test_process_text_reminders(self, mock_send_sms):
-        # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.profile.phone = '5555555'
-        user.profile.phone_verified = True
-        user.profile.save()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group,
-                                                  start_date=datetime.date.today() - datetime.timedelta(days=7),
-                                                  end_date=datetime.date.today() + datetime.timedelta(days=30))
-        homework = homeworkhelper.given_homework_exists(course,
-                                                        start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
-                                                        end=timezone.now() + datetime.timedelta(minutes=10))
-        event1 = eventhelper.given_event_exists(user,
-                                                start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
-                                                end=timezone.now() + datetime.timedelta(minutes=10))
-        event2 = eventhelper.given_event_exists(user,
-                                                start=datetime.datetime.now().replace(
-                                                    tzinfo=pytz.timezone(user.settings.time_zone)) + datetime.timedelta(
-                                                    days=1),
-                                                end=datetime.datetime.now().replace(
-                                                    tzinfo=pytz.timezone(user.settings.time_zone)) + datetime.timedelta(
-                                                    days=1, hours=1))
-        reminder1 = reminderhelper.given_reminder_exists(user, event=event1)
-        reminder2 = reminderhelper.given_reminder_exists(user, homework=homework)
-        # Course text reminder in the send window — must be excluded (text is legacy; courses are email+push only)
-        course_text_reminder = Reminder(
-            title='Course reminder', message='Class soon',
-            start_of_range=timezone.now() - datetime.timedelta(minutes=1),
-            offset=15, offset_type=enums.MINUTES,
-            type=enums.TEXT, sent=False, dismissed=False,
-            course=course, user=user,
-        )
-        Reminder.objects.bulk_create([course_text_reminder])
-        course_text_reminder = Reminder.objects.get(course=course, sent=False)
-        # This reminder is ignored, as we're not yet in its send window
-        reminder3 = reminderhelper.given_reminder_exists(user, type=enums.EMAIL, event=event2)
-        # Sent reminders are ignored
-        reminderhelper.given_reminder_exists(user, sent=True, event=event1)
-
-        # WHEN
-        reminderservice.process_text_reminders()
-
-        # THEN — only homework and event reminders are texted; course text reminder is excluded
-        self.assertEqual(mock_send_sms.call_count, 2)
-        reminder1.refresh_from_db()
-        reminder2.refresh_from_db()
-        reminder3.refresh_from_db()
-        course_text_reminder.refresh_from_db()
-        self.assertTrue(reminder1.sent)
-        self.assertTrue(reminder2.sent)
-        self.assertFalse(reminder3.sent)
-        self.assertFalse(course_text_reminder.sent)
 
     @mock.patch('helium.common.tasks.send_notifications')
     def test_process_push_reminders(self, mock_send_notifications):
@@ -137,16 +80,16 @@ class TestCaseReminderService(TestCase):
                                                 end=timezone.now() + datetime.timedelta(minutes=10))
         event2 = eventhelper.given_event_exists(user,
                                                 start=datetime.datetime.now().replace(
-                                                    tzinfo=pytz.timezone(user.settings.time_zone)) + datetime.timedelta(
+                                                    tzinfo=ZoneInfo(user.settings.time_zone)) + datetime.timedelta(
                                                     days=1),
                                                 end=datetime.datetime.now().replace(
-                                                    tzinfo=pytz.timezone(user.settings.time_zone)) + datetime.timedelta(
+                                                    tzinfo=ZoneInfo(user.settings.time_zone)) + datetime.timedelta(
                                                     days=1, hours=1))
         reminder1 = reminderhelper.given_reminder_exists(user, event=event1, type=enums.PUSH)
         reminder2 = reminderhelper.given_reminder_exists(user, homework=homework, type=enums.PUSH)
         # Course push reminder in the send window — should now be fully pushed (no guard)
         course_reminder = Reminder(
-            title='Course reminder', message='Class soon',
+            message='Class soon',
             start_of_range=timezone.now() - datetime.timedelta(minutes=1),
             offset=15, offset_type=enums.MINUTES,
             type=enums.PUSH, sent=False, dismissed=False,
@@ -155,14 +98,14 @@ class TestCaseReminderService(TestCase):
         Reminder.objects.bulk_create([course_reminder])
         course_reminder = Reminder.objects.get(course=course, sent=False)
         # This reminder is ignored, as we're not yet in its send window
-        reminder3 = reminderhelper.given_reminder_exists(user, type=enums.TEXT, event=event2)
+        reminder3 = reminderhelper.given_reminder_exists(user, type=enums.PUSH, event=event2)
         # Sent reminders are ignored
         reminderhelper.given_reminder_exists(user, sent=True, event=event1)
 
         # WHEN
         reminderservice.process_push_reminders()
 
-        # THEN — event, homework, and course all pushed
+        # THEN
         self.assertEqual(mock_send_notifications.call_count, 3)
         reminder1.refresh_from_db()
         reminder2.refresh_from_db()
@@ -183,51 +126,11 @@ class TestCaseReminderService(TestCase):
         reminder = reminderhelper.given_reminder_exists(user, type=enums.EMAIL, event=event)
 
         # WHEN
-        reminderservice.process_email_reminders()
+        email_reminders()
 
         # THEN
         # Inactive user should not receive email but reminder should be marked sent
         mock_send_multipart_email.assert_not_called()
-        reminder.refresh_from_db()
-        self.assertTrue(reminder.sent)
-
-    @mock.patch('helium.common.tasks.send_sms')
-    def test_process_text_reminders_no_phone(self, mock_send_sms):
-        # GIVEN
-        user = userhelper.given_a_user_exists()
-        # User has no phone set (default)
-        event = eventhelper.given_event_exists(user,
-                                               start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
-                                               end=timezone.now() + datetime.timedelta(minutes=10))
-        reminder = reminderhelper.given_reminder_exists(user, type=enums.TEXT, event=event)
-
-        # WHEN
-        reminderservice.process_text_reminders()
-
-        # THEN
-        # No SMS sent when user has no phone
-        mock_send_sms.assert_not_called()
-        reminder.refresh_from_db()
-        self.assertTrue(reminder.sent)
-
-    @mock.patch('helium.common.tasks.send_sms')
-    def test_process_text_reminders_phone_not_verified(self, mock_send_sms):
-        # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.profile.phone = '5555555'
-        user.profile.phone_verified = False  # Phone not verified
-        user.profile.save()
-        event = eventhelper.given_event_exists(user,
-                                               start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
-                                               end=timezone.now() + datetime.timedelta(minutes=10))
-        reminder = reminderhelper.given_reminder_exists(user, type=enums.TEXT, event=event)
-
-        # WHEN
-        reminderservice.process_text_reminders()
-
-        # THEN
-        # No SMS sent when phone not verified
-        mock_send_sms.assert_not_called()
         reminder.refresh_from_db()
         self.assertTrue(reminder.sent)
 
@@ -270,7 +173,7 @@ class TestCaseReminderService(TestCase):
         self.assertTrue(reminder.sent)
 
     def test_heal_orphaned_repeating_reminders_creates_successor(self):
-        # GIVEN: a sent repeating course reminder with no unsent successor (orphaned series)
+        # GIVEN
         user = userhelper.given_a_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
@@ -283,7 +186,7 @@ class TestCaseReminderService(TestCase):
                                                           wed_start_time=datetime.time(10, 0, 0),
                                                           fri_start_time=datetime.time(10, 0, 0))
         reminder = Reminder(
-            title='Test', message='Test',
+            message='Test',
             start_of_range=timezone.now() - datetime.timedelta(hours=2),
             offset=30, offset_type=enums.MINUTES,
             type=enums.PUSH,
@@ -295,12 +198,12 @@ class TestCaseReminderService(TestCase):
         # WHEN
         reminderservice.heal_orphaned_repeating_reminders()
 
-        # THEN: next occurrence is created, original remains unchanged
+        # THEN
         self.assertEqual(Reminder.objects.count(), 2)
         self.assertTrue(Reminder.objects.filter(sent=False, course=course).exists())
 
     def test_heal_orphaned_repeating_reminders_skips_healthy_series(self):
-        # GIVEN: a sent repeating reminder that already has an unsent successor (healthy series)
+        # GIVEN
         user = userhelper.given_a_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
@@ -313,7 +216,7 @@ class TestCaseReminderService(TestCase):
                                                           wed_start_time=datetime.time(10, 0, 0),
                                                           fri_start_time=datetime.time(10, 0, 0))
         sent_reminder = Reminder(
-            title='Test', message='Test',
+            message='Test',
             start_of_range=timezone.now() - datetime.timedelta(hours=2),
             offset=30, offset_type=enums.MINUTES,
             type=enums.PUSH,
@@ -321,7 +224,7 @@ class TestCaseReminderService(TestCase):
             course=course, user=user,
         )
         unsent_reminder = Reminder(
-            title='Test', message='Test',
+            message='Test',
             start_of_range=timezone.now() + datetime.timedelta(days=2),
             offset=30, offset_type=enums.MINUTES,
             type=enums.PUSH,
@@ -333,12 +236,11 @@ class TestCaseReminderService(TestCase):
         # WHEN
         reminderservice.heal_orphaned_repeating_reminders()
 
-        # THEN: no new reminders created, healthy series left untouched
+        # THEN
         self.assertEqual(Reminder.objects.count(), 2)
 
     def test_heal_orphaned_repeating_reminders_deletes_stale_and_creates_successor(self):
-        # GIVEN: an unsent reminder whose start_of_range is past the send window (Celery was down
-        # during the class; nothing was ever sent or dismissed).
+        # GIVEN
         user = userhelper.given_a_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
@@ -351,7 +253,7 @@ class TestCaseReminderService(TestCase):
                                                           wed_start_time=datetime.time(10, 0, 0),
                                                           fri_start_time=datetime.time(10, 0, 0))
         stale = Reminder(
-            title='Test', message='Test',
+            message='Test',
             start_of_range=timezone.now() - datetime.timedelta(hours=3),
             offset=30, offset_type=enums.MINUTES, type=enums.PUSH,
             sent=False, dismissed=False, course=course, user=user,
@@ -361,13 +263,13 @@ class TestCaseReminderService(TestCase):
         # WHEN
         reminderservice.heal_orphaned_repeating_reminders()
 
-        # THEN: stale reminder is deleted and a new occurrence is created for the next class.
+        # THEN
         self.assertEqual(Reminder.objects.filter(dismissed=False, sent=False).count(), 1)
         self.assertEqual(Reminder.objects.count(), 1)
 
     @mock.patch('helium.planner.tasks.commonutils.send_multipart_email')
     def test_process_email_reminders_course_creates_next(self, mock_send_multipart_email):
-        # GIVEN: a course email reminder in the send window (repeating)
+        # GIVEN
         user = userhelper.given_a_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
@@ -384,7 +286,7 @@ class TestCaseReminderService(TestCase):
                                                           fri_start_time=datetime.time(10, 0, 0),
                                                           sat_start_time=datetime.time(10, 0, 0))
         fired_reminder = Reminder(
-            title='Test', message='Test',
+            message='Test',
             start_of_range=timezone.now() - datetime.timedelta(minutes=1),
             offset=15, offset_type=enums.MINUTES,
             type=enums.EMAIL, sent=False, dismissed=False,
@@ -393,17 +295,16 @@ class TestCaseReminderService(TestCase):
         Reminder.objects.bulk_create([fired_reminder])
 
         # WHEN
-        reminderservice.process_email_reminders()
+        email_reminders()
 
-        # THEN: original is marked sent; a new pending reminder for the next class is created
+        # THEN
         self.assertEqual(Reminder.objects.filter(sent=True).count(), 1)
         self.assertEqual(Reminder.objects.filter(sent=False, course=course).count(), 1)
         self.assertEqual(Reminder.objects.count(), 2)
 
     @mock.patch('helium.common.tasks.send_notifications')
     def test_process_push_reminders_auto_deletes_excess_past(self, mock_send_notifications):
-        # GIVEN: a course push reminder in the send window plus an existing sent+undismissed
-        # past reminder for the same series (the user hasn't dismissed it yet).
+        # GIVEN
         user = userhelper.given_a_user_exists()
         userhelper.given_user_push_token_exists(user)
         course_group = coursegrouphelper.given_course_group_exists(user)
@@ -421,14 +322,14 @@ class TestCaseReminderService(TestCase):
                                                           fri_start_time=datetime.time(10, 0, 0),
                                                           sat_start_time=datetime.time(10, 0, 0))
         old_past = Reminder(
-            title='Test', message='Test',
+            message='Test',
             start_of_range=timezone.now() - datetime.timedelta(days=2),
             offset=15, offset_type=enums.MINUTES,
             type=enums.PUSH, sent=True, dismissed=False,
             course=course, user=user,
         )
         pending = Reminder(
-            title='Test', message='Test',
+            message='Test',
             start_of_range=timezone.now() - datetime.timedelta(minutes=1),
             offset=15, offset_type=enums.MINUTES,
             type=enums.PUSH, sent=False, dismissed=False,
@@ -439,8 +340,7 @@ class TestCaseReminderService(TestCase):
         # WHEN
         reminderservice.process_push_reminders()
 
-        # THEN: old past is deleted; pending fires and becomes the new past; next occurrence queued.
-        # Exactly 2 reminders: 1 sent (just fired) + 1 pending (next class).
+        # THEN
         self.assertEqual(Reminder.objects.count(), 2)
         self.assertEqual(Reminder.objects.filter(sent=True, dismissed=False, course=course).count(), 1)
         self.assertEqual(Reminder.objects.filter(sent=False, dismissed=False, course=course).count(), 1)
@@ -449,9 +349,7 @@ class TestCaseReminderService(TestCase):
 
     @mock.patch('helium.common.tasks.send_notifications')
     def test_process_push_reminders_auto_deletes_past_with_different_offset(self, mock_send_notifications):
-        # GIVEN: a course push reminder fires for the same class after the user edited the offset
-        # (e.g. 10 min → 9 min). The previously-sent reminder has offset=10; the re-queued pending
-        # reminder has offset=9. The old reminder must be cleaned up even though the offset differs.
+        # GIVEN
         user = userhelper.given_a_user_exists()
         userhelper.given_user_push_token_exists(user)
         course_group = coursegrouphelper.given_course_group_exists(user)
@@ -469,14 +367,14 @@ class TestCaseReminderService(TestCase):
                                                           fri_start_time=datetime.time(10, 0, 0),
                                                           sat_start_time=datetime.time(10, 0, 0))
         old_past = Reminder(
-            title='Test', message='Test',
+            message='Test',
             start_of_range=timezone.now() - datetime.timedelta(minutes=2),
             offset=10, offset_type=enums.MINUTES,
             type=enums.PUSH, sent=True, dismissed=False,
             course=course, user=user,
         )
         pending = Reminder(
-            title='Test', message='Test',
+            message='Test',
             start_of_range=timezone.now() - datetime.timedelta(minutes=1),
             offset=9, offset_type=enums.MINUTES,
             type=enums.PUSH, sent=False, dismissed=False,
@@ -487,8 +385,7 @@ class TestCaseReminderService(TestCase):
         # WHEN
         reminderservice.process_push_reminders()
 
-        # THEN: old past (offset=10) is deleted despite having a different offset; pending (offset=9)
-        # fires and becomes the new past; next occurrence queued. Exactly 2 reminders remain.
+        # THEN
         self.assertEqual(Reminder.objects.count(), 2)
         self.assertEqual(Reminder.objects.filter(sent=True, dismissed=False, course=course).count(), 1)
         self.assertEqual(Reminder.objects.filter(sent=False, dismissed=False, course=course).count(), 1)
@@ -534,7 +431,7 @@ class TestCaseReminderService(TestCase):
         self.assertIsNone(result)
 
     def test_create_next_repeating_reminder_creates_next_occurrence(self):
-        # GIVEN: an existing sent reminder for a MWF course. After it fires we create the next one.
+        # GIVEN
         user = userhelper.given_a_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
@@ -552,7 +449,7 @@ class TestCaseReminderService(TestCase):
         # WHEN
         new_reminder = reminderservice.create_next_repeating_reminder(reminder)
 
-        # THEN: a new pending reminder is created with settings copied from the original
+        # THEN
         self.assertIsNotNone(new_reminder)
         self.assertEqual(Reminder.objects.count(), 2)
         self.assertEqual(new_reminder.course, course)
@@ -570,11 +467,8 @@ class TestCaseReminderService(TestCase):
 
     @mock.patch('django.utils.timezone.now')
     def test_create_next_repeating_reminder_targets_next_class_not_current(self, mock_now):
-        # GIVEN: a course reminder that fired for Monday's class (10:00 AM UTC, offset 30 min).
-        # The fired reminder's start_of_range = 09:30 Monday; class_start = 10:00 Monday.
-        # create_next_repeating_reminder must use after_datetime=class_start so it skips Monday
-        # and targets Wednesday, regardless of when exactly the function is called.
-        mock_now.return_value = datetime.datetime(2026, 3, 30, 10, 0, 0, tzinfo=pytz.utc)
+        # GIVEN
+        mock_now.return_value = datetime.datetime(2026, 3, 30, 10, 0, 0, tzinfo=datetime.timezone.utc)
         user = userhelper.given_a_user_exists()
         user.settings.time_zone = 'UTC'
         user.settings.save()
@@ -590,9 +484,9 @@ class TestCaseReminderService(TestCase):
                                                           wed_start_time=datetime.time(10, 0, 0),
                                                           fri_start_time=datetime.time(10, 0, 0))
         # Monday 2026-03-30 at 09:30 UTC: start_of_range of the fired reminder (class was at 10:00)
-        monday_start_of_range = datetime.datetime(2026, 3, 30, 9, 30, 0, tzinfo=pytz.utc)
+        monday_start_of_range = datetime.datetime(2026, 3, 30, 9, 30, 0, tzinfo=datetime.timezone.utc)
         reminder = Reminder(
-            title='Test', message='Test',
+            message='Test',
             start_of_range=monday_start_of_range,
             offset=30, offset_type=enums.MINUTES,
             type=enums.PUSH, sent=True, dismissed=False,
@@ -604,10 +498,115 @@ class TestCaseReminderService(TestCase):
         # WHEN
         new_reminder = reminderservice.create_next_repeating_reminder(reminder)
 
-        # THEN: next reminder targets Wednesday 2026-04-01 (class at 10:00, start_of_range = 09:30)
+        # THEN
         self.assertIsNotNone(new_reminder)
-        expected_start_of_range = datetime.datetime(2026, 4, 1, 9, 30, 0, tzinfo=pytz.utc)
+        expected_start_of_range = datetime.datetime(2026, 4, 1, 9, 30, 0, tzinfo=datetime.timezone.utc)
         self.assertEqual(new_reminder.start_of_range, expected_start_of_range)
+
+    @mock.patch('django.utils.timezone.now')
+    def test_create_next_repeating_reminder_uses_soonest_of_multiple_schedules_same_day(self, mock_now):
+        # GIVEN
+        mock_now.return_value = datetime.datetime(2026, 4, 8, 8, 0, 0, tzinfo=datetime.timezone.utc)
+        user = userhelper.given_a_user_exists()
+        user.settings.time_zone = 'UTC'
+        user.settings.save()
+
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(
+            course_group,
+            start_date=datetime.date(2026, 3, 23),
+            end_date=datetime.date(2026, 4, 30)
+        )
+        # `CourseSchedule.course` enforces unique=True, so a second schedule can't be persisted
+        # for the same course — build it in memory and patch the queryset to simulate it.
+        later_schedule = courseschedulehelper.given_course_schedule_exists(
+            course, days_of_week='0001000', wed_start_time=datetime.time(14, 0, 0))
+        earlier_schedule = CourseSchedule(course=course, days_of_week='0001000',
+                                          wed_start_time=datetime.time(9, 0, 0))
+
+        # A reminder that fired just after midnight on Wednesday 2026-03-25, so both the 09:00
+        # and 14:00 occurrences later that same day still qualify as "next".
+        reminder = Reminder(
+            message='Test',
+            start_of_range=datetime.datetime(2026, 3, 24, 23, 30, 0, tzinfo=datetime.timezone.utc),
+            offset=30, offset_type=enums.MINUTES,
+            type=enums.PUSH, sent=True, dismissed=False,
+            course=course, user=user,
+        )
+        Reminder.objects.bulk_create([reminder])
+        reminder = Reminder.objects.get(course=course)
+
+        # WHEN
+        with mock.patch.object(type(course.schedules), 'all', return_value=[later_schedule, earlier_schedule]):
+            new_reminder = reminderservice.create_next_repeating_reminder(reminder)
+
+        # THEN
+        self.assertIsNotNone(new_reminder)
+        expected_start_of_range = datetime.datetime(2026, 3, 25, 8, 30, 0, tzinfo=datetime.timezone.utc)
+        self.assertEqual(new_reminder.start_of_range, expected_start_of_range)
+
+    @mock.patch('django.utils.timezone.now')
+    def test_get_next_course_occurrence_start_resolves_cycle_day(self, mock_now):
+        # GIVEN
+        mock_now.return_value = datetime.datetime(2026, 3, 3, 8, 0, 0, tzinfo=datetime.timezone.utc)
+        user = userhelper.given_a_user_exists()
+        user.settings.time_zone = 'UTC'
+        user.settings.save()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(
+            course_group, start_date=datetime.date(2026, 3, 2), end_date=datetime.date(2026, 3, 31))
+        courseschedulehelper.given_cycle_schedule_exists(
+            course, cycle_length=2, anchor_date=datetime.date(2026, 3, 2),
+            cycle_slots=[{'indices': [1], 'start_time': '09:00:00', 'end_time': '09:50:00'}])
+        reminder = Reminder(course=course, user=user, offset=30, offset_type=enums.MINUTES, type=enums.PUSH)
+
+        # WHEN
+        next_start = reminder._get_next_course_occurrence_start()
+
+        # THEN
+        self.assertEqual(next_start, datetime.datetime(2026, 3, 4, 9, 0, 0, tzinfo=datetime.timezone.utc))
+
+    @mock.patch('django.utils.timezone.now')
+    def test_get_next_course_occurrence_start_skips_off_week_for_week_based(self, mock_now):
+        # GIVEN
+        mock_now.return_value = datetime.datetime(2026, 3, 9, 8, 0, 0, tzinfo=datetime.timezone.utc)
+        user = userhelper.given_a_user_exists()
+        user.settings.time_zone = 'UTC'
+        user.settings.save()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(
+            course_group, start_date=datetime.date(2026, 3, 2), end_date=datetime.date(2026, 3, 31))
+        courseschedulehelper.given_week_based_schedule_exists(
+            course, days_of_week='0100000', week_offset=0, anchor_date=datetime.date(2026, 3, 2))
+        reminder = Reminder(course=course, user=user, offset=30, offset_type=enums.MINUTES, type=enums.PUSH)
+
+        # WHEN
+        next_start = reminder._get_next_course_occurrence_start()
+
+        # THEN
+        self.assertEqual(next_start, datetime.datetime(2026, 3, 16, 9, 0, 0, tzinfo=datetime.timezone.utc))
+
+    @mock.patch('django.utils.timezone.now')
+    def test_get_next_course_occurrence_start_week_based_skips_exception_date(self, mock_now):
+        # GIVEN
+        mock_now.return_value = datetime.datetime(2026, 3, 2, 7, 0, 0, tzinfo=datetime.timezone.utc)
+        user = userhelper.given_a_user_exists()
+        user.settings.time_zone = 'UTC'
+        user.settings.save()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(
+            course_group, start_date=datetime.date(2026, 3, 2), end_date=datetime.date(2026, 3, 31))
+        course.exceptions = '20260302'
+        course.save()
+        courseschedulehelper.given_week_based_schedule_exists(
+            course, days_of_week='0100000', week_offset=0, anchor_date=datetime.date(2026, 3, 2))
+        reminder = Reminder(course=course, user=user, offset=30, offset_type=enums.MINUTES, type=enums.PUSH)
+
+        # WHEN
+        next_start = reminder._get_next_course_occurrence_start()
+
+        # THEN
+        self.assertEqual(next_start, datetime.datetime(2026, 3, 16, 9, 0, 0, tzinfo=datetime.timezone.utc))
 
     def test_create_next_repeating_reminder_no_future_occurrence(self):
         # GIVEN
@@ -625,9 +624,8 @@ class TestCaseReminderService(TestCase):
                                                           fri_start_time=datetime.time(10, 0, 0))
         # Manually build a reminder bypassing save() since the course has no future occurrence
         reminder = Reminder(
-            title='Test',
             message='Test',
-            start_of_range=datetime.datetime(2020, 5, 4, 9, 30, tzinfo=pytz.utc),
+            start_of_range=datetime.datetime(2020, 5, 4, 9, 30, tzinfo=datetime.timezone.utc),
             offset=30,
             offset_type=enums.MINUTES,
             type=enums.PUSH,
@@ -643,3 +641,118 @@ class TestCaseReminderService(TestCase):
         # THEN
         self.assertIsNone(result)
         self.assertEqual(Reminder.objects.count(), 1)
+
+    @mock.patch('django.utils.timezone.now')
+    def test_get_next_course_occurrence_start_respects_schedule_window(self, mock_now):
+        # GIVEN
+        mock_now.return_value = datetime.datetime(2026, 3, 2, 7, 0, 0, tzinfo=datetime.timezone.utc)
+        user = userhelper.given_a_user_exists()
+        user.settings.time_zone = 'UTC'
+        user.settings.save()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(
+            course_group, start_date=datetime.date(2026, 3, 2), end_date=datetime.date(2026, 3, 31))
+        schedule = courseschedulehelper.given_course_schedule_exists(
+            course, days_of_week='0100000',
+            mon_start_time=datetime.time(9, 0, 0), mon_end_time=datetime.time(9, 50, 0))
+        schedule.start_date = datetime.date(2026, 3, 9)
+        schedule.save()
+        reminder = Reminder(course=course, user=user, offset=30, offset_type=enums.MINUTES, type=enums.PUSH)
+
+        # WHEN
+        next_start = reminder._get_next_course_occurrence_start()
+
+        # THEN
+        self.assertEqual(next_start, datetime.datetime(2026, 3, 9, 9, 0, 0, tzinfo=datetime.timezone.utc))
+
+    def test_clone_reminders_rejects_course_source(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        homework = homeworkhelper.given_homework_exists(course)
+
+        # WHEN/THEN
+        with self.assertRaises(ValueError):
+            reminderservice.clone_reminders(course, homework)
+        with self.assertRaises(ValueError):
+            reminderservice.clone_reminders(homework, course)
+
+    def test_heal_orphaned_repeating_reminders_leaves_non_course_reminders_alone(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        event = eventhelper.given_event_exists(user)
+        reminder = reminderhelper.given_reminder_exists(user, event=event)
+        Reminder.objects.filter(pk=reminder.pk).update(
+            start_of_range=timezone.now() - datetime.timedelta(
+                minutes=settings.REMINDER_SEND_WINDOW_MINUTES + 60))
+
+        # WHEN
+        reminderservice.heal_orphaned_repeating_reminders()
+
+        # THEN
+        self.assertTrue(Reminder.objects.filter(pk=reminder.pk).exists())
+
+    def given_a_due_reminder(self, type):
+        user = userhelper.given_a_user_exists()
+        event = eventhelper.given_event_exists(
+            user,
+            start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
+            end=timezone.now() + datetime.timedelta(minutes=10))
+        return reminderhelper.given_reminder_exists(user, type=type, event=event)
+
+    @mock.patch('helium.planner.services.reminderservice.taskutils.safe_apply_async')
+    def test_process_email_reminder_claims_before_a_concurrent_worker_can_send(self, mock_apply):
+        # GIVEN
+        reminder = self.given_a_due_reminder(enums.EMAIL)
+        concurrent_view = reminderservice._reminder_for_processing(reminder.pk)
+
+        # WHEN
+        reminderservice.process_email_reminder(reminder.pk)
+        with mock.patch.object(reminderservice, '_reminder_for_processing',
+                               return_value=concurrent_view):
+            reminderservice.process_email_reminder(reminder.pk)
+
+        # THEN
+        self.assertEqual(mock_apply.call_count, 1)
+
+    @mock.patch('helium.planner.services.reminderservice.taskutils.safe_apply_async')
+    def test_process_push_reminder_claims_before_a_concurrent_worker_can_send(self, mock_apply):
+        # GIVEN
+        reminder = self.given_a_due_reminder(enums.PUSH)
+        userhelper.given_user_push_token_exists(reminder.user)
+        concurrent_view = reminderservice._reminder_for_processing(reminder.pk, 'user__push_tokens')
+
+        # WHEN
+        reminderservice.process_push_reminder(reminder.pk)
+        with mock.patch.object(reminderservice, '_reminder_for_processing',
+                               return_value=concurrent_view):
+            reminderservice.process_push_reminder(reminder.pk)
+
+        # THEN
+        self.assertEqual(mock_apply.call_count, 1)
+
+    def test_process_email_reminder_creates_only_one_successor_under_concurrency(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(
+            course_group,
+            start_date=datetime.date.today() - datetime.timedelta(days=7),
+            end_date=datetime.date.today() + datetime.timedelta(days=30))
+        courseschedulehelper.given_course_schedule_exists(course, days_of_week='1111111',
+                                                          mon_start_time=datetime.time(10, 0, 0))
+        fired = Reminder(message='Test', start_of_range=timezone.now() - datetime.timedelta(minutes=1),
+                         offset=15, offset_type=enums.MINUTES, type=enums.EMAIL,
+                         sent=False, dismissed=False, course=course, user=user)
+        Reminder.objects.bulk_create([fired])
+        concurrent_view = reminderservice._reminder_for_processing(fired.pk)
+
+        # WHEN
+        reminderservice.process_email_reminder(fired.pk)
+        with mock.patch.object(reminderservice, '_reminder_for_processing',
+                               return_value=concurrent_view):
+            reminderservice.process_email_reminder(fired.pk)
+
+        # THEN
+        self.assertEqual(Reminder.objects.filter(course=course, sent=False, dismissed=False).count(), 1)

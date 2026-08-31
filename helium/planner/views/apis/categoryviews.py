@@ -1,10 +1,7 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
 from django.db.models import Count, Q
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, OpenApiExample
 from rest_framework.exceptions import ValidationError
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin, \
     CreateModelMixin
@@ -13,7 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from helium.common.permissions import IsOwner
 from helium.common.views.base import HeliumAPIView
 from helium.planner.filters import CategoryFilter
-from helium.planner.models import Category
+from helium.planner.models import Category, Homework
 from helium.planner.permissions import IsCourseOwner, IsCourseGroupOwner
 from helium.planner.serializers.categoryserializer import CategorySerializer
 
@@ -21,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 @extend_schema(
-    tags=['planner.category', 'calendar.user']
+    tags=['planner.category']
 )
 class UserCategoriesApiListView(HeliumAPIView, ListModelMixin):
     serializer_class = CategorySerializer
@@ -39,6 +36,7 @@ class UserCategoriesApiListView(HeliumAPIView, ListModelMixin):
         else:
             return Category.objects.none()
 
+    @extend_schema(summary='List all Categories for the User')
     def get(self, request, *args, **kwargs):
         """
         Return a list of all category instances for the authenticated user.
@@ -67,6 +65,7 @@ class CourseGroupCourseCategoriesApiListView(HeliumAPIView, ListModelMixin, Crea
         else:
             return Category.objects.none()
 
+    @extend_schema(summary='List Categories for a Course')
     def get(self, request, *args, **kwargs):
         """
         Return a list of all category instances for the given course.
@@ -79,9 +78,26 @@ class CourseGroupCourseCategoriesApiListView(HeliumAPIView, ListModelMixin, Crea
         serializer.save(course_id=self.kwargs['course'])
 
     @extend_schema(
+        summary='Create a Category for a Course',
         responses={
             201: CategorySerializer
-        }
+        },
+        examples=[
+            OpenApiExample(
+                'weighted_category',
+                summary='Weighted grading category (e.g. "Exams — 40%")',
+                description=(
+                    'A graded category contributing 40% of the final grade. Weights across all '
+                    'categories on a single course must sum to ≤ 100.'
+                ),
+                value={
+                    'title': 'Exams',
+                    'weight': '40.00',
+                    'color': '#cd74e6',
+                },
+                request_only=True,
+            ),
+        ],
     )
     def post(self, request, *args, **kwargs):
         """
@@ -115,6 +131,7 @@ class CourseGroupCourseCategoriesApiDetailView(HeliumAPIView, RetrieveModelMixin
         else:
             return Category.objects.none()
 
+    @extend_schema(summary='Retrieve a Category')
     def get(self, request, *args, **kwargs):
         """
         Return the given category instance.
@@ -123,6 +140,7 @@ class CourseGroupCourseCategoriesApiDetailView(HeliumAPIView, RetrieveModelMixin
 
         return response
 
+    @extend_schema(summary='Update a Category')
     def put(self, request, *args, **kwargs):
         """
         Update the given category instance.
@@ -134,11 +152,15 @@ class CourseGroupCourseCategoriesApiDetailView(HeliumAPIView, RetrieveModelMixin
         return response
 
     @extend_schema(
+        summary='Delete a Category',
         tags=['planner.category']
     )
     def delete(self, request, *args, **kwargs):
         """
-        Delete the given category instance.
+        Delete the given category. The course's `Uncategorized` category cannot itself be deleted.
+
+        Any homework previously linked to this category is reassigned to the course's `Uncategorized` category,
+        which is created on the fly if it doesn't already exist.
         """
         category = self.get_object()
 
@@ -157,12 +179,12 @@ class CourseGroupCourseCategoriesApiDetailView(HeliumAPIView, RetrieveModelMixin
             if not uncategorized:
                 logger.info(f"Creating 'Uncategorized' to move Homework out of category being deleted for {request.user.pk}")
                 uncategorized = Category.objects.get_uncategorized(category.course_id)
-            for h in homework:
-                h.category = uncategorized
-                h.save()
 
-                logger.info(
-                    f'Homework {h.pk} category set to Uncategorized {uncategorized.pk} for user {request.user.pk}')
+            # One statement, so the move doesn't recalculate the course once per homework
+            Homework.objects.filter(pk__in=[h.pk for h in homework]).update(category=uncategorized)
+
+            logger.info(f'{len(homework)} homework moved to Uncategorized {uncategorized.pk} '
+                        f'for user {request.user.pk}')
 
         response = self.destroy(request, *args, **kwargs)
 

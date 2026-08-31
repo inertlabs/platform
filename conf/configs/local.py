@@ -2,9 +2,6 @@
 Settings specific to a development environment using Django's `runserver` command, reading values from `.env`.
 """
 
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import os
 import warnings
 
@@ -61,15 +58,21 @@ LOGGING = {
     'disable_existing_loggers': False,
     'formatters': {
         'standard': {
-            'format': '[%(asctime)s] %(levelname)s [%(name)s:%(lineno)s] %(message)s',
+            'format': '[%(asctime)s] %(levelname)s [%(name)s:%(lineno)s] [req:%(request_id)s] %(message)s',
             'datefmt': '%Y-%m-%d %H:%M:%S'
         },
+    },
+    'filters': {
+        'request_id': {
+            '()': 'helium.common.filters.RequestIDFilter',
+        }
     },
     'handlers': {
         'console': {
             'level': 'DEBUG',
             'class': 'logging.StreamHandler',
-            'formatter': 'standard'
+            'formatter': 'standard',
+            'filters': ['request_id']
         },
     },
     'loggers': {
@@ -140,7 +143,11 @@ else:
 
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'static')
-STATICFILES_STORAGE = 'pipeline.storage.NonPackagingPipelineStorage'
+
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'pipeline.storage.NonPackagingPipelineStorage'},
+}
 
 # Media
 
@@ -157,11 +164,10 @@ common.PIPELINE['JS_COMPRESSOR'] = None
 if config('USE_IN_MEMORY_WORKER', 'True') == 'True':
     CELERY_TASK_ALWAYS_EAGER = True
     CELERY_TASK_EAGER_PROPAGATES = True
-    CELERY_TASK_REINDEX_FEEDS_SOFT_TIME_LIMIT = 15
 else:
     from conf.configs import deploy
 
     CELERY_BROKER_URL = deploy.CELERY_BROKER_URL
     CELERY_TASK_SOFT_TIME_LIMIT = deploy.CELERY_TASK_SOFT_TIME_LIMIT
-    CELERY_TASK_REINDEX_FEEDS_SOFT_TIME_LIMIT = deploy.CELERY_TASK_REINDEX_FEEDS_SOFT_TIME_LIMIT
+    CELERY_TASK_TIME_LIMIT = deploy.CELERY_TASK_TIME_LIMIT
     CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = deploy.CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP

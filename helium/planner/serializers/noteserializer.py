@@ -1,21 +1,48 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
-import logging
-
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
-from helium.planner.models import Note
-
-logger = logging.getLogger(__name__)
+from helium.common.utils.validators import validate_quill_delta
+from helium.planner.models import Event, Homework, Material, Note
+from helium.planner.utils.quillutils import ensure_quill_delta_terminated
 
 
 class NoteSerializer(serializers.ModelSerializer):
+    """
+    A user-owned note with optional rich-text `content` ([Quill Delta](https://quilljs.com/docs/delta/) JSON). May be optionally
+    linked to exactly one entity — a single homework assignment, event, or resource.
+    """
+
     class Meta:
         model = Note
         fields = ('id', 'title', 'content', 'homework', 'events', 'resources', 'created_at', 'updated_at')
         read_only_fields = ('created_at', 'updated_at')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        if self.context.get('request', None):
+            self.fields['homework'].child_relation.queryset = Homework.objects.for_user(
+                self.context['request'].user.pk)
+            self.fields['events'].child_relation.queryset = Event.objects.for_user(
+                self.context['request'].user.pk)
+            self.fields['resources'].child_relation.queryset = Material.objects.for_user(
+                self.context['request'].user.pk)
+
+    def to_internal_value(self, data):
+        """
+        Accept `materials` as a permanent key-based alias for `resources` on input only. If both
+        are present in the same payload the input is invalid. Output always emits `resources`.
+        """
+        if isinstance(data, dict) and 'materials' in data:
+            if 'resources' in data:
+                raise ValidationError(
+                    {'resources': ["Provide either 'resources' or 'materials', not both."]})
+            data = {k: v for k, v in data.items() if k != 'materials'} | {'resources': data['materials']}
+        return super().to_internal_value(data)
+
+    def validate_content(self, value):
+        validate_quill_delta(value)
+        return ensure_quill_delta_terminated(value)
 
     def validate(self, attrs):
         """Enforce mutual exclusivity: only one of homework, events, or resources can be set."""
@@ -80,7 +107,7 @@ class NoteSerializer(serializers.ModelSerializer):
         return attrs
 
     def should_delete_on_empty_content(self, instance, validated_data):
-        """Check if Note should be deleted due to empty content with linked entities."""
+        """Return True if `content` was cleared while the note is linked to an entity."""
         if 'content' not in validated_data:
             return False
         content = validated_data.get('content')
@@ -104,7 +131,7 @@ class NoteExtendedSerializer(NoteSerializer):
 
 
 class NoteListSerializer(NoteExtendedSerializer):
-    """Serializer for list endpoints - excludes content to reduce payload size."""
+    """Compact note representation used in list responses; the full `content` field is omitted to keep payloads small."""
 
     class Meta(NoteExtendedSerializer.Meta):
         fields = tuple(f for f in NoteExtendedSerializer.Meta.fields if f != 'content')

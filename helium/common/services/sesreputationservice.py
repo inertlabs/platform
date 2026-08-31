@@ -1,14 +1,13 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import base64
 import json
 import logging
 import re
-import urllib.request
 from functools import lru_cache
 
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError
+
+from helium.common.utils.httputils import urlopen_secure
 
 from helium.common.models import (
     EmailReputationEvent,
@@ -47,7 +46,7 @@ def _fetch_sns_cert(cert_url: str):
     if not _SNS_CERT_URL_PATTERN.match(cert_url):
         raise ValueError(f"Untrusted SNS certificate URL: {cert_url}")
 
-    with urllib.request.urlopen(cert_url, timeout=10) as response:
+    with urlopen_secure(cert_url, timeout=10) as response:
         return load_pem_x509_certificate(response.read())
 
 
@@ -167,9 +166,15 @@ def _record_bounce(
             event_subtype=subtype,
             sns_message_id=sns_message_id,
         )
+    except IntegrityError:
+        logger.debug(
+            f"Duplicate bounce event for {redact_email(email)} "
+            f"(sns_message_id={sns_message_id}); skipping"
+        )
+        return
     except Exception:
         logger.warning(
-            f"Skipping duplicate or failed bounce event for {redact_email(email)} "
+            f"Failed to record bounce event for {redact_email(email)} "
             f"(sns_message_id={sns_message_id})",
             exc_info=True,
         )
@@ -198,9 +203,15 @@ def _record_complaint(
             event_subtype=feedback_type or None,
             sns_message_id=sns_message_id,
         )
+    except IntegrityError:
+        logger.debug(
+            f"Duplicate complaint event for {redact_email(email)} "
+            f"(sns_message_id={sns_message_id}); skipping"
+        )
+        return
     except Exception:
         logger.warning(
-            f"Skipping duplicate or failed complaint event for {redact_email(email)} "
+            f"Failed to record complaint event for {redact_email(email)} "
             f"(sns_message_id={sns_message_id})",
             exc_info=True,
         )

@@ -2,9 +2,6 @@
 Settings specific to prod-like deployable code, reading values from system environment variables.
 """
 
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import os
 import sys
 
@@ -73,14 +70,17 @@ from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 
 
-def _is_ignorable_statsd_error(event):
+def _is_ignorable_gunicorn_error(event):
     logger_name = event.get('logger', '')
     if logger_name != 'gunicorn.error':
         return False
 
-    # Common gunicorn statsd warning message.
     log_message = event.get('logentry', {}).get('message', '')
+
     if 'Error sending message to statsd' in log_message:
+        return True
+
+    if 'Invalid request from ip=' in log_message:
         return True
 
     # Fallback on exception type/value from the captured event.
@@ -96,7 +96,7 @@ def _is_ignorable_statsd_error(event):
 
 def before_send(event, hint):
     """Filter out errors from health/status endpoints"""
-    if _is_ignorable_statsd_error(event):
+    if _is_ignorable_gunicorn_error(event):
         return None
 
     if 'request' in event and 'url' in event['request']:
@@ -143,13 +143,13 @@ LOGGING = {
     'disable_existing_loggers': False,
     'formatters': {
         'standard': {
-            'format': '[%(asctime)s] %(levelname)s [%(name)s:%(lineno)s] %(message)s',
+            'format': '[%(asctime)s] %(levelname)s [%(name)s:%(lineno)s] [req:%(request_id)s] %(message)s',
             'datefmt': '%Y-%m-%d %H:%M:%S'
         },
     },
     'filters': {
-        'ignore_status_check': {
-            '()': 'helium.common.filters.IgnoreStatusCheckFilter',
+        'request_id': {
+            '()': 'helium.common.filters.RequestIDFilter',
         }
     },
     'handlers': {
@@ -157,7 +157,8 @@ LOGGING = {
             'level': 'INFO',
             'class': 'logging.StreamHandler',
             'stream': sys.stdout,
-            'formatter': 'standard'
+            'formatter': 'standard',
+            'filters': ['request_id']
         }
     },
     'loggers': {
@@ -225,7 +226,11 @@ if SERVE_LOCAL:
 
     STATIC_URL = '/static/'
     STATIC_ROOT = os.path.join(BASE_DIR, 'static')
-    STATICFILES_STORAGE = 'pipeline.storage.PipelineStorage'
+
+    STORAGES = {
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        'staticfiles': {'BACKEND': 'pipeline.storage.PipelineStorage'},
+    }
 
     # Media
 
@@ -245,10 +250,15 @@ else:
     AWS_S3_ENDPOINT_URL = config('PLATFORM_AWS_S3_ENDPOINT_URL', None)
     S3_ENDPOINT_URL = strip_scheme(AWS_S3_ENDPOINT_URL or 's3.amazonaws.com')
     AWS_S3_REGION_NAME = common.AWS_REGION
+    AWS_S3_SIGNATURE_VERSION = 's3v4'
+
+    STORAGES = {
+        'default': {'BACKEND': 'conf.storages.S3MediaPipelineStorage'},
+        'staticfiles': {'BACKEND': 'conf.storages.S3StaticPipelineStorage'},
+    }
 
     # Static
 
-    STATICFILES_STORAGE = 'conf.storages.S3StaticPipelineStorage'
     AWS_STORAGE_BUCKET_NAME = f'heliumedu.{ENVIRONMENT}.platform.static'
     AWS_S3_CUSTOM_DOMAIN = f'{S3_ENDPOINT_URL}/{AWS_STORAGE_BUCKET_NAME}'
     if 'local' in ENVIRONMENT:
@@ -259,7 +269,6 @@ else:
 
     # Media
 
-    DEFAULT_FILE_STORAGE = 'conf.storages.S3MediaPipelineStorage'
     AWS_MEDIA_STORAGE_BUCKET_NAME = f'heliumedu.{ENVIRONMENT}.media'
     AWS_S3_MEDIA_DOMAIN = None
     MEDIA_URL = None
@@ -267,8 +276,8 @@ else:
 # Celery
 
 CELERY_BROKER_URL = config('PLATFORM_REDIS_HOST')
+CELERY_TASK_TIME_LIMIT = config('PLATFORM_REDIS_TASK_HARD_TIMEOUT', 60 * 5)
 CELERY_TASK_SOFT_TIME_LIMIT = config('PLATFORM_REDIS_TASK_TIMEOUT', 60)
-CELERY_TASK_REINDEX_FEEDS_SOFT_TIME_LIMIT = config('PLATFORM_REDIS_TASK_REINDEX_FEEDS_TIMEOUT', 60 * 5)
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_BROKER_CONNECTION_RETRY = True
 CELERY_BEAT_SCHEDULER = 'redbeat.RedBeatScheduler'

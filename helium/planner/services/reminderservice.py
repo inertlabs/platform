@@ -1,24 +1,21 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
+from datetime import timedelta
+from zoneinfo import ZoneInfo
 
-import pytz
 from django.conf import settings
 from django.utils import timezone
 
 from helium.common import enums
-from helium.common.tasks import send_text, send_pushes
+from helium.common.tasks import send_pushes
 from helium.common.utils.commonutils import format_short_time
 from helium.common.utils import metricutils, taskutils
 from helium.planner.models import Reminder
-from helium.planner.serializers.reminderserializer import ReminderExtendedSerializer
+from helium.planner.serializers.pushserializer import PushReminderSerializer
 
 logger = logging.getLogger(__name__)
 
 
 def _push_body(reminder):
-    from datetime import timedelta
     if reminder.homework:
         local_time = timezone.localtime(reminder.homework.start)
     elif reminder.event:
@@ -74,18 +71,15 @@ def heal_orphaned_repeating_reminders(user_id=None):
     :param user_id: Optional user ID to scope the operation to a single user. When None (default),
         operates globally across all users.
     """
-    import datetime as dt
-
     now = timezone.now()
-    window_start = now - dt.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES)
+    window_start = now - timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES)
 
-    base_filter = {'course__isnull': False}
+    series = Reminder.objects.repeating()
     if user_id is not None:
-        base_filter['user'] = user_id
+        series = series.for_user(user_id)
 
     all_series = list(
-        Reminder.objects
-        .filter(**base_filter)
+        series
         .values('course', 'user', 'type', 'offset', 'offset_type')
         .distinct()
     )
@@ -96,7 +90,8 @@ def heal_orphaned_repeating_reminders(user_id=None):
     for combo in all_series:
         unsent = (
             Reminder.objects
-            .filter(dismissed=False, sent=False, **combo)
+            .active()
+            .filter(**combo)
             .first()
         )
 
@@ -124,7 +119,7 @@ def heal_orphaned_repeating_reminders(user_id=None):
     for reminder in successor_templates:
         series_filter = dict(course=reminder.course, user=reminder.user, type=reminder.type,
                              offset=reminder.offset, offset_type=reminder.offset_type)
-        if Reminder.objects.filter(sent=False, dismissed=False, **series_filter).exists():
+        if Reminder.objects.active().filter(**series_filter).exists():
             continue
         try:
             logger.info(
@@ -132,6 +127,31 @@ def heal_orphaned_repeating_reminders(user_id=None):
             create_next_repeating_reminder(reminder)
         except Exception:
             logger.error("An error occurred healing orphaned repeating reminder.", exc_info=True)
+
+
+def clone_reminders(source, target):
+    """Copy reminders from source onto target. Both must be Homework or Event; ``start_of_range`` re-anchors via ``Reminder.save()``."""
+    from helium.planner.models import Event, Homework
+
+    if not isinstance(source, (Homework, Event)):
+        raise ValueError(
+            f'clone_reminders source must be a Homework or Event, got {type(source).__name__}')
+    if not isinstance(target, (Homework, Event)):
+        raise ValueError(
+            f'clone_reminders target must be a Homework or Event, got {type(target).__name__}')
+
+    parent_field = 'homework' if isinstance(target, Homework) else 'event'
+    user = target.get_user()
+
+    for reminder in source.reminders.all():
+        Reminder.objects.create(
+            message=reminder.message,
+            offset=reminder.offset,
+            offset_type=reminder.offset_type,
+            type=reminder.type,
+            user=user,
+            **{parent_field: target},
+        )
 
 
 def create_next_repeating_reminder(reminder):
@@ -154,16 +174,14 @@ def create_next_repeating_reminder(reminder):
         offset_type=reminder.offset_type,
     )
 
-    if Reminder.objects.filter(sent=False, dismissed=False, **series_filter).exclude(pk=reminder.pk).exists():
+    if Reminder.objects.active().filter(**series_filter).exclude(pk=reminder.pk).exists():
         return None
 
     # Compute the start time of the class that just fired so we skip it when searching.
-    from datetime import timedelta
     offset_delta = timedelta(**{enums.REMINDER_OFFSET_TYPE_CHOICES[reminder.offset_type][1]: int(reminder.offset)})
     fired_class_start = reminder.start_of_range + offset_delta if reminder.start_of_range else None
 
     new_reminder = Reminder(
-        title=reminder.title,
         message=reminder.message,
         offset=reminder.offset,
         offset_type=reminder.offset_type,
@@ -199,177 +217,165 @@ def _delete_excess_past_reminders(just_fired):
     ).exclude(pk=just_fired.pk).delete()
 
 
-def process_email_reminders():
+def _reminder_for_processing(reminder_id, *prefetch):
+    return (Reminder.objects
+            .select_related('user', 'user__settings', 'homework', 'homework__course', 'event',
+                            'course', 'course__course_group')
+            .prefetch_related('course__schedules', *prefetch)
+            .filter(pk=reminder_id)
+            .first())
+
+
+def _claim(reminder):
+    """Take ownership of a reminder before anything is sent for it.
+
+    The update only matches while the row is still unsent, so of any number of workers holding
+    this reminder exactly one proceeds and the rest stop here.
+    """
+    if not Reminder.objects.filter(pk=reminder.pk, sent=False).update(sent=True):
+        logger.info(f'Reminder {reminder.pk} was already claimed elsewhere. Nothing to do.')
+        return False
+
+    reminder.sent = True
+    return True
+
+
+def _continue_series(reminder, channel):
+    if reminder.course_id:
+        _delete_excess_past_reminders(reminder)
+        try:
+            new_reminder = create_next_repeating_reminder(reminder)
+            if new_reminder is None:
+                logger.info(
+                    f'No next occurrence for repeating {channel} reminder series (course ended): '
+                    f'course={reminder.course_id}, user={reminder.user_id}')
+        except Exception:
+            logger.error(f"An error occurred creating next repeating {channel} reminder.", exc_info=True)
+
+
+def _email_send_args(reminder, user):
+    """Everything fallible about an email send, resolved before the reminder is claimed."""
+    if not (user.email and user.is_active):
+        logger.warning(
+            f'Reminder {reminder.pk} was not processed, as the account appears to be inactive for user {user.pk}')
+        return None
+
+    subject = get_subject(reminder)
+    if not subject:
+        logger.warning(f'Reminder {reminder.pk} was not processed, as it appears to be orphaned.')
+        return None
+
+    if reminder.event:
+        calendar_item_id, calendar_item_type = reminder.event.pk, enums.EVENT
+    elif reminder.homework:
+        calendar_item_id, calendar_item_type = reminder.homework.pk, enums.HOMEWORK
+    elif reminder.course:
+        calendar_item_id, calendar_item_type = reminder.course.pk, enums.COURSE
+    else:
+        logger.warning(f'Reminder {reminder.pk} was not for a homework, event, or course. Nothing to do.')
+        return None
+
+    return user.email, subject, reminder.pk, calendar_item_id, calendar_item_type
+
+
+def _push_send_args(reminder, user):
+    """Everything fallible about a push send, resolved before the reminder is claimed."""
+    subject = get_subject(reminder)
+    if not subject:
+        logger.info(f'Reminder {reminder.pk} was not processed, as it appears to be orphaned')
+        return None
+
+    push_tokens = list({t.device_id: t.token for t in user.push_tokens.all()}.values())
+    if not push_tokens:
+        metricutils.increment('action.reminder.undeliverable', user=reminder.user,
+                              extra_tags=['channel:push'])
+        logger.info(
+            f'Reminder {reminder.pk} was not pushed, as there are no active push tokens for user {user.pk}')
+        return None
+
+    return (push_tokens, user.username, subject, _push_body(reminder),
+            PushReminderSerializer(reminder).data)
+
+
+def process_email_reminder(reminder_id):
     from helium.planner.tasks import send_email_reminder
 
-    rate_per_sec = settings.EMAIL_SEND_RATE_PER_SEC
-    queued_count = 0
+    reminder = _reminder_for_processing(reminder_id)
+    if reminder is None or reminder.sent:
+        return
 
-    for reminder in (Reminder.objects
-                     .with_type(enums.EMAIL)
-                     .unsent()
-                     .for_today()
-                     .select_related('user', 'user__settings', 'homework', 'homework__course', 'event',
-                                     'course', 'course__course_group')
-                     .prefetch_related('course__schedules')
-                     .iterator()):
-        user = reminder.get_user()
+    user = reminder.get_user()
 
-        timezone.activate(pytz.timezone(user.settings.time_zone))
+    timezone.activate(ZoneInfo(user.settings.time_zone))
 
-        try:
-            if user.email and user.is_active:
-                subject = get_subject(reminder)
+    try:
+        send_args = _email_send_args(reminder, user)
 
-                if not subject:
-                    logger.warning(f'Reminder {reminder.pk} was not processed, as it appears to be orphaned.')
-                else:
-                    if reminder.event:
-                        calendar_item_id = reminder.event.pk
-                        calendar_item_type = enums.EVENT
-                    elif reminder.homework:
-                        calendar_item_id = reminder.homework.pk
-                        calendar_item_type = enums.HOMEWORK
-                    elif reminder.course:
-                        calendar_item_id = reminder.course.pk
-                        calendar_item_type = enums.COURSE
-                    else:
-                        logger.warning(f'Reminder {reminder.pk} was not for a homework, event, or course. Nothing to do.')
-                        continue
+        if not _claim(reminder):
+            return
 
-                    logger.info(f'Sending email reminder {reminder.pk} for user {user.pk}')
+        if send_args is not None:
+            logger.info(f'Sending email reminder {reminder.pk} for user {user.pk}')
 
-                    metricutils.increment('task', user=user, extra_tags=['name:reminder.queue.email'])
+            metricutils.increment('task', user=user, extra_tags=['name:reminder.queue.email'])
 
-                    taskutils.safe_apply_async(send_email_reminder,
-                        args=(user.email, subject, reminder.pk, calendar_item_id, calendar_item_type),
-                        countdown=queued_count / rate_per_sec,
-                        priority=settings.CELERY_PRIORITY_HIGH,
-                    )
-                    queued_count += 1
-            else:
-                logger.warning(
-                    f'Reminder {reminder.pk} was not processed, as the account appears to be inactive for user {user.pk}')
+            # critical, because the reminder is already claimed: dropping the dispatch here would
+            # lose the send outright rather than leave it for the next sweep
+            taskutils.safe_apply_async(send_email_reminder,
+                args=send_args,
+                priority=settings.CELERY_PRIORITY_HIGH,
+                critical=True,
+            )
 
-            if not Reminder.objects.filter(pk=reminder.pk, sent=False).update(sent=True):
-                continue
-            reminder.sent = True
-        except Exception:
-            logger.error("An error occurred processing email reminder.", exc_info=True)
-            continue
-
-        if reminder.course_id:
-            _delete_excess_past_reminders(reminder)
-            try:
-                new_reminder = create_next_repeating_reminder(reminder)
-                if new_reminder is None:
-                    logger.info(
-                        f'No next occurrence for repeating email reminder series (course ended): '
-                        f'course={reminder.course_id}, user={reminder.user_id}')
-            except Exception:
-                logger.error("An error occurred creating next repeating email reminder.", exc_info=True)
-
+        _continue_series(reminder, 'email')
+    except Exception:
+        logger.error("An error occurred processing email reminder.", exc_info=True)
+    finally:
         timezone.deactivate()
 
 
-def process_text_reminders():
-    for reminder in (Reminder.objects
-                     .with_type(enums.TEXT)
-                     .unsent()
-                     .for_today()
-                     .filter(course__isnull=True)
-                     .select_related('user', 'user__settings', 'user__profile', 'homework', 'homework__course', 'event')
-                     .iterator()):
-        user = reminder.get_user()
+def process_push_reminder(reminder_id, mark_sent_only=False):
+    reminder = _reminder_for_processing(reminder_id, 'user__push_tokens')
+    if reminder is None or reminder.sent:
+        return
 
-        timezone.activate(pytz.timezone(user.settings.time_zone))
+    user = reminder.get_user()
 
-        try:
-            if user.profile.phone and user.profile.phone_verified:
-                subject = get_subject(reminder)
-                message = f'({subject}) {_push_body(reminder)}'
+    timezone.activate(ZoneInfo(user.settings.time_zone))
 
-                if not subject:
-                    logger.warning(f'Reminder {reminder.pk} was not processed, as it appears to be orphaned')
-                else:
-                    logger.info(f'Sending text reminder {reminder.pk} for user {user.pk}')
+    try:
+        send_args = None if mark_sent_only else _push_send_args(reminder, user)
 
-                    metricutils.increment('task', user=user, extra_tags=['name:reminder.queue.text'])
+        if not _claim(reminder):
+            return
 
-                    taskutils.safe_apply_async(send_text,
-                        args=(user.profile.phone, message),
-                        priority=settings.CELERY_PRIORITY_HIGH,
-                    )
-            else:
-                logger.warning(
-                    f'Reminder {reminder.pk} was not processed, as the phone and carrier are no longer set for user {user.pk}')
+        if mark_sent_only:
+            logger.info(f"Marking reminder {reminder.pk} as sent without performing other actions")
+        elif send_args is not None:
+            logger.info(f'Sending pushes for reminder {reminder.pk} for user {user.pk}')
 
-            if not Reminder.objects.filter(pk=reminder.pk, sent=False).update(sent=True):
-                continue
-            reminder.sent = True
-        except Exception:
-            logger.error("An error occurred processing text reminder.", exc_info=True)
+            metricutils.increment('task', value=len(send_args[0]), user=reminder.user,
+                                  extra_tags=['name:reminder.queue.push'])
 
+            # critical, for the same reason as the email send above
+            taskutils.safe_apply_async(send_pushes,
+                args=send_args,
+                priority=settings.CELERY_PRIORITY_HIGH,
+                critical=True,
+            )
+
+        _continue_series(reminder, 'push')
+    except Exception:
+        logger.error("An error occurred processing push reminder.", exc_info=True)
+    finally:
         timezone.deactivate()
 
 
 def process_push_reminders(mark_sent_only=False):
-    for reminder in (Reminder.objects
-                     .with_type(enums.PUSH)
-                     .unsent()
-                     .for_today()
-                     .select_related('user', 'user__settings', 'homework', 'homework__course', 'event',
-                                     'course', 'course__course_group')
-                     .prefetch_related('course__schedules', 'user__push_tokens')
-                     .iterator()):
-        user = reminder.get_user()
-
-        timezone.activate(pytz.timezone(user.settings.time_zone))
-
-        try:
-            if not mark_sent_only:
-                subject = get_subject(reminder)
-
-                if not subject:
-                    logger.info(f'Reminder {reminder.pk} was not processed, as it appears to be orphaned')
-                else:
-                    logger.info(f'Sending pushes for reminder {reminder.pk} for user {user.pk}')
-
-                    push_tokens = list({t.device_id: t.token for t in user.push_tokens.all()}.values())
-
-                    if len(push_tokens) > 0:
-                        metricutils.increment('task', value=len(push_tokens), user=reminder.user,
-                                              extra_tags=['name:reminder.queue.push'])
-
-                        serializer = ReminderExtendedSerializer(reminder)
-                        reminder_data = serializer.data
-
-                        taskutils.safe_apply_async(send_pushes,
-                            args=(push_tokens, user.username, subject, _push_body(reminder), reminder_data),
-                            priority=settings.CELERY_PRIORITY_HIGH,
-                        )
-                    else:
-                        logger.info(
-                            f'Reminder {reminder.pk} was not pushed, as there are no active push tokens for user {user.pk}')
-            else:
-                logger.info(f"Marking reminder {reminder.pk} as sent without performing other actions")
-
-            if not Reminder.objects.filter(pk=reminder.pk, sent=False).update(sent=True):
-                continue
-            reminder.sent = True
-        except Exception:
-            logger.error("An error occurred processing push reminder.", exc_info=True)
-            continue
-
-        if reminder.course_id:
-            _delete_excess_past_reminders(reminder)
-            try:
-                new_reminder = create_next_repeating_reminder(reminder)
-                if new_reminder is None:
-                    logger.info(
-                        f'No next occurrence for repeating push reminder series (course ended): '
-                        f'course={reminder.course_id}, user={reminder.user_id}')
-            except Exception:
-                logger.error("An error occurred creating next repeating push reminder.", exc_info=True)
-
-        timezone.deactivate()
+    """Process every due push reminder inline, for callers that need it finished before returning."""
+    for reminder_id in (Reminder.objects
+                        .with_type(enums.PUSH)
+                        .unsent()
+                        .for_today()
+                        .values_list('pk', flat=True)):
+        process_push_reminder(reminder_id, mark_sent_only=mark_sent_only)

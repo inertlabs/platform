@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import sys
 
 from django.conf import settings as config
@@ -13,6 +10,11 @@ import helium.common.urls
 import helium.feed.urls
 import helium.importexport.urls
 import helium.planner.urls
+
+handler400 = "helium.common.handlers.views.handler_400"
+handler403 = "helium.common.handlers.views.handler_403"
+handler404 = "helium.common.handlers.views.handler_404"
+handler500 = "helium.common.handlers.views.handler_500"
 
 urlpatterns = [
     # Include app-specific URL files

@@ -1,11 +1,8 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 import logging
+from zoneinfo import ZoneInfo
 
 import icalendar
-import pytz
 from django.conf import settings
 from django.db.models import Max, Prefetch
 from django.http import HttpResponse
@@ -159,7 +156,7 @@ def _create_homework_description(homework):
     description = f"Class Info: {class_info}\n"
 
     if len(materials) > 0:
-        description += f"Materials: {','.join(materials)}\n"
+        description += f"Resources: {','.join(materials)}\n"
 
     if homework.url:
         description += f"URL: {homework.url}\n"
@@ -184,7 +181,7 @@ def events_to_private_ical_feed(user):
     :param user: The user to generate an ICAL feed for.
     :return: An ICAL string of all the user's events.
     """
-    timezone.activate(pytz.timezone(user.settings.time_zone))
+    timezone.activate(ZoneInfo(user.settings.time_zone))
 
     try:
         calendar = _create_calendar(user)
@@ -217,7 +214,7 @@ def homework_to_private_ical_feed(user):
     :param user: The user to generate an ICAL feed for.
     :return: An ICAL string of all the user's homework.
     """
-    timezone.activate(pytz.timezone(user.settings.time_zone))
+    timezone.activate(ZoneInfo(user.settings.time_zone))
 
     try:
         calendar = _create_calendar(user)
@@ -248,8 +245,8 @@ def courseschedules_to_private_ical_feed(user):
     """
     Generate an ICAL feed for all course schedules associated with the given user.
 
-    The IDs given for each event are sequential, unique only amongst the results of this particular query, and not
-    guaranteed to be consistent across calls.
+    The ID given for each event (and thus each VEVENT's UID) is deterministic, derived from the course
+    schedule and occurrence, so it is stable across calls.
 
     :param user: The user to generate an ICAL feed for.
     :return: An ICAL string of all the user's course schedules.
@@ -260,7 +257,7 @@ def courseschedules_to_private_ical_feed(user):
     for course in Course.objects.for_user(user.pk).select_related('course_group', 'course_group__user', 'course_group__user__settings').prefetch_related('schedules'):
         events += coursescheduleservice.course_schedules_to_events(course, course.schedules)
 
-    timezone.activate(pytz.timezone(user.settings.time_zone))
+    timezone.activate(ZoneInfo(user.settings.time_zone))
 
     try:
         for event in events:

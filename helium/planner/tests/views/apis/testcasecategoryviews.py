@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 import json
 
@@ -397,7 +394,7 @@ class TestCaseCategoryViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('course already has a category named', response.data['title'][0])
+        self.assertIn('class already has a category named', response.data['title'][0])
         self.assertEqual(Category.objects.count(), 1)
 
     def test_updated_at_filter(self):

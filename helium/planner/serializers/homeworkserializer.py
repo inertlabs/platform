@@ -1,10 +1,10 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
+from django.db import models as django_models
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
+from helium.common.serializers.fields import TzAwareDateTimeField
 from helium.planner.models import Homework, Category, Material, Course
 from helium.planner.serializers.attachmentserializer import AttachmentSerializer
 from helium.planner.serializers.reminderserializer import ReminderSerializer
@@ -13,7 +13,16 @@ from helium.planner.tasks import recalculate_category_grade
 logger = logging.getLogger(__name__)
 
 
+#: Legacy parameter, can be removed once all clients are reporting >= 3.5.0.
+@extend_schema_serializer(exclude_fields=('comments',))
 class HomeworkSerializer(serializers.ModelSerializer):
+    serializer_field_mapping = {
+        **serializers.ModelSerializer.serializer_field_mapping,
+        django_models.DateTimeField: TzAwareDateTimeField,
+    }
+
+    notes = serializers.PrimaryKeyRelatedField(source='notes_set', many=True, read_only=True)
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -28,10 +37,11 @@ class HomeworkSerializer(serializers.ModelSerializer):
         model = Homework
         fields = (
             'id', 'title', 'all_day', 'show_end_time', 'start', 'end', 'priority', 'comments',
-            'current_grade', 'completed', 'category', 'materials', 'attachments', 'reminders', 'course',
+            'current_grade', 'completed', 'completed_at', 'category', 'materials', 'attachments', 'reminders', 'notes',
+            'course',
             # Property fields (which should also be declared as read-only)
             'calendar_item_type',)
-        read_only_fields = ('attachments', 'reminders', 'calendar_item_type', 'completed_at',)
+        read_only_fields = ('attachments', 'reminders', 'notes', 'calendar_item_type', 'completed_at',)
 
     def validate(self, attrs):
         start = attrs.get('start', None)
@@ -53,11 +63,14 @@ class HomeworkSerializer(serializers.ModelSerializer):
         instance = super().update(instance, validated_data)
 
         if old_category:
-            recalculate_category_grade(old_category.pk)
+            # The save above already recalculated the course; only the old category is stale
+            recalculate_category_grade(old_category.pk, recalculate_course=False)
 
         return instance
 
 
+#: Legacy parameter, can be removed once all clients are reporting >= 3.5.0.
+@extend_schema_serializer(exclude_fields=('comments',))
 class HomeworkExtendedSerializer(HomeworkSerializer):
     attachments = AttachmentSerializer(many=True)
     reminders = ReminderSerializer(many=True)

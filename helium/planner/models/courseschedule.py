@@ -1,19 +1,20 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 
 from django.core import validators
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 
+from helium.common import enums
 from helium.common.models import BaseModel
 from helium.planner.managers.courseschedulemanager import CourseScheduleManager
 
 
 class CourseSchedule(BaseModel):
     days_of_week = models.CharField(help_text='Seven booleans (0 or 1) indicating which days of the week the course is '
-                                              'on (week starts on Sunday).',
+                                              'on (week starts on Sunday). Authoritative — a `0` short-circuits event '
+                                              'generation regardless of the per-day time fields. See "Common pitfalls" '
+                                              'in the API description for the `00:00:00` off-day convention.',
                                     max_length=7, default='0000000', validators=[
             validators.RegexValidator(r'^[0-1]+$',
                                       'Seven booleans (0 or 1) indicating which days of the week the course is on '
@@ -52,12 +53,61 @@ class CourseSchedule(BaseModel):
                                     default=datetime.time(12, 0, 0))
 
     course = models.ForeignKey('Course', help_text='The course with which to associate.',
-                               related_name='schedules', on_delete=models.CASCADE, unique=True)
+                               related_name='schedules', on_delete=models.CASCADE)
+
+    cycle_length = models.PositiveSmallIntegerField(
+        help_text='The number of school days in one rotation cycle (mutually exclusive with `is_week_based`).',
+        blank=True, null=True)
+
+    anchor_date = models.DateField(
+        help_text='ISO-8601 date a rotation is anchored to.',
+        blank=True, null=True)
+
+    cycle_slots = models.JSONField(
+        help_text='A day-based cycle\'s meeting times keyed by cycle-day index, as a list of '
+                  '`{"indices": [...], "start_time": "HH:MM:SS", "end_time": "HH:MM:SS"}`.',
+        blank=True, null=True)
+
+    is_week_based = models.BooleanField(
+        help_text='Whether this is a week-based ("Week A/B") rotation, meeting every other week on '
+                  'the week matching `week_offset` (mutually exclusive with `cycle_length`).',
+        default=False)
+
+    week_offset = models.PositiveSmallIntegerField(
+        help_text="Which week of the rotation this schedule meets, counted from `anchor_date`'s week.",
+        blank=True, null=True)
+
+    start_date = models.DateField(
+        help_text="ISO-8601 date for schedule start override; when not set, the course's `start_date` is used.",
+        blank=True, null=True)
+
+    end_date = models.DateField(
+        help_text="ISO-8601 date for schedule end override; when not set, the course's `end_date` is used.",
+        blank=True, null=True)
+
+    template = models.PositiveSmallIntegerField(
+        help_text='The template this schedule was created from.',
+        choices=enums.SCHEDULE_TEMPLATE_CHOICES, blank=True, null=True)
 
     objects = CourseScheduleManager()
 
     class Meta:
         verbose_name = 'Class schedule'
+        constraints = [
+            models.CheckConstraint(
+                check=~(Q(cycle_length__isnull=False) & Q(is_week_based=True)),
+                name='courseschedule_single_rotation_type',
+            ),
+        ]
+
+    @property
+    def is_cycle(self):
+        return self.cycle_length is not None
+
+    @property
+    def is_rotating(self):
+        """A cycle (day-based) or week-based rotation."""
+        return self.is_cycle or self.is_week_based
 
     def clean(self):
         super().clean()

@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 import logging
 
@@ -23,6 +20,12 @@ class ReminderQuerySet(models.query.QuerySet):
 
     def unsent(self):
         return self.filter(sent=False)
+
+    def active(self):
+        return self.filter(sent=False, dismissed=False)
+
+    def repeating(self):
+        return self.filter(course__isnull=False)
 
     def for_today(self):
         now = timezone.now()
@@ -54,6 +57,12 @@ class ReminderManager(models.Manager):
 
     def unsent(self):
         return self.get_queryset().unsent()
+
+    def active(self):
+        return self.get_queryset().active()
+
+    def repeating(self):
+        return self.get_queryset().repeating()
 
     def for_today(self):
         return self.get_queryset().for_today()

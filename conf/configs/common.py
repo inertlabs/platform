@@ -2,10 +2,9 @@
 Settings common to all deployment methods.
 """
 
-__copyright__ = "Copyright (c) 2025, Helium Edu"
-__license__ = "MIT"
-__version__ = "2.1.243"
+__version__ = "2.2.125"
 
+import json
 import os
 import socket
 from datetime import timedelta
@@ -35,24 +34,15 @@ PROJECT_TAGLINE = 'Student Planner & Academic Calendar App'
 
 PROJECT_APP_HOST = config('PROJECT_FLUTTER_APP_HOST', 'http://localhost:8080' if 'local' in ENVIRONMENT else f'https://app.{ENVIRONMENT_PREFIX}heliumedu.com')
 PROJECT_API_HOST = config('PROJECT_API_HOST', 'http://localhost:8000' if 'local' in ENVIRONMENT else f'https://api.{ENVIRONMENT_PREFIX}heliumedu.com')
-PROJECT_APP_LEGACY_HOST = config('PROJECT_APP_HOST', 'http://localhost:3000' if 'local' in ENVIRONMENT else f'https://www.{ENVIRONMENT_PREFIX}heliumedu.com')
 
 # Version information
 
 PROJECT_VERSION = __version__
 
-FRONTEND_LEGACY_VERSION = config('PLATFORM_FRONTEND_LEGACY_VERSION', "latest")
-
 # AWS S3
 
 AWS_S3_ACCESS_KEY_ID = config('PLATFORM_AWS_S3_ACCESS_KEY_ID')
 AWS_S3_SECRET_ACCESS_KEY = config('PLATFORM_AWS_S3_SECRET_ACCESS_KEY')
-
-# Twilio
-
-TWILIO_ACCOUNT_SID = config('PLATFORM_TWILIO_ACCOUNT_SID')
-TWILIO_AUTH_TOKEN = config('PLATFORM_TWILIO_AUTH_TOKEN')
-TWILIO_SMS_FROM = config('PLATFORM_TWILIO_SMS_FROM')
 
 # Google Analytics
 
@@ -105,8 +95,8 @@ INSTALLED_APPS = (
     'pipeline',
     'rest_framework',
     'rest_framework_simplejwt.token_blacklist',
+    'knox',
     'drf_spectacular',
-    'drf_spectacular_sidecar',
     'django_filters',
     'django_celery_results',
     'corsheaders',
@@ -119,6 +109,7 @@ INSTALLED_APPS = (
 
 MIDDLEWARE = (
     'django.middleware.security.SecurityMiddleware',
+    'helium.common.middleware.requestid.RequestIDMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -163,7 +154,7 @@ FEED_MAX_CACHEABLE_SIZE = 3000000
 FEED_CACHE_TTL_SECONDS = 60 * 60 * 3
 # Refresh cache before it expires
 FEED_CACHE_REFRESH_TTL_SECONDS = FEED_CACHE_TTL_SECONDS - (60 * 10)
-REINDEX_FEED_FREQUENCY_SEC = 75
+REINDEX_FEED_FREQUENCY_SEC = 300
 FEED_CONSECUTIVE_FAILURE_THRESHOLD = 10
 
 # How long calendar clients may cache ICS feeds before revalidating (15 minutes).
@@ -171,16 +162,18 @@ FEED_CONSECUTIVE_FAILURE_THRESHOLD = 10
 # aggregation query load from high-frequency pollers (e.g. iOS Calendar).
 FEED_ICS_MAX_AGE_SECONDS = 60 * 15
 
-RESEND_VERIFICATION_COOLDOWN_SECONDS = 60
-
 DB_INTEGRITY_RETRIES = 2
 
 DB_INTEGRITY_RETRY_DELAY_SECS = 2
 
+# MySQL: 1213 = deadlock, 1205 = lock wait timeout
+DB_RETRYABLE_ERROR_CODES = (1213, 1205)
+
 # Purge users that never finish setting up their account
 UNVERIFIED_USER_TTL_DAYS = 7
 
-# Purge push tokens older than this many days (FCM invalidates tokens after ~60 days of non-use)
+# Purge push tokens the client has not re-registered within this many days. Clients refresh their
+# registration on launch, so this is the window since a device last opened the app.
 PUSH_TOKEN_TTL_DAYS = 90
 
 # Dormant user purge settings
@@ -215,14 +208,14 @@ WSGI_APPLICATION = 'conf.wsgi.application'
 
 HOSTNAME = socket.gethostname()
 
-SUPPORT_URL = f"https://support.{ENVIRONMENT_PREFIX}heliumedu.com" if 'local' not in ENVIRONMENT else "https://support.heliumedu.com"
+SUPPORT_URL = f"https://www.{ENVIRONMENT_PREFIX}heliumedu.com/support" if 'local' not in ENVIRONMENT else "https://www.heliumedu.com/support"
 STATUS_URL = f"https://status.{ENVIRONMENT_PREFIX}heliumedu.com" if 'local' not in ENVIRONMENT else f"{PROJECT_API_HOST}/status"
 
 # Healthcheck
 
 HEALTH_CHECK = {
     "SUBSETS": {
-        "core": ["Database", "Cache", "Storage"],
+        "core": ["Database", "Storage"],
         "db": ["Database"],
         "cache": ["Cache"],
         "storage": ["Storage"],
@@ -238,27 +231,36 @@ REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'helium.common.handlers.exceptions.helium_exception_handler',
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'helium.auth.backends.JWTAuthentication',
+        'knox.auth.TokenAuthentication',
     ),
     'DEFAULT_THROTTLE_CLASSES': (
         'rest_framework.throttling.AnonRateThrottle',
-        'helium.common.throttles.UserRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
     ),
     'DEFAULT_THROTTLE_RATES': {
         'anon': '10/min',
-        'user': '120/min',
-        'user_legacy': '300/min',  # TODO: Remove once the legacy frontend (www.heliumedu.com) is retired
+        'user': '130/min',
+        'user_token': '5/hour',
+        'ses_webhook': '60/min',
         'delete_inactive': '1/min',
+        'support_contact': '5/hour',
+        'forgot_password_email': '1/min',
+        'resend_verification_email': '1/min',
     },
     'DEFAULT_FILTER_BACKENDS': ('django_filters.rest_framework.DjangoFilterBackend',),
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_PAGINATION_CLASS': 'helium.common.pagination.DefaultPageNumberPagination',
 }
 
 ACCESS_TOKEN_TTL_MINUTES = 5
 REFRESH_TOKEN_TTL_DAYS = 14
 
-# TTL values for the legacy frontend that doesn't reliably support token refresh
-LEGACY_ACCESS_TOKEN_TTL_MINUTES = 60 * 24 * 7
-LEGACY_REFRESH_TOKEN_TTL_DAYS = int(config('PLATFORM_LEGACY_REFRESH_TOKEN_TTL_DAYS', '30'))
+# Oldest client version the API still supports. Clients older than this should
+# force the user to update. Defaults permissively, config-driven, update in
+# Terraform code (never here) when it needs to be changed.
+MINIMUM_SUPPORTED_VERSION = config('PLATFORM_MINIMUM_SUPPORTED_VERSION', '0.0.0')
+
+ADVANCED_SCHEDULES_MIN_VERSION = '3.8.0'
 
 if ACCESS_TOKEN_TTL_MINUTES < 3:
     raise ImproperlyConfigured("ACCESS_TOKEN_TTL_MINUTES cannot be less than 3")
@@ -270,19 +272,210 @@ SIMPLE_JWT = {
     'TOKEN_REFRESH_SERIALIZER': 'helium.auth.serializers.tokenserializer.TokenRefreshSerializer',
     'TOKEN_BLACKLIST_SERIALIZER': 'helium.auth.serializers.tokenserializer.TokenBlacklistSerializer',
     'ROTATE_REFRESH_TOKENS': True,
-    'BLACKLIST_AFTER_ROTATION': True
+    'BLACKLIST_AFTER_ROTATION': True,
+    'CHECK_REVOKE_TOKEN': True,
 }
 
+# API tokens are distinct from the short-lived JWT access token; managed via knox.
+REST_KNOX = {
+    'TOKEN_TTL': None,
+    'TOKEN_LIMIT_PER_USER': 1,
+    'AUTO_REFRESH': False,
+    'AUTH_HEADER_PREFIX': 'Token',
+}
+
+
 SPECTACULAR_SETTINGS = {
-    'TITLE': "Helium API Documentation",
+    'TITLE': f"{PROJECT_NAME} API Documentation",
     'VERSION': PROJECT_VERSION,
+    'DESCRIPTION': (
+        f"{PROJECT_NAME} is a free, color-coded online student planner for classes, "
+        "homework, grades, and notes. "
+        "The API exposes all entities in the app: class groups "
+        "(terms), classes, recurring class schedules, weighted grading categories, "
+        "assignments, events, reminders, notes, file attachments, materials, external "
+        "calendar feeds (Google Calendar, Apple Calendar, Outlook, etc.), private iCal "
+        "subscription feeds, and full account import/export.\n\n"
+        "## Authentication\n\n"
+        "Two flows are supported:\n\n"
+        "- **API token**: POST `/auth/api-token/` with a JWT to generate a long-lived token "
+        "(plaintext, returned once). Use `Authorization: Token <api_token>`; POST again to "
+        "rotate, `DELETE` to revoke.\n"
+        "- **JWT**: POST `{\"email\": \"...\", \"password\": \"...\"}` to `/auth/token/` for an "
+        "`access`/`refresh` pair. Use `Authorization: Bearer <jwt_token>`; rotate via "
+        "`/auth/token/refresh/`. Lifetimes are published by `GET /info/` as "
+        "`access_token_lifetime_minutes` and `refresh_token_lifetime_days`.\n\n"
+        "## Rate Limits\n\n"
+        "Requests are limited per client:\n\n"
+        "| Authentication | Limit |\n"
+        "| --- | --- |\n"
+        f"| Unauthenticated | {REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['anon']} per IP |\n"
+        f"| Authenticated | {REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['user']} per user |\n\n"
+        "Exceeding the limit returns `429 Too Many Requests` with a `Retry-After` header "
+        "(in seconds). For large batches, prefer the bulk-import endpoint over fanning out "
+        "individual `POST`s.\n\n"
+        "## Pagination\n\n"
+        "List endpoints return a **bare JSON array** by default. To **opt-in** to "
+        "pagination, pass a `page` or `page_size` query param and the response "
+        "switches to the envelope `{\"count\", \"next\", \"previous\", \"results\"}`.\n\n"
+        "- `page`: 1-based page number.\n"
+        "- `page_size`: items per page (max 100).\n\n"
+        "## Vocabulary (wire format vs. user-facing terms)\n\n"
+        f"The wire format keeps some legacy names that differ from what users see in the "
+        f"{PROJECT_NAME} App. Each wire name (used in API paths and JSON keys) below "
+        f"corresponds to the term displayed in the app.\n\n"
+        '<table>\n'
+        '<thead><tr><th style="white-space: nowrap; width: 1%;">Wire (API)</th><th>User-facing</th><th>Notes</th></tr></thead>\n'
+        '<tbody>\n'
+        '<tr><td style="white-space: nowrap;"><code>course_group</code></td><td><strong>class group</strong> (semester / quarter / term)</td><td>Container for the classes a user is taking in a given period.</td></tr>\n'
+        '<tr><td style="white-space: nowrap;"><code>course</code></td><td><strong>class</strong></td><td>A single class within a class group. The API uses <code>course</code> to avoid the reserved word <code>class</code>.</td></tr>\n'
+        '<tr><td style="white-space: nowrap;"><code>homework</code></td><td><strong>assignment</strong></td><td>A graded item for a class. The API uses <code>homework</code> to avoid the reserved word <code>assignment</code>.</td></tr>\n'
+        '<tr><td style="white-space: nowrap;"><code>material</code></td><td><strong>resource</strong></td><td>A reference item (syllabus, textbook, link). <code>material</code> is the internal model name surfaced in API paths (<code>/planner/materials/</code>) and as the per-homework relation field (<code>homework.materials</code>, a list of resource IDs). The top-level bulk-import key is <code>resources</code> (matching the user-facing term).</td></tr>\n'
+        '<tr><td style="white-space: nowrap;"><code>material_group</code></td><td><strong>resource group</strong></td><td>A container for resources. <code>material_group</code> appears in API paths (<code>/planner/materialgroups/</code>). The top-level bulk-import key is <code>resource_groups</code>.</td></tr>\n'
+        '</tbody>\n'
+        '</table>\n\n'
+        "Integrations that surface these to end users should use the user-facing terms "
+        f"to match the {PROJECT_NAME} App.\n\n"
+        "## Importing a schedule from a syllabus\n\n"
+        f"Helium's Support Portal documents an [LLM-assisted workflow for importing a syllabus into a schedule]({SUPPORT_URL}/getting-started/where-to-start-with-helium#import-a-whole-syllabus-with-ai) using this endpoint.\n\n"
+        "GET `/auth/user/` first and read `settings.time_zone` (an IANA name like "
+        "`America/Los_Angeles`); every `start` / `end` you send needs an offset consistent with "
+        "that zone.\n\n"
+        "### Bulk import via `/importexport/import/`\n\n"
+        "The bulk-import path lets you import many records in one atomic call rather than N "
+        "individual POSTs — more efficient for large batches, equivalent results otherwise. "
+        "Produce a single JSON file matching the `Export` component schema (the same shape returned by "
+        "`GET /importexport/export/`) and upload it as a multipart form field named `file[]` to "
+        "`POST /importexport/import/`. The benefits:\n\n"
+        "- One atomic call, no token-expiry exposure mid-import.\n"
+        "- Predictable shape — every relationship is expressed as an integer `id` within the same "
+        "file, so there is no GET-then-POST dance.\n"
+        "- Forward-compatibility shims (e.g. legacy reminder types) are applied in one place.\n\n"
+        "The `Export` schema in this document is the canonical bulk-import target — its keys "
+        "(`course_groups`, `courses`, `course_schedules`, `categories`, `homework`, `events`, "
+        "`reminders`, `notes`, `resources`, `resource_groups`, `external_calendars`) and per-row "
+        "fields are exactly what the importer accepts. See the `bulk_syllabus_import` example on "
+        "the `/importexport/import/` operation for a trimmed payload.\n\n"
+        "A separate `POST /importexport/import/ics/` endpoint accepts a raw `.ics` calendar and "
+        "creates ungraded, uncategorized items under a single target — no categories, weights, "
+        "schedules, or credits. It is **not** the syllabus-import path; always produce the JSON "
+        "bulk import above.\n\n"
+        "Each `CourseSchedule` has 14 day-time fields (`sun_start_time`, `sun_end_time`, ... "
+        "`sat_end_time`). Omitted day-times default to `12:00:00`, which may collide with real "
+        "classes. **Send `00:00:00` for off-days** to make the schedule unambiguous.\n\n"
+        "A `CourseSchedule` defaults to weekly (`days_of_week` + per-day times), but can be a day-based "
+        "cycle (A/B day, N-day: `cycle_length` / `anchor_date` / `cycle_slots`) or a week-based rotation "
+        "(Week A/B: `is_week_based` / `week_offset`), and a `template` expands a named preset into those "
+        "fields. A Course may have more than one schedule (e.g. lecture plus lab), though all of a "
+        "Course's schedules share its grade and categories — use separate Courses for independently-graded "
+        "parts. See the "
+        "[create-schedule endpoint](#tag/planner.courseschedule/operation/planner_coursegroups_courses_courseschedules_create) "
+        "for the full field set and templates.\n\n"
+        "### Incremental edits via REST\n\n"
+        "POST in this order so each create succeeds:\n\n"
+        "1. `POST /planner/coursegroups/` — the term (semester / quarter).\n"
+        "2. `POST /planner/coursegroups/{course_group}/courses/` — each class within the term. "
+        "Use `\"0.00\"` for `credits` when the syllabus is silent, rather than guessing. "
+        "Capture any university holidays or instruction-pattern overrides in `Course.exceptions` "
+        "(`YYYYMMDD` CSV).\n"
+        "3. (Optional) `POST /planner/coursegroups/{course_group}/courses/{course}/courseschedules/` — "
+        "recurring meeting times for the class: weekly, a day-based / week-based rotation, or a `template` "
+        "preset (see the schedule overview above). A class may have more than one schedule, e.g. lecture "
+        "plus lab.\n"
+        "4. (Optional) `POST /planner/coursegroups/{course_group}/courses/{course}/categories/` — graded "
+        "categories such as Homework, Exams. Sum of `weight` across a class's categories must stay <= 100. "
+        "Set `weight=0` on every category for syllabi using total points rather than weighted "
+        "percentages; `current_grade` fractions then carry the points and `Course.has_weighted_grading` "
+        "reports `false` in that mode. An `Uncategorized` category is auto-created on demand if you "
+        "create homework without one.\n"
+        "5. `POST /planner/coursegroups/{course_group}/courses/{course}/homework/` — individual assignments. "
+        "Set `current_grade` to `\"-1/100\"` for ungraded items.\n"
+        "6. (Optional) `POST /planner/events/` — non-class calendar items (study sessions, office hours). "
+        "Events have no Course dependency.\n"
+        "7. (Optional) `POST /planner/reminders/` — push/email reminders attached to exactly one parent "
+        "(`event`, `homework`, or `course`).\n"
+        "8. (Optional) `POST /planner/notes/`, `POST /planner/attachments/` — rich-text notes and file "
+        "uploads linked to a single parent entity each.\n\n"
+        "### Common pitfalls\n\n"
+        "A few shapes that return 2xx but produce semantically wrong data:\n\n"
+        "- **Off-day times default to `12:00:00`.** Send `00:00:00` for both `_start_time` and "
+        "`_end_time` on every day a class does NOT meet, so the off-day is unambiguous. Omitted "
+        "day-times default to `12:00:00`, which collides with real classes meeting at noon.\n"
+        "- **No recurrence on Homework or Events.** A weekly problem set across a 15-week term must be "
+        "15 separate Homework rows; a weekly office-hour Event likewise. Three ways to handle this:\n"
+        "  1. Enumerate the rows up front and POST each one.\n"
+        "  2. Use the bulk-import path — one JSON file, one call (more efficient for large batches).\n"
+        "  3. Create a canonical row and use the clone endpoints "
+        "(`POST /planner/coursegroups/{cg}/courses/{c}/homework/{id}/clone/` or "
+        "`POST /planner/events/{id}/clone/`, both with no body) to duplicate it for incremental "
+        "additions mid-term — clones copy reminders too — then PATCH each clone with its new "
+        "`start` / `end`. This is what the Flutter client does.\n"
+        "- **No multi-part assignment grouping.** A `\"draft + final\"` or `\"post + reply\"` pair is "
+        "two independent Homework rows with descriptive titles (`\"Essay 1 — Draft\"`, "
+        "`\"Essay 1 — Final\"`). Helium has no parent/child or group concept for assignments.\n"
+        "- **Idempotency.** Helium does not enforce uniqueness on title for CourseGroups or "
+        "Courses — duplicates are valid. Always reference an existing entity by its `id`, never by its "
+        "title alone. GET `/planner/coursegroups/` (and the nested Course list) before a re-import "
+        "and reuse the existing `id` for any entity you intend to keep; titles are display names, "
+        "not identifiers."
+    ),
+    'CONTACT': {
+        'name': f'{PROJECT_NAME} Support',
+        'url': SUPPORT_URL,
+    },
+    'LICENSE': {
+        'name': 'Apache-2.0',
+        'url': 'https://opensource.org/licenses/Apache-2.0',
+    },
+    'SERVERS': [
+        {
+            'url': PROJECT_API_HOST,
+            'description': f'{PROJECT_NAME} API' + (f' ({ENVIRONMENT})' if 'prod' not in ENVIRONMENT else ''),
+        },
+    ],
     'SERVE_INCLUDE_SCHEMA': False,
-    'SWAGGER_UI_DIST': 'SIDECAR',
-    'SWAGGER_UI_FAVICON_HREF': 'SIDECAR',
+    'SORT_OPERATIONS': True,
+    'COMPONENT_SPLIT_REQUEST': True,
+    'COMPONENT_NO_READ_ONLY_REQUIRED': True,
+    'ENUM_GENERATE_CHOICE_DESCRIPTION': False,
+    'POSTPROCESSING_HOOKS': [
+        'drf_spectacular.hooks.postprocess_schema_enums',
+        'helium.common.utils.openapiutils.collapse_nullable_enums',
+        'helium.common.utils.openapiutils.add_enum_descriptions',
+        'helium.common.utils.openapiutils.add_tag_groups',
+        'helium.common.utils.openapiutils.order_security',
+        'helium.common.utils.openapiutils.strip_enum_int_bounds',
+    ],
     'ENUM_NAME_OVERRIDES': {
         'ReminderOffsetTypeEnum': enums.REMINDER_OFFSET_TYPE_CHOICES,
         'ReminderTypeEnum': enums.REMINDER_TYPE_CHOICES,
-    }
+        'MaterialStatusEnum': enums.MATERIAL_STATUS_CHOICES,
+        'ConditionEnum': enums.CONDITION_CHOICES,
+        'CourseScheduleTemplateEnum': enums.SCHEDULE_TEMPLATE_CHOICES,
+        'CourseTemplateEnum': enums.CATEGORY_TEMPLATE_CHOICES,
+        'DefaultViewEnum': enums.VIEW_CHOICES,
+        'DayOfWeekEnum': enums.DAY_OF_WEEK_CHOICES,
+        'ColorSchemeThemeEnum': enums.COLOR_SCHEME_THEME,
+    },
+    'TAGS': [
+        {
+            'name': 'planner.homework',
+            'description': (
+                'Graded calendar items — assignments, quizzes, exams. Tied to a class and '
+                'a category; `current_grade` rolls up into class and class-group grades. '
+                'Ungraded calendar items live under `Event`. See '
+                f'[this article]({SUPPORT_URL}/grades-and-progress/setting-up-weighted-grading-assignment-categories) for more info on grading.'
+            ),
+        },
+        {
+            'name': 'planner.event',
+            'description': (
+                'Ungraded calendar items not tied to a class. Anything graded '
+                '(assignments, quizzes, exams) lives under `Homework`. See '
+                f'[this article]({SUPPORT_URL}/grades-and-progress/how-helium-calculates-your-grades).'
+            ),
+        },
+    ],
 }
 
 # Internationalization
@@ -290,7 +483,6 @@ SPECTACULAR_SETTINGS = {
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'UTC'
 USE_I18N = True
-USE_L10N = True
 USE_THOUSAND_SEPARATOR = True
 USE_TZ = True
 
@@ -301,29 +493,50 @@ NORMALIZED_DATE_TIME_FORMAT = f'{NORMALIZED_DATE_FORMAT} at %I:%M %p'
 
 # File uploads
 
-FILE_TYPES = ['json']
+FILE_TYPES = ['json', 'ics']
 
 MAX_UPLOAD_SIZE = 10485760
 
 BLOCKED_ATTACHMENT_EXTENSIONS = {
-    '.php', '.php3', '.php4', '.php5', '.phtml',
-    '.pyc', '.rb', '.pl',
-    '.sh', '.bash', '.zsh', '.fish',
-    '.ps1', '.psm1', '.psd1',
-    '.bat', '.cmd', '.com',
+    # Browser-executable
+    '.html', '.htm', '.xhtml',
+    '.svg', '.svgz',
+    '.xml', '.xsl', '.xslt',
+    '.js', '.mjs',
+    # Windows-risk
+    '.hta', '.vbs', '.vbe',
+    '.wsf', '.lnk',
+    # Cross-platform installers / executables
     '.exe', '.dll', '.so', '.dylib',
+    '.msi', '.dmg', '.pkg', '.apk',
+    '.jar',
+    # Scripting
+    '.bat', '.cmd', '.com',
+    '.ps1', '.psm1', '.psd1',
+    '.sh', '.bash', '.zsh', '.fish',
+    '.py', '.rb', '.pl',
+    '.php', '.php3', '.php4', '.php5', '.phtml',
 }
 
 BLOCKED_ATTACHMENT_MIME_TYPES = {
-    'application/x-httpd-php', 'application/x-php',
-    'application/x-sh', 'application/x-shellscript',
+    # Browser-executable MIME types
+    'text/html', 'application/xhtml+xml',
+    'image/svg+xml',
+    'text/xml', 'application/xml',
+    'text/javascript', 'application/javascript',
+    # Executable / installer MIME types
     'application/x-msdownload', 'application/x-executable',
+    'application/x-msi', 'application/x-apple-diskimage',
+    'application/vnd.android.package-archive',
+    'application/java-archive',
+    # Script MIME types
+    'application/x-sh', 'application/x-shellscript',
+    'application/x-httpd-php', 'application/x-php',
 }
 
 # Email settings
 
 DISABLE_EMAILS = config('PROJECT_DISABLE_EMAILS', 'False') == 'True'
-DISABLE_TEXTS = config('PROJECT_DISABLE_TEXTS', 'False') == 'True'
 DISABLE_PUSH = config('PROJECT_DISABLE_PUSH', 'False') == 'True'
 
 REMINDER_SEND_WINDOW_MINUTES = int(config('PROJECT_REMINDER_SEND_WINDOW_MINUTES', '15'))
@@ -343,6 +556,23 @@ SES_CONFIGURATION_SET = f'helium-{ENVIRONMENT}'
 SES_COMPLAINT_SUPPRESS_THRESHOLD = int(config('PLATFORM_SES_COMPLAINT_SUPPRESS_THRESHOLD', '2'))
 
 SES_SNS_TOPIC_ARN = config('PLATFORM_SES_SNS_TOPIC_ARN', '')
+
+SUPPORT_INBOX_EMAIL = config('PLATFORM_SUPPORT_INBOX_EMAIL', 'support@heliumedu.atlassian.net')
+
+# JSM (Jira Service Management) support intake
+
+JSM_API_BASE = config('PLATFORM_JSM_API_BASE', 'https://heliumedu.atlassian.net')
+JSM_SERVICE_ACCOUNT_EMAIL = config('PLATFORM_JSM_SERVICE_ACCOUNT_EMAIL', 'contact@heliumedu.com')
+JSM_API_TOKEN = config('PLATFORM_JSM_API_TOKEN', default=None)
+JSM_SERVICE_DESK_ID = config('PLATFORM_JSM_SERVICE_DESK_ID', '1')
+JSM_REQUEST_TYPE_ID = config('PLATFORM_JSM_REQUEST_TYPE_ID', '1')
+SUPPORT_CATEGORIES = ('Bug Report', 'Feature Request', 'Account Issue')
+JSM_REQUEST_TYPE_ID_MAP = json.loads(config('PLATFORM_JSM_REQUEST_TYPE_ID_MAP', json.dumps({
+    'Bug Report': '2',
+    'Feature Request': '3',
+    'Account Issue': '1',
+})))
+JSM_CATEGORY_FIELD_ID = config('PLATFORM_JSM_CATEGORY_FIELD_ID', default=None)
 
 # Authentication
 
@@ -379,17 +609,22 @@ ALLOWED_HOSTS = [
 ]
 PROJECT_CI_APP_HOST = config('PROJECT_CI_APP_HOST', None)
 
+PROJECT_LANDING_HOST = config(
+    'PROJECT_LANDING_HOST',
+    'http://localhost:4321' if 'local' in ENVIRONMENT else f'https://www.{ENVIRONMENT_PREFIX}heliumedu.com'
+)
+
 CSRF_TRUSTED_ORIGINS = [
     PROJECT_APP_HOST,
     PROJECT_API_HOST,
-    PROJECT_APP_LEGACY_HOST,
-    strip_www(PROJECT_APP_LEGACY_HOST),
+    PROJECT_LANDING_HOST,
+    strip_www(PROJECT_LANDING_HOST),
 ]
 CORS_ALLOWED_ORIGINS = [
     PROJECT_APP_HOST,
     PROJECT_API_HOST,
-    PROJECT_APP_LEGACY_HOST,
-    strip_www(PROJECT_APP_LEGACY_HOST),
+    PROJECT_LANDING_HOST,
+    strip_www(PROJECT_LANDING_HOST),
 ]
 
 if PROJECT_CI_APP_HOST:
@@ -407,20 +642,16 @@ CORS_ALLOW_HEADERS = default_headers + (
     'x-request-id',
 )
 
+CORS_EXPOSE_HEADERS = ['x-request-id']
+
 if 'prod' not in ENVIRONMENT:
     CSRF_TRUSTED_ORIGINS += [
         'http://localhost:8080',
         'http://127.0.0.1:8080',
-        # Legacy frontend
-        'http://localhost:3000',
-        'http://127.0.0.1:3000',
     ]
     CORS_ALLOWED_ORIGINS += [
         'http://localhost:8080',
         'http://127.0.0.1:8080',
-        # Legacy frontend
-        'http://localhost:3000',
-        'http://127.0.0.1:3000',
     ]
 
 if 'local' in ENVIRONMENT:
@@ -477,8 +708,6 @@ CELERY_RESULT_EXPIRES = 3600 * 24 * 7
 CELERY_PRIORITY_HIGH = 0
 CELERY_PRIORITY_LOW = 9
 
-# Soft time limits for long-running tasks (None = no limit; overridden per environment)
-CELERY_TASK_REINDEX_FEEDS_SOFT_TIME_LIMIT = None
 
 # Enable priority support in Redis broker
 CELERY_BROKER_TRANSPORT_OPTIONS = {
@@ -507,6 +736,18 @@ PIPELINE = {
 # Metrics
 
 DATADOG_STATSD_HOST = config('PROJECT_DATADOG_STATSD_HOST', 'localhost')
+
+CLIENT_PLATFORM_HEADER = 'X-Client-Platform'
+
+CLIENT_PLATFORMS = {'ios', 'android', 'web'}
+
+APP_CLIENT_PLATFORMS = {'ios', 'android'}
+
+UA_CLIENT_OS = {
+    'mobile_browser_ios': 'ios',
+    'mobile_browser_android': 'android',
+    'web_browser': 'desktop',
+}
 
 SENTRY_ENABLED = False
 

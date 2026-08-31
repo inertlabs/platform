@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 from django.urls import path
 
 from helium.planner.views.apis.attachmentviews import AttachmentsApiListView, AttachmentsApiDetailView
@@ -8,23 +5,23 @@ from helium.planner.views.apis.categoryviews import UserCategoriesApiListView, C
     CourseGroupCourseCategoriesApiDetailView
 from helium.planner.views.apis.coursegroupviews import CourseGroupsApiDetailView
 from helium.planner.views.apis.coursegroupviews import CourseGroupsApiListView
-from helium.planner.views.apis.coursescheduleaseventsviews import CourseScheduleAsEventsListView, \
-    UserCourseScheduleAsEventsListView
 from helium.planner.views.apis.coursescheduleviews import CourseGroupCourseCourseSchedulesApiDetailView, \
     UserCourseSchedulesApiListView
 from helium.planner.views.apis.coursescheduleviews import CourseGroupCourseCourseSchedulesApiListView
 from helium.planner.views.apis.courseviews import CourseGroupCoursesApiDetailView, CourseGroupCoursesApiListView, \
     UserCoursesApiListView
-from helium.planner.views.apis.eventviews import EventsApiListView, EventsApiDetailView, EventsApiDeleteResourceView
+from helium.planner.views.apis.eventviews import EventsApiListView, EventsApiDetailView, EventsApiDeleteResourceView, \
+    EventsApiCloneView
 from helium.planner.views.apis.graderesourceviews import GradesApiResourceView
 from helium.planner.views.apis.homeworkviews import UserHomeworkApiListView, CourseGroupCourseHomeworkApiListView, \
-    CourseGroupCourseHomeworkApiDetailView
+    CourseGroupCourseHomeworkApiDetailView, CourseGroupCourseHomeworkApiCloneView
 from helium.planner.views.apis.materialgroupviews import MaterialGroupsApiDetailView
 from helium.planner.views.apis.materialgroupviews import MaterialGroupsApiListView
 from helium.planner.views.apis.materialviews import MaterialGroupMaterialsApiDetailView, UserMaterialsApiListView, \
     MaterialGroupMaterialsApiListView
 from helium.planner.views.apis.noteviews import NotesApiListView, NotesApiDetailView
-from helium.planner.views.apis.reminderviews import RemindersApiListView, RemindersApiDetailView
+from helium.planner.views.apis.reminderviews import RemindersApiListView, RemindersApiDetailView, \
+    RemindersApiDismissAllView
 
 urlpatterns = [
     ##############################
@@ -32,10 +29,6 @@ urlpatterns = [
     ##############################
     # Resource shortcuts
     path('planner/grades/', GradesApiResourceView.as_view(), name='planner_resource_grades'),
-    path('planner/coursegroups/<int:course_group>/courses/<int:course>/courseschedules/events/',
-         CourseScheduleAsEventsListView.as_view(), name='planner_resource_courses_courseschedules_events'),
-    path('planner/courseschedules/events/', UserCourseScheduleAsEventsListView.as_view(),
-         name='planner_courseschedules_events'),
 
     # CourseGroup
     path('planner/coursegroups/', CourseGroupsApiListView.as_view(), name='planner_coursegroups_list'),
@@ -92,6 +85,7 @@ urlpatterns = [
     # Event
     path('planner/events/', EventsApiListView.as_view(), name='planner_events_list'),
     path('planner/events/<int:pk>/', EventsApiDetailView.as_view(), name='planner_events_detail'),
+    path('planner/events/<int:pk>/clone/', EventsApiCloneView.as_view(), name='planner_events_clone'),
     path('planner/events/delete/all/', EventsApiDeleteResourceView.as_view({'delete': 'delete_all'}),
          name='planner_events_resource_delete'),
 
@@ -104,11 +98,18 @@ urlpatterns = [
         'planner/coursegroups/<int:course_group>/courses/<int:course>/homework/<int:pk>/',
         CourseGroupCourseHomeworkApiDetailView.as_view(),
         name='planner_coursegroups_courses_homework_detail'),
+    path(
+        'planner/coursegroups/<int:course_group>/courses/<int:course>/homework/<int:pk>/clone/',
+        CourseGroupCourseHomeworkApiCloneView.as_view(),
+        name='planner_coursegroups_courses_homework_clone'),
 
     # Reminder
     path('planner/reminders/', RemindersApiListView.as_view(), name='planner_reminders_list'),
     path('planner/reminders/<int:pk>/', RemindersApiDetailView.as_view(),
          name='planner_reminders_detail'),
+    path('planner/reminders/dismiss/all/',
+         RemindersApiDismissAllView.as_view({'patch': 'dismiss_all'}),
+         name='planner_reminders_dismiss_all'),
 
     # Note
     path('planner/notes/', NotesApiListView.as_view(), name='planner_notes_list'),

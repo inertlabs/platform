@@ -1,16 +1,16 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 from unittest import mock
 
+from django.conf import settings
+from django.db import OperationalError
 from django.test import TestCase
 from django.utils import timezone
 
 from helium.auth.tests.helpers import userhelper
 from helium.common import enums
 from helium.planner.tasks import (
-    email_reminders, text_reminders, push_reminders,
+    email_reminders, push_reminders, process_email_reminder, process_push_reminder,
+    recalculate_course_grade,
     recalculate_course_grades_for_course_group,
     recalculate_category_grades_for_course, adjust_reminder_times, send_email_reminder
 )
@@ -20,29 +20,53 @@ from helium.planner.tests.helpers import (
 
 
 class TestCasePlannerTasks(TestCase):
-    @mock.patch('helium.planner.services.reminderservice.process_email_reminders')
-    def test_email_reminders(self, mock_process_email_reminders):
+    def given_a_due_reminder(self, type):
+        user = userhelper.given_a_user_exists()
+        event = eventhelper.given_event_exists(
+            user,
+            start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
+            end=timezone.now() + datetime.timedelta(minutes=10))
+        return reminderhelper.given_reminder_exists(user, type=type, event=event)
+
+    @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
+    def test_email_reminders_queues_a_task_for_each_due_reminder(self, mock_apply):
+        # GIVEN
+        reminder = self.given_a_due_reminder(enums.EMAIL)
+
         # WHEN
         email_reminders()
 
         # THEN
-        mock_process_email_reminders.assert_called_once()
+        queued = [c.kwargs['args'][0] for c in mock_apply.call_args_list]
+        self.assertEqual(queued, [reminder.pk])
 
-    @mock.patch('helium.planner.services.reminderservice.process_text_reminders')
-    def test_text_reminders(self, mock_process_text_reminders):
-        # WHEN
-        text_reminders()
+    @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
+    def test_push_reminders_queues_a_task_for_each_due_reminder(self, mock_apply):
+        # GIVEN
+        reminder = self.given_a_due_reminder(enums.PUSH)
 
-        # THEN
-        mock_process_text_reminders.assert_called_once()
-
-    @mock.patch('helium.planner.services.reminderservice.process_push_reminders')
-    def test_push_reminders(self, mock_process_push_reminders):
         # WHEN
         push_reminders()
 
         # THEN
-        mock_process_push_reminders.assert_called_once()
+        queued = [c.kwargs['args'][0] for c in mock_apply.call_args_list]
+        self.assertEqual(queued, [reminder.pk])
+
+    @mock.patch('helium.planner.services.reminderservice.process_email_reminder')
+    def test_process_email_reminder_delegates_to_the_service(self, mock_process):
+        # WHEN
+        process_email_reminder(7)
+
+        # THEN
+        mock_process.assert_called_once_with(7)
+
+    @mock.patch('helium.planner.services.reminderservice.process_push_reminder')
+    def test_process_push_reminder_delegates_to_the_service(self, mock_process):
+        # WHEN
+        process_push_reminder(7)
+
+        # THEN
+        mock_process.assert_called_once_with(7)
 
     @mock.patch('helium.planner.tasks.recalculate_course_grade')
     def test_recalculate_course_grades_for_course_group(self, mock_recalculate_course_grade):
@@ -73,6 +97,57 @@ class TestCasePlannerTasks(TestCase):
         # THEN
         self.assertEqual(mock_recalculate_category_grade.call_count, 2)
 
+    @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
+    @mock.patch('helium.planner.tasks.gradingservice.recalculate_course_grade')
+    def test_recalculate_course_grade_retries_on_deadlock(self, mock_recalculate, mock_safe_apply_async):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        mock_recalculate.side_effect = OperationalError(
+            1213, 'Deadlock found when trying to get lock; try restarting transaction')
+
+        # WHEN
+        recalculate_course_grade(course.pk)
+
+        # THEN
+        mock_safe_apply_async.assert_called_once()
+
+    @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
+    @mock.patch('helium.planner.tasks.gradingservice.recalculate_course_grade')
+    def test_recalculate_course_grade_reraises_non_retryable_operational_error(self, mock_recalculate,
+                                                                               mock_safe_apply_async):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        mock_recalculate.side_effect = OperationalError(2006, 'MySQL server has gone away')
+
+        # WHEN
+        with self.assertRaises(OperationalError):
+            recalculate_course_grade(course.pk)
+
+        # THEN
+        mock_safe_apply_async.assert_not_called()
+
+    @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
+    @mock.patch('helium.planner.tasks.gradingservice.recalculate_course_grade')
+    def test_recalculate_course_grade_raises_deadlock_after_exhausting_retries(self, mock_recalculate,
+                                                                               mock_safe_apply_async):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        mock_recalculate.side_effect = OperationalError(
+            1213, 'Deadlock found when trying to get lock; try restarting transaction')
+
+        # WHEN
+        with self.assertRaises(OperationalError):
+            recalculate_course_grade(course.pk, retries=settings.DB_INTEGRITY_RETRIES)
+
+        # THEN
+        mock_safe_apply_async.assert_not_called()
+
     def test_adjust_reminder_times(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
@@ -81,8 +156,8 @@ class TestCasePlannerTasks(TestCase):
         original_start_of_range = reminder.start_of_range
 
         # Update event start time
-        event.start = datetime.datetime(2017, 6, 15, 12, 0, 0, tzinfo=timezone.utc)
-        event.end = datetime.datetime(2017, 6, 15, 14, 0, 0, tzinfo=timezone.utc)
+        event.start = datetime.datetime(2017, 6, 15, 12, 0, 0, tzinfo=datetime.timezone.utc)
+        event.end = datetime.datetime(2017, 6, 15, 14, 0, 0, tzinfo=datetime.timezone.utc)
         event.save()
 
         # WHEN
@@ -103,8 +178,8 @@ class TestCasePlannerTasks(TestCase):
         original_start_of_range = reminder.start_of_range
 
         # Update homework start time
-        homework.start = datetime.datetime(2017, 6, 20, 10, 0, 0, tzinfo=timezone.utc)
-        homework.end = datetime.datetime(2017, 6, 20, 12, 0, 0, tzinfo=timezone.utc)
+        homework.start = datetime.datetime(2017, 6, 20, 10, 0, 0, tzinfo=datetime.timezone.utc)
+        homework.end = datetime.datetime(2017, 6, 20, 12, 0, 0, tzinfo=datetime.timezone.utc)
         homework.save()
 
         # WHEN
@@ -195,7 +270,7 @@ class TestCasePlannerTasks(TestCase):
     def test_send_email_reminder_with_empty_comments(self, mock_send_multipart_email):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        event = eventhelper.given_event_exists(user, comments='   ')  # whitespace-only comments
+        event = eventhelper.given_event_exists(user, comments='   ')
         reminder = reminderhelper.given_reminder_exists(user, type=enums.EMAIL, event=event)
 
         # WHEN

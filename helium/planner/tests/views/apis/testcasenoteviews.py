@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 import json
 
@@ -195,8 +192,38 @@ class TestCaseNoteViews(APITestCase):
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]['id'], note2.pk)
 
+    def test_create_note_with_materials_alias(self):
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        material_group = materialgrouphelper.given_material_group_exists(user)
+        material = materialhelper.given_material_exists(material_group)
+        data = {
+            'title': 'Aliased',
+            'content': {'ops': [{'insert': 'x\n'}]},
+            'materials': [material.pk],
+        }
+        response = self.client.post(reverse('planner_notes_list'),
+                                    json.dumps(data),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        note = Note.objects.get(pk=response.data['id'])
+        self.assertIn(material.pk, list(note.resources.values_list('pk', flat=True)))
 
-class TestCaseNoteExtendedFields(APITestCase):
+    def test_create_note_with_both_resources_and_materials_rejected(self):
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        material_group = materialgrouphelper.given_material_group_exists(user)
+        material = materialhelper.given_material_exists(material_group)
+        data = {
+            'title': 'Both',
+            'content': {'ops': [{'insert': 'x\n'}]},
+            'resources': [material.pk],
+            'materials': [material.pk],
+        }
+        response = self.client.post(reverse('planner_notes_list'),
+                                    json.dumps(data),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Provide either 'resources' or 'materials'", str(response.data))
+
     def test_update_standalone_note(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         note = notehelper.given_note_exists(user)
@@ -226,12 +253,12 @@ class TestCaseNoteExtendedFields(APITestCase):
         course = coursehelper.given_course_exists(course_group)
         homework = homeworkhelper.given_homework_exists(course, completed=True)
         note = notehelper.given_note_linked_to_homework(user, homework)
-        # WHEN fetching detail
+        # WHEN
         response = self.client.get(reverse('planner_notes_detail', kwargs={'pk': note.pk}))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['linked_entity_due'], homework.start)
         self.assertEqual(response.data['linked_entity_completed'], True)
-        # WHEN fetching list
+        # WHEN
         response = self.client.get(reverse('planner_notes_list'))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data[0]['linked_entity_due'], homework.start)
@@ -285,7 +312,6 @@ class TestCaseNoteExtendedFields(APITestCase):
         self.assertIn('content', response.data)
         self.assertEqual(response.data['content'], content)
 
-class TestCaseNoteEdgeCases(APITestCase):
     def test_delete_entity_deletes_linked_note(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         event = eventhelper.given_event_exists(user)
@@ -330,8 +356,6 @@ class TestCaseNoteEdgeCases(APITestCase):
         note.refresh_from_db()
         self.assertEqual(note.content, {})
 
-
-class TestCaseNoteValidation(APITestCase):
     def test_note_rejects_multiple_link_types(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         event = eventhelper.given_event_exists(user)
@@ -484,3 +508,105 @@ class TestCaseNoteValidation(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         note.refresh_from_db()
         self.assertEqual(note.title, 'Updated Title')
+
+    def test_filter_shown_on_calendar_true_includes_visible_and_unlinked(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        visible_group = coursegrouphelper.given_course_group_exists(user, shown_on_calendar=True)
+        hidden_group = coursegrouphelper.given_course_group_exists(user, title='Hidden', shown_on_calendar=False)
+        visible_course = coursehelper.given_course_exists(visible_group)
+        hidden_course = coursehelper.given_course_exists(hidden_group, title='Hidden Course')
+        hw_visible = homeworkhelper.given_homework_exists(visible_course)
+        hw_hidden = homeworkhelper.given_homework_exists(hidden_course, title='Hidden HW')
+
+        note_visible_hw = notehelper.given_note_linked_to_homework(user, hw_visible, title='Visible HW Note')
+        note_hidden_hw = notehelper.given_note_linked_to_homework(user, hw_hidden, title='Hidden HW Note')
+
+        event = eventhelper.given_event_exists(user)
+        note_event = notehelper.given_note_linked_to_event(user, event, title='Event Note')
+
+        note_standalone = notehelper.given_note_exists(user, title='Standalone Note')
+
+        # WHEN
+        response = self.client.get(reverse('planner_notes_list') + '?shown_on_calendar=true')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        returned_ids = {n['id'] for n in response.data}
+        self.assertIn(note_visible_hw.pk, returned_ids)
+        self.assertNotIn(note_hidden_hw.pk, returned_ids)
+        self.assertIn(note_event.pk, returned_ids)
+        self.assertIn(note_standalone.pk, returned_ids)
+
+    def test_filter_shown_on_calendar_false_returns_hidden_group_and_unlinked_notes(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        visible_group = coursegrouphelper.given_course_group_exists(user, shown_on_calendar=True)
+        hidden_group = coursegrouphelper.given_course_group_exists(user, title='Hidden', shown_on_calendar=False)
+        visible_course = coursehelper.given_course_exists(visible_group)
+        hidden_course = coursehelper.given_course_exists(hidden_group, title='Hidden Course')
+        hw_visible = homeworkhelper.given_homework_exists(visible_course)
+        hw_hidden = homeworkhelper.given_homework_exists(hidden_course, title='Hidden HW')
+
+        note_visible_hw = notehelper.given_note_linked_to_homework(user, hw_visible, title='Visible HW Note')
+        note_hidden_hw = notehelper.given_note_linked_to_homework(user, hw_hidden, title='Hidden HW Note')
+
+        event = eventhelper.given_event_exists(user)
+        note_event = notehelper.given_note_linked_to_event(user, event, title='Event Note')
+        note_standalone = notehelper.given_note_exists(user, title='Standalone Note')
+
+        # WHEN
+        response = self.client.get(reverse('planner_notes_list') + '?shown_on_calendar=false')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        returned_ids = {n['id'] for n in response.data}
+        self.assertNotIn(note_visible_hw.pk, returned_ids)
+        self.assertIn(note_hidden_hw.pk, returned_ids)
+        self.assertIn(note_event.pk, returned_ids)
+        self.assertIn(note_standalone.pk, returned_ids)
+
+    def test_filter_shown_on_calendar_with_resource_link(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        visible_mat_group = materialgrouphelper.given_material_group_exists(user, shown_on_calendar=True)
+        hidden_mat_group = materialgrouphelper.given_material_group_exists(
+            user, title='Hidden Resources', shown_on_calendar=False
+        )
+        visible_material = materialhelper.given_material_exists(visible_mat_group)
+        hidden_material = materialhelper.given_material_exists(hidden_mat_group, title='Hidden Material')
+
+        note_visible = notehelper.given_note_linked_to_resource(user, visible_material, title='Visible Res Note')
+        note_hidden = notehelper.given_note_linked_to_resource(user, hidden_material, title='Hidden Res Note')
+
+        # WHEN
+        response = self.client.get(reverse('planner_notes_list') + '?shown_on_calendar=true')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        returned_ids = {n['id'] for n in response.data}
+        self.assertIn(note_visible.pk, returned_ids)
+        self.assertNotIn(note_hidden.pk, returned_ids)
+
+    def test_filter_shown_on_calendar_without_param_returns_all(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        hidden_group = coursegrouphelper.given_course_group_exists(user, shown_on_calendar=False)
+        hidden_course = coursehelper.given_course_exists(hidden_group, title='Hidden Course')
+        hw_hidden = homeworkhelper.given_homework_exists(hidden_course, title='Hidden HW')
+
+        note_hidden = notehelper.given_note_linked_to_homework(user, hw_hidden, title='Hidden Note')
+        note_standalone = notehelper.given_note_exists(user, title='Standalone')
+
+        # WHEN
+        response = self.client.get(reverse('planner_notes_list'))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        returned_ids = {n['id'] for n in response.data}
+        self.assertIn(note_hidden.pk, returned_ids)
+        self.assertIn(note_standalone.pk, returned_ids)

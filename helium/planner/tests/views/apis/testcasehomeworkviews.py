@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 import json
 from urllib.parse import quote
@@ -12,9 +9,10 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
-from helium.planner.models import Homework
+from helium.common import enums
+from helium.planner.models import Homework, Reminder
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, homeworkhelper, categoryhelper, \
-    materialgrouphelper, materialhelper
+    materialgrouphelper, materialhelper, reminderhelper
 
 
 class TestCaseHomeworkViews(APITestCase):
@@ -34,7 +32,9 @@ class TestCaseHomeworkViews(APITestCase):
             self.client.put(reverse('planner_coursegroups_courses_homework_detail',
                                     kwargs={'course_group': '9999', 'course': '9999', 'pk': '9999'})),
             self.client.delete(reverse('planner_coursegroups_courses_homework_detail',
-                                       kwargs={'course_group': '9999', 'course': '9999', 'pk': '9999'}))
+                                       kwargs={'course_group': '9999', 'course': '9999', 'pk': '9999'})),
+            self.client.post(reverse('planner_coursegroups_courses_homework_clone',
+                                     kwargs={'course_group': '9999', 'course': '9999', 'pk': '9999'}))
         ]
 
         # THEN
@@ -104,11 +104,142 @@ class TestCaseHomeworkViews(APITestCase):
         homeworkhelper.verify_homework_matches_data(self, homework, data)
         homeworkhelper.verify_homework_matches_data(self, homework, response.data)
 
+    def test_create_homework_without_category_lands_in_uncategorized(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+
+        # WHEN
+        data = {
+            'title': 'some title',
+            'all_day': True,
+            'show_end_time': False,
+            'start': '2014-05-08T12:00:00Z',
+            'end': '2014-05-08T14:00:00Z',
+            'current_grade': '-1/100',
+            'completed': False,
+            'course': course.pk,
+        }
+        response = self.client.post(reverse('planner_coursegroups_courses_homework_list',
+                                            kwargs={'course_group': course_group.pk, 'course': course.pk}),
+                                    json.dumps(data),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        homework = Homework.objects.get(pk=response.data['id'])
+        self.assertEqual(homework.category.title, 'Uncategorized')
+        self.assertEqual(homework.category.course_id, course.pk)
+
+    def test_clone_homework_copies_fields_materials_and_reminders(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        category = categoryhelper.given_category_exists(course)
+        material_group = materialgrouphelper.given_material_group_exists(user)
+        material = materialhelper.given_material_exists(material_group)
+        source = homeworkhelper.given_homework_exists(course, title='Quiz', category=category,
+                                                     materials=[material], current_grade='25/30',
+                                                     completed=True, comments='Studied chapter 4')
+        reminderhelper.given_reminder_exists(user, message='15 min before', offset=15,
+                                             offset_type=enums.MINUTES, type=enums.PUSH, homework=source)
+        reminderhelper.given_reminder_exists(user, message='1 hour before', offset=1,
+                                             offset_type=enums.HOURS, type=enums.EMAIL, sent=True,
+                                             homework=source)
+
+        # WHEN
+        response = self.client.post(reverse('planner_coursegroups_courses_homework_clone',
+                                            kwargs={'course_group': course_group.pk, 'course': course.pk,
+                                                    'pk': source.pk}),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Homework.objects.count(), 2)
+        self.assertEqual(Reminder.objects.count(), 4)
+
+        clone = Homework.objects.get(pk=response.data['id'])
+        self.assertNotEqual(clone.pk, source.pk)
+        self.assertEqual(clone.title, 'Quiz 1')
+        self.assertEqual(clone.start, source.start)
+        self.assertEqual(clone.end, source.end)
+        self.assertEqual(clone.priority, source.priority)
+        self.assertEqual(clone.course_id, source.course_id)
+        self.assertEqual(clone.category_id, source.category_id)
+        self.assertEqual(list(clone.materials.values_list('pk', flat=True)), [material.pk])
+
+        self.assertEqual(clone.comments, '')
+        self.assertEqual(clone.current_grade, '-1/100')
+        self.assertFalse(clone.completed)
+        self.assertIsNone(clone.completed_at)
+
+        cloned_reminders = list(clone.reminders.order_by('message'))
+        self.assertEqual(len(cloned_reminders), 2)
+
+        fifteen = next(r for r in cloned_reminders if r.message == '15 min before')
+        self.assertFalse(fifteen.sent)
+        self.assertFalse(fifteen.dismissed)
+        self.assertEqual(fifteen.user_id, user.pk)
+        self.assertEqual(fifteen.start_of_range, clone.start - datetime.timedelta(minutes=15))
+
+        one_hour = next(r for r in cloned_reminders if r.message == '1 hour before')
+        self.assertFalse(one_hour.sent)
+        self.assertEqual(one_hour.start_of_range, clone.start - datetime.timedelta(hours=1))
+
+        source.refresh_from_db()
+        self.assertEqual(source.title, 'Quiz')
+        self.assertEqual(source.reminders.count(), 2)
+        self.assertEqual(len(response.data['reminders']), 2)
+
+    def test_clone_homework_increments_existing_trailing_number(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        source = homeworkhelper.given_homework_exists(course, title='Quiz 9')
+
+        # WHEN
+        response = self.client.post(reverse('planner_coursegroups_courses_homework_clone',
+                                            kwargs={'course_group': course_group.pk, 'course': course.pk,
+                                                    'pk': source.pk}),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['title'], 'Quiz 10')
+
+    def test_clone_homework_other_user_returns_404(self):
+        # GIVEN
+        owner = userhelper.given_a_user_exists()
+        owner_course_group = coursegrouphelper.given_course_group_exists(owner)
+        owner_course = coursehelper.given_course_exists(owner_course_group)
+        owner_source = homeworkhelper.given_homework_exists(owner_course)
+        reminderhelper.given_reminder_exists(owner, homework=owner_source)
+
+        attacker = userhelper.given_a_user_exists_and_is_authenticated(self.client, username='user2',
+                                                                       email='test2@email.com')
+        attacker_course_group = coursegrouphelper.given_course_group_exists(attacker)
+        attacker_course = coursehelper.given_course_exists(attacker_course_group)
+
+        # WHEN
+        response = self.client.post(reverse('planner_coursegroups_courses_homework_clone',
+                                            kwargs={'course_group': attacker_course_group.pk,
+                                                    'course': attacker_course.pk, 'pk': owner_source.pk}),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(Homework.objects.count(), 1)
+        self.assertEqual(Reminder.objects.count(), 1)
+
     def test_create_converts_to_utc(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
+        category = categoryhelper.given_category_exists(course)
 
         # WHEN
         data = {
@@ -121,6 +252,7 @@ class TestCaseHomeworkViews(APITestCase):
             'comments': '',
             'current_grade': '-1/100',
             'completed': False,
+            'category': category.pk,
             'course': course.pk
         }
         response = self.client.post(reverse('planner_coursegroups_courses_homework_list',
@@ -132,16 +264,17 @@ class TestCaseHomeworkViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Homework.objects.count(), 1)
         homework = Homework.objects.get(pk=response.data['id'])
-        self.assertEqual(homework.start.isoformat(), parser.parse(data['start']).astimezone(timezone.utc).isoformat())
-        self.assertEqual(homework.end.isoformat(), parser.parse(data['end']).astimezone(timezone.utc).isoformat())
+        self.assertEqual(homework.start.isoformat(), parser.parse(data['start']).astimezone(datetime.timezone.utc).isoformat())
+        self.assertEqual(homework.end.isoformat(), parser.parse(data['end']).astimezone(datetime.timezone.utc).isoformat())
 
-    def test_create_assumes_naive_datetime_to_utc(self):
+    def test_create_rejects_naive_datetime(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         user.settings.time_zone = 'America/New_York'
         user.settings.save()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
+        category = categoryhelper.given_category_exists(course)
 
         # WHEN
         data = {
@@ -154,6 +287,7 @@ class TestCaseHomeworkViews(APITestCase):
             'comments': '',
             'current_grade': '-1/100',
             'completed': False,
+            'category': category.pk,
             'course': course.pk
         }
         response = self.client.post(reverse('planner_coursegroups_courses_homework_list',
@@ -162,14 +296,10 @@ class TestCaseHomeworkViews(APITestCase):
                                     content_type='application/json')
 
         # THEN
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(Homework.objects.count(), 1)
-        homework = Homework.objects.get(pk=response.data['id'])
-
-        start = timezone.make_aware(parser.parse(data['start']), timezone.utc)
-        end = timezone.make_aware(parser.parse(data['end']), timezone.utc)
-        self.assertEqual(homework.start.isoformat(), start.isoformat())
-        self.assertEqual(homework.end.isoformat(), end.isoformat())
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Homework.objects.count(), 0)
+        self.assertIn('start', response.data)
+        self.assertIn('timezone', str(response.data['start']))
 
     def test_get_homework_by_id(self):
         # GIVEN
@@ -270,10 +400,10 @@ class TestCaseHomeworkViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         homework.refresh_from_db()
-        self.assertEqual(homework.start.isoformat(), parser.parse(data['start']).astimezone(timezone.utc).isoformat())
-        self.assertEqual(homework.end.isoformat(), parser.parse(data['end']).astimezone(timezone.utc).isoformat())
+        self.assertEqual(homework.start.isoformat(), parser.parse(data['start']).astimezone(datetime.timezone.utc).isoformat())
+        self.assertEqual(homework.end.isoformat(), parser.parse(data['end']).astimezone(datetime.timezone.utc).isoformat())
 
-    def test_patch_assumes_naive_datetime_to_utc(self):
+    def test_patch_rejects_naive_datetime(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         user.settings.time_zone = 'America/New_York'
@@ -281,6 +411,7 @@ class TestCaseHomeworkViews(APITestCase):
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
         homework = homeworkhelper.given_homework_exists(course)
+        original_start = homework.start
 
         # WHEN
         data = {
@@ -294,13 +425,10 @@ class TestCaseHomeworkViews(APITestCase):
                                      content_type='application/json')
 
         # THEN
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('start', response.data)
         homework.refresh_from_db()
-
-        start = timezone.make_aware(parser.parse(data['start']), timezone.utc)
-        end = timezone.make_aware(parser.parse(data['end']), timezone.utc)
-        self.assertEqual(homework.start.isoformat(), start.isoformat())
-        self.assertEqual(homework.end.isoformat(), end.isoformat())
+        self.assertEqual(homework.start, original_start)
 
     def test_delete_homework_by_id(self):
         # GIVEN
@@ -522,24 +650,24 @@ class TestCaseHomeworkViews(APITestCase):
         course = coursehelper.given_course_exists(course_group)
         homeworkhelper.given_homework_exists(course,
                                              start=datetime.datetime(2017, 5, 8, 16, 0, 0,
-                                                                     tzinfo=timezone.utc),
+                                                                     tzinfo=datetime.timezone.utc),
                                              end=datetime.datetime(2017, 5, 8, 16, 59, 0,
-                                                                   tzinfo=timezone.utc))
+                                                                   tzinfo=datetime.timezone.utc))
         homework2 = homeworkhelper.given_homework_exists(course,
                                                          start=datetime.datetime(2017, 5, 8, 17, 0, 0,
-                                                                                 tzinfo=timezone.utc),
+                                                                                 tzinfo=datetime.timezone.utc),
                                                          end=datetime.datetime(2017, 5, 8, 18, 0, 0,
-                                                                               tzinfo=timezone.utc))
+                                                                               tzinfo=datetime.timezone.utc))
         homework4 = homeworkhelper.given_homework_exists(course,
                                                          start=datetime.datetime(2017, 5, 8, 19, 30, 0,
-                                                                                 tzinfo=timezone.utc),
+                                                                                 tzinfo=datetime.timezone.utc),
                                                          end=datetime.datetime(2017, 5, 8, 20, 0, 0,
-                                                                               tzinfo=timezone.utc))
+                                                                               tzinfo=datetime.timezone.utc))
         homeworkhelper.given_homework_exists(course,
                                              start=datetime.datetime(2017, 5, 8, 20, 1, 0,
-                                                                     tzinfo=timezone.utc),
+                                                                     tzinfo=datetime.timezone.utc),
                                              end=datetime.datetime(2017, 5, 8, 21, 0, 0,
-                                                                   tzinfo=timezone.utc))
+                                                                   tzinfo=datetime.timezone.utc))
 
         response = self.client.get(
             reverse(
@@ -554,9 +682,9 @@ class TestCaseHomeworkViews(APITestCase):
         course = coursehelper.given_course_exists(course_group)
         homeworkhelper.given_homework_exists(course,
                                              start=datetime.datetime(2025, 10, 31, 0, 0, 0,
-                                                                     tzinfo=timezone.utc),
+                                                                     tzinfo=datetime.timezone.utc),
                                              end=datetime.datetime(2025, 11, 3, 0, 0, 0,
-                                                                   tzinfo=timezone.utc))
+                                                                   tzinfo=datetime.timezone.utc))
 
         response = self.client.get(
             reverse(
@@ -734,13 +862,6 @@ class TestCaseHomeworkViews(APITestCase):
         self.assertNotIn(homework1.pk, returned_ids)
 
     def test_range_query_date_only_from_boundary_edges(self):
-        """
-        Test the 'from' boundary with date-only query params.
-        For a user in America/Chicago (CST, UTC-6):
-        - from=2026-02-02 means Feb 2 00:00 Chicago = Feb 2 06:00 UTC
-
-        Items should be included if start >= from boundary.
-        """
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         user.settings.time_zone = 'America/Chicago'
@@ -752,28 +873,28 @@ class TestCaseHomeworkViews(APITestCase):
         homework_before_from = homeworkhelper.given_homework_exists(
             course,
             title='before_from',
-            start=datetime.datetime(2026, 2, 2, 5, 59, 0, tzinfo=timezone.utc),
-            end=datetime.datetime(2026, 2, 2, 5, 59, 30, tzinfo=timezone.utc))
+            start=datetime.datetime(2026, 2, 2, 5, 59, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 2, 5, 59, 30, tzinfo=datetime.timezone.utc))
 
         # Item exactly AT from boundary: Feb 2 06:00 UTC = Feb 2 00:00 Chicago
         homework_at_from = homeworkhelper.given_homework_exists(
             course,
             title='at_from',
-            start=datetime.datetime(2026, 2, 2, 6, 0, 0, tzinfo=timezone.utc),
-            end=datetime.datetime(2026, 2, 2, 6, 30, 0, tzinfo=timezone.utc))
+            start=datetime.datetime(2026, 2, 2, 6, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 2, 6, 30, 0, tzinfo=datetime.timezone.utc))
 
         # Item 1 minute AFTER from boundary: Feb 2 06:01 UTC = Feb 2 00:01 Chicago
         homework_after_from = homeworkhelper.given_homework_exists(
             course,
             title='after_from',
-            start=datetime.datetime(2026, 2, 2, 6, 1, 0, tzinfo=timezone.utc),
-            end=datetime.datetime(2026, 2, 2, 6, 30, 0, tzinfo=timezone.utc))
+            start=datetime.datetime(2026, 2, 2, 6, 1, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 2, 6, 30, 0, tzinfo=datetime.timezone.utc))
 
-        # WHEN - query with date-only params (wide to window to focus on from boundary)
+        # WHEN
         response = self.client.get(
             reverse('planner_homework_list') + '?from=2026-02-02&to=2026-02-03')
 
-        # THEN - items at or after from boundary should be included
+        # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 2)
         titles = {item['title'] for item in response.data}
@@ -782,13 +903,6 @@ class TestCaseHomeworkViews(APITestCase):
         self.assertIn('after_from', titles)
 
     def test_range_query_date_only_to_boundary_edges(self):
-        """
-        Test the 'to' boundary with date-only query params.
-        For a user in America/Chicago (CST, UTC-6):
-        - to=2026-02-03 means Feb 3 00:00 Chicago = Feb 3 06:00 UTC
-
-        Items should be included if start <= to boundary.
-        """
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         user.settings.time_zone = 'America/Chicago'
@@ -800,28 +914,28 @@ class TestCaseHomeworkViews(APITestCase):
         homework_before_to = homeworkhelper.given_homework_exists(
             course,
             title='before_to',
-            start=datetime.datetime(2026, 2, 3, 5, 59, 0, tzinfo=timezone.utc),
-            end=datetime.datetime(2026, 2, 3, 5, 59, 30, tzinfo=timezone.utc))
+            start=datetime.datetime(2026, 2, 3, 5, 59, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 3, 5, 59, 30, tzinfo=datetime.timezone.utc))
 
         # Item exactly AT to boundary: Feb 3 06:00 UTC = Feb 3 00:00 Chicago
         homework_at_to = homeworkhelper.given_homework_exists(
             course,
             title='at_to',
-            start=datetime.datetime(2026, 2, 3, 6, 0, 0, tzinfo=timezone.utc),
-            end=datetime.datetime(2026, 2, 3, 6, 30, 0, tzinfo=timezone.utc))
+            start=datetime.datetime(2026, 2, 3, 6, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 3, 6, 30, 0, tzinfo=datetime.timezone.utc))
 
         # Item 1 minute AFTER to boundary: Feb 3 06:01 UTC = Feb 3 00:01 Chicago
         homework_after_to = homeworkhelper.given_homework_exists(
             course,
             title='after_to',
-            start=datetime.datetime(2026, 2, 3, 6, 1, 0, tzinfo=timezone.utc),
-            end=datetime.datetime(2026, 2, 3, 6, 30, 0, tzinfo=timezone.utc))
+            start=datetime.datetime(2026, 2, 3, 6, 1, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 3, 6, 30, 0, tzinfo=datetime.timezone.utc))
 
-        # WHEN - query with date-only params (wide from window to focus on to boundary)
+        # WHEN
         response = self.client.get(
             reverse('planner_homework_list') + '?from=2026-02-01&to=2026-02-03')
 
-        # THEN - items before or at to boundary should be included
+        # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 2)
         titles = {item['title'] for item in response.data}
@@ -830,14 +944,6 @@ class TestCaseHomeworkViews(APITestCase):
         self.assertNotIn('after_to', titles)
 
     def test_range_query_date_only_both_boundaries(self):
-        """
-        Comprehensive test of both from and to boundaries with date-only params.
-        For America/Chicago (CST, UTC-6):
-        - from=2026-02-02 = Feb 2 06:00 UTC
-        - to=2026-02-03 = Feb 3 06:00 UTC
-
-        Tests items at all four edge positions plus one in the middle.
-        """
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         user.settings.time_zone = 'America/Chicago'
@@ -848,38 +954,38 @@ class TestCaseHomeworkViews(APITestCase):
         # BEFORE from: Feb 2 05:00 UTC = Feb 1 11pm Chicago
         homeworkhelper.given_homework_exists(
             course, title='1_before_from',
-            start=datetime.datetime(2026, 2, 2, 5, 0, 0, tzinfo=timezone.utc),
-            end=datetime.datetime(2026, 2, 2, 5, 30, 0, tzinfo=timezone.utc))
+            start=datetime.datetime(2026, 2, 2, 5, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 2, 5, 30, 0, tzinfo=datetime.timezone.utc))
 
         # AT from: Feb 2 06:00 UTC = Feb 2 midnight Chicago
         homeworkhelper.given_homework_exists(
             course, title='2_at_from',
-            start=datetime.datetime(2026, 2, 2, 6, 0, 0, tzinfo=timezone.utc),
-            end=datetime.datetime(2026, 2, 2, 6, 30, 0, tzinfo=timezone.utc))
+            start=datetime.datetime(2026, 2, 2, 6, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 2, 6, 30, 0, tzinfo=datetime.timezone.utc))
 
         # MIDDLE: Feb 2 18:00 UTC = Feb 2 noon Chicago
         homeworkhelper.given_homework_exists(
             course, title='3_middle',
-            start=datetime.datetime(2026, 2, 2, 18, 0, 0, tzinfo=timezone.utc),
-            end=datetime.datetime(2026, 2, 2, 19, 0, 0, tzinfo=timezone.utc))
+            start=datetime.datetime(2026, 2, 2, 18, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 2, 19, 0, 0, tzinfo=datetime.timezone.utc))
 
         # AT to: Feb 3 06:00 UTC = Feb 3 midnight Chicago
         homeworkhelper.given_homework_exists(
             course, title='4_at_to',
-            start=datetime.datetime(2026, 2, 3, 6, 0, 0, tzinfo=timezone.utc),
-            end=datetime.datetime(2026, 2, 3, 6, 30, 0, tzinfo=timezone.utc))
+            start=datetime.datetime(2026, 2, 3, 6, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 3, 6, 30, 0, tzinfo=datetime.timezone.utc))
 
         # AFTER to: Feb 3 07:00 UTC = Feb 3 1am Chicago
         homeworkhelper.given_homework_exists(
             course, title='5_after_to',
-            start=datetime.datetime(2026, 2, 3, 7, 0, 0, tzinfo=timezone.utc),
-            end=datetime.datetime(2026, 2, 3, 7, 30, 0, tzinfo=timezone.utc))
+            start=datetime.datetime(2026, 2, 3, 7, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 3, 7, 30, 0, tzinfo=datetime.timezone.utc))
 
         # WHEN
         response = self.client.get(
             reverse('planner_homework_list') + '?from=2026-02-02&to=2026-02-03')
 
-        # THEN - should include: at_from, middle, at_to (items 2, 3, 4)
+        # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 3)
         titles = {item['title'] for item in response.data}

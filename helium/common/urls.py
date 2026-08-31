@@ -1,14 +1,13 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.urls import re_path, path, include
 from django.views.generic import RedirectView
-from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from drf_spectacular.views import SpectacularAPIView
 from two_factor.urls import urlpatterns as tf_urlpatterns
 
 from helium.common.admin import admin_site
 from helium.common.views.apis.infoviews import InfoResourceView
+from helium.common.views.apis.staticviews import RedocStaticView, RobotsView, SitemapView
+from helium.common.views.apis.supportcontactview import SupportContactView
 from helium.common.views.apis.webhooksesview import WebhookSESView
 
 urlpatterns = [
@@ -23,8 +22,10 @@ urlpatterns = [
 
     # URLs for auto-generated resources
     path('admin/', admin_site.urls, name='admin'),
-    path('schema/', admin_site.admin_view(SpectacularAPIView.as_view()), name='schema'),
-    path('docs/', admin_site.admin_view(SpectacularSwaggerView.as_view(url_name='schema')), name='docs'),
+    path('schema/', SpectacularAPIView.as_view(), name='schema'),
+    path('docs/', RedocStaticView.as_view(), name='docs'),
+    path('robots.txt', RobotsView.as_view(), name='robots'),
+    path('sitemap.xml', SitemapView.as_view(), name='sitemap'),
 
     ##############################
     # Unauthenticated URLs
@@ -36,4 +37,9 @@ urlpatterns = [
     # Webhook URLs (unauthenticated, SNS-verified)
     ##############################
     path('api/common/webhook/ses/', WebhookSESView.as_view(), name='webhook_ses'),
+
+    ##############################
+    # Public support contact form (unauthenticated, throttled)
+    ##############################
+    path('api/common/support/contact/', SupportContactView.as_view(), name='support_contact'),
 ]

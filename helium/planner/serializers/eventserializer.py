@@ -1,11 +1,15 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
+from django.db import models as django_models
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
-from helium.common.utils.validators import validate_hex_color
+from helium.common.serializers.fields import ExceptionDatesField, TzAwareDateTimeField
+from helium.common.utils.validators import (
+    infer_byday_for_weekly_rrule,
+    validate_hex_color,
+    validate_recurrence_rule,
+)
 from helium.planner.models import Event
 from helium.planner.serializers.attachmentserializer import AttachmentSerializer
 from helium.planner.serializers.reminderserializer import ReminderSerializer
@@ -13,19 +17,32 @@ from helium.planner.serializers.reminderserializer import ReminderSerializer
 logger = logging.getLogger(__name__)
 
 
+#: Legacy parameter, can be removed once all clients are reporting >= 3.5.0.
+@extend_schema_serializer(exclude_fields=('comments',))
 class EventSerializer(serializers.ModelSerializer):
+    serializer_field_mapping = {
+        **serializers.ModelSerializer.serializer_field_mapping,
+        django_models.DateTimeField: TzAwareDateTimeField,
+    }
+
     color = serializers.CharField(max_length=7, validators=[validate_hex_color], read_only=True, required=False)
     location = serializers.CharField(read_only=True, required=False, allow_null=True)
+    exception_dates = ExceptionDatesField(required=False, allow_null=True)
+    notes = serializers.PrimaryKeyRelatedField(source='notes_set', many=True, read_only=True)
 
     class Meta:
         model = Event
         fields = (
             'id', 'title', 'all_day', 'show_end_time', 'start', 'end', 'priority', 'url', 'comments',
             'owner_id',
-            'color', 'location', 'attachments', 'reminders', 'user',
+            'color', 'location', 'attachments', 'reminders', 'notes', 'user',
+            'recurrence_rule', 'exception_dates',
             # Property fields (which should also be declared as read-only)
             'calendar_item_type',)
-        read_only_fields = ('attachments', 'reminders', 'user', 'calendar_item_type',)
+        read_only_fields = ('attachments', 'reminders', 'notes', 'user', 'calendar_item_type',)
+        extra_kwargs = {
+            'recurrence_rule': {'validators': [validate_recurrence_rule]},
+        }
 
     def validate(self, attrs):
         start = attrs.get('start', None)
@@ -38,9 +55,14 @@ class EventSerializer(serializers.ModelSerializer):
         if start and end and start > end:
             raise serializers.ValidationError("The 'start' must be before the 'end'")
 
+        if 'recurrence_rule' in attrs and attrs['recurrence_rule'] and start:
+            attrs['recurrence_rule'] = infer_byday_for_weekly_rrule(attrs['recurrence_rule'], start)
+
         return attrs
 
 
+#: Legacy parameter, can be removed once all clients are reporting >= 3.5.0.
+@extend_schema_serializer(exclude_fields=('comments',))
 class EventExtendedSerializer(EventSerializer):
     attachments = AttachmentSerializer(many=True)
 

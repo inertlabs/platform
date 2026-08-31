@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
 from rest_framework import serializers
@@ -21,32 +18,42 @@ logger = logging.getLogger(__name__)
 
 
 class NoteExportSerializer(NoteSerializer):
-    """Note serializer for export that includes all link fields."""
+    """Note representation used in export bundles."""
 
     class Meta(NoteSerializer.Meta):
-        # homework, events, resources are already in NoteSerializer.Meta.fields
         pass
 
 
 class HomeworkExportSerializer(HomeworkSerializer):
-    """Homework serializer for export that excludes legacy `comments` field."""
+    """Homework representation used in export bundles."""
 
     class Meta(HomeworkSerializer.Meta):
+        #: Legacy parameter, can be removed once all clients are reporting >= 3.5.0.
         fields = tuple(f for f in HomeworkSerializer.Meta.fields if f != 'comments')
 
 
 class EventExportSerializer(EventSerializer):
-    """Event serializer for export that excludes legacy `comments` field."""
+    """Event representation used in export bundles."""
 
     class Meta(EventSerializer.Meta):
+        #: Legacy parameter, can be removed once all clients are reporting >= 3.5.0.
         fields = tuple(f for f in EventSerializer.Meta.fields if f != 'comments')
 
 
 class MaterialExportSerializer(MaterialSerializer):
-    """Material serializer for export that excludes legacy `details` field."""
+    """Material representation used in export bundles."""
 
     class Meta(MaterialSerializer.Meta):
+        #: Legacy parameter, can be removed once all clients are reporting >= 3.5.0.
         fields = tuple(f for f in MaterialSerializer.Meta.fields if f != 'details')
+
+
+class ReminderExportSerializer(ReminderSerializer):
+    """Reminder representation used in export bundles."""
+
+    class Meta(ReminderSerializer.Meta):
+        #: Legacy parameter, can be removed once all clients are reporting >= 3.9.0.
+        fields = tuple(f for f in ReminderSerializer.Meta.fields if f != 'title')
 
 
 class ExportSerializer(serializers.Serializer):
@@ -60,14 +67,14 @@ class ExportSerializer(serializers.Serializer):
 
     categories = CategorySerializer(many=True)
 
-    material_groups = MaterialGroupSerializer(many=True)
+    resource_groups = MaterialGroupSerializer(many=True)
 
-    materials = MaterialExportSerializer(many=True)
+    resources = MaterialExportSerializer(many=True)
 
     events = EventExportSerializer(many=True)
 
     homework = HomeworkExportSerializer(many=True)
 
-    reminders = ReminderSerializer(many=True)
+    reminders = ReminderExportSerializer(many=True)
 
     notes = NoteExportSerializer(many=True)

@@ -1,12 +1,14 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
 from helium.planner.models import Material, MaterialGroup, Course
 
 
+#: Legacy parameter, can be removed once all clients are reporting >= 3.5.0.
+@extend_schema_serializer(exclude_fields=('details',))
 class MaterialSerializer(serializers.ModelSerializer):
+    notes = serializers.PrimaryKeyRelatedField(source='notes_set', many=True, read_only=True)
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -18,4 +20,5 @@ class MaterialSerializer(serializers.ModelSerializer):
         model = Material
         fields = (
             'id', 'title', 'status', 'condition', 'website', 'price', 'details', 'material_group',
-            'courses',)
+            'courses', 'notes',)
+        read_only_fields = ('notes',)

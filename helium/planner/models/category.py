@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -13,12 +10,19 @@ from helium.planner.managers.categorymanager import CategoryManager
 
 
 class Category(BaseModel):
-    title = models.CharField(help_text='A display name.',
+    title = models.CharField(help_text='A display name. Must be unique within the parent course.',
                              max_length=255)
 
     weight = models.DecimalField(
-        help_text='A decimal weight for this category\'s homework (note that all weights associated with a single '
-                  'course cannot exceed a value of 100).',
+        help_text=(
+            'Sum across a class\'s categories must be <= 100. '
+            'A weight of `0` is organizational only when at least one category in the class has '
+            '`weight > 0` (weighted mode); when no category has a non-zero weight, the class is '
+            'points-based and every assignment contributes via its `current_grade` fraction '
+            'regardless of category weight. '
+            'See `Course.has_weighted_grading` and '
+            'https://www.heliumedu.com/support/grades-and-progress/setting-up-weighted-grading-assignment-categories.'
+        ),
         max_digits=5, decimal_places=2, validators=[MinValueValidator(0), MaxValueValidator(100)])
 
     color = models.CharField(
@@ -52,7 +56,7 @@ class Category(BaseModel):
             sibling_total = qs.aggregate(Sum('weight'))['weight__sum'] or 0
             if sibling_total + self.weight > 100:
                 raise ValidationError({
-                    'weight': 'The cumulative weights of all categories associated with a course cannot exceed 100%.'
+                    'weight': 'The cumulative weights of all categories associated with a class cannot exceed 100%.'
                 })
 
     def __str__(self):  # pragma: no cover

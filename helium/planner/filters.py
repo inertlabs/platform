@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
 import django_filters
@@ -30,9 +27,19 @@ class EventFilter(django_filters.FilterSet):
 class HomeworkFilter(django_filters.FilterSet):
     course__id = CharInFilter(field_name='course__id')
     category__id = CharInFilter(field_name='category__id')
-    category__title__in = django_filters.CharFilter(method='filter_category_titles')
-    shown_on_calendar = django_filters.BooleanFilter(method='filter_shown_on_calendar')
-    overdue = django_filters.BooleanFilter(method='filter_overdue')
+    category__title__in = django_filters.CharFilter(
+        method='filter_category_titles',
+        help_text='Restrict to homework whose category title matches any value in the given comma-separated list.',
+    )
+    shown_on_calendar = django_filters.BooleanFilter(
+        method='filter_shown_on_calendar',
+        help_text="Restrict to homework whose parent class group is visible on the user's calendar.",
+    )
+    overdue = django_filters.BooleanFilter(
+        method='filter_overdue',
+        help_text='`true` returns incomplete homework whose `start` is in the past. `false` returns homework '
+                  'that is either completed or has a `start` in the future.',
+    )
 
     class Meta:
         model = Homework
@@ -77,7 +84,10 @@ class CourseGroupFilter(django_filters.FilterSet):
 
 
 class CourseFilter(django_filters.FilterSet):
-    shown_on_calendar = django_filters.BooleanFilter(method='filter_shown_on_calendar')
+    shown_on_calendar = django_filters.BooleanFilter(
+        method='filter_shown_on_calendar',
+        help_text="Restrict to classes whose parent class group is visible on the user's calendar.",
+    )
 
     class Meta:
         model = Course
@@ -94,7 +104,10 @@ class CourseFilter(django_filters.FilterSet):
 
 
 class CategoryFilter(django_filters.FilterSet):
-    shown_on_calendar = django_filters.BooleanFilter(method='filter_shown_on_calendar')
+    shown_on_calendar = django_filters.BooleanFilter(
+        method='filter_shown_on_calendar',
+        help_text="Restrict to categories whose parent class group is visible on the user's calendar.",
+    )
 
     class Meta:
         model = Category
@@ -110,6 +123,9 @@ class CategoryFilter(django_filters.FilterSet):
 
 
 class ReminderFilter(django_filters.FilterSet):
+    #: Legacy parameter, can be removed once all clients are reporting >= 3.9.0.
+    title = django_filters.CharFilter(field_name='message', lookup_expr='exact')
+
     class Meta:
         model = Reminder
         fields = {
@@ -121,7 +137,7 @@ class ReminderFilter(django_filters.FilterSet):
             'sent': ['exact'],
             'dismissed': ['exact'],
             'start_of_range': ['lte'],
-            'title': ['exact'],
+            'message': ['exact'],
             'updated_at': ['gte'],
         }
 
@@ -138,7 +154,10 @@ class MaterialGroupFilter(django_filters.FilterSet):
 
 
 class MaterialFilter(django_filters.FilterSet):
-    shown_on_calendar = django_filters.BooleanFilter(method='filter_shown_on_calendar')
+    shown_on_calendar = django_filters.BooleanFilter(
+        method='filter_shown_on_calendar',
+        help_text="Restrict to materials whose parent material group is visible on the user's calendar.",
+    )
 
     class Meta:
         model = Material
@@ -153,12 +172,20 @@ class MaterialFilter(django_filters.FilterSet):
 
 
 class CourseScheduleFilter(django_filters.FilterSet):
+    shown_on_calendar = django_filters.BooleanFilter(
+        method='filter_shown_on_calendar',
+        help_text="Restrict to schedules whose parent class group is visible on the user's calendar.",
+    )
+
     class Meta:
         model = CourseSchedule
         fields = {
             'id': ['exact'],
             'updated_at': ['gte'],
         }
+
+    def filter_shown_on_calendar(self, queryset, name, value):
+        return queryset.filter(course__course_group__shown_on_calendar=value)
 
 
 class AttachmentFilter(django_filters.FilterSet):
@@ -174,11 +201,26 @@ class AttachmentFilter(django_filters.FilterSet):
 
 
 class NoteFilter(django_filters.FilterSet):
-    linked_entity_type = django_filters.CharFilter(method='filter_linked_type')
-    has_link = django_filters.BooleanFilter(method='filter_has_link')
-    homework = django_filters.NumberFilter(field_name='homework__id')
-    event = django_filters.NumberFilter(field_name='events__id')
-    resource = django_filters.NumberFilter(field_name='resources__id')
+    linked_entity_type = django_filters.CharFilter(
+        method='filter_linked_type',
+        help_text='Filter by what kind of entity the note is linked to. '
+                  'One of `homework`, `event`, `resource` (a `Material`), or `standalone` (no link).',
+    )
+    has_link = django_filters.BooleanFilter(
+        method='filter_has_link',
+        help_text='`true` returns only notes linked to an entity; `false` returns only standalone notes.',
+    )
+    shown_on_calendar = django_filters.BooleanFilter(
+        method='filter_shown_on_calendar',
+        help_text="Restrict to notes whose linked entity's parent group is visible on the user's calendar. "
+                  "Notes without a group (event-linked and standalone) are always included.",
+    )
+    homework = django_filters.NumberFilter(field_name='homework__id',
+                                           help_text='Filter to the note linked to this homework ID.')
+    event = django_filters.NumberFilter(field_name='events__id',
+                                        help_text='Filter to the note linked to this event ID.')
+    resource = django_filters.NumberFilter(field_name='resources__id',
+                                           help_text='Filter to the note linked to this resource ID (a `Material`).')
 
     class Meta:
         model = Note
@@ -214,3 +256,10 @@ class NoteFilter(django_filters.FilterSet):
             events__isnull=True,
             resources__isnull=True
         )
+
+    def filter_shown_on_calendar(self, queryset, name, value):
+        has_matching_homework = Q(homework__course__course_group__shown_on_calendar=value)
+        has_matching_resource = Q(resources__material_group__shown_on_calendar=value)
+        no_group = Q(homework__isnull=True, resources__isnull=True)
+
+        return queryset.filter(has_matching_homework | has_matching_resource | no_group).distinct()

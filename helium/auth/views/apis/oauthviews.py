@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
 from drf_spectacular.utils import extend_schema
@@ -13,13 +10,13 @@ from helium.common.views.base import HeliumAPIView
 logger = logging.getLogger(__name__)
 
 
-@extend_schema(
-    tags=['auth.token']
-)
+@extend_schema(exclude=True)
 class OAuthLoginView(ViewSet, HeliumAPIView):
     serializer_class = OAuthLoginSerializer
 
     @extend_schema(
+        operation_id='oauth_login',
+        summary='Log in with an OAuth provider',
         request=OAuthLoginSerializer,
         responses={
             200: TokenResponseFieldsMixin

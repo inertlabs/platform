@@ -1,11 +1,28 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 from unittest import mock
 
 from django.test import TestCase
+from firebase_admin import exceptions as firebase_exceptions
+from firebase_admin import messaging
 
 from helium.common.services import pushservice
+
+
+def given_send_response(*failures):
+    """Build a BatchResponse whose per-token results carry the given exceptions, one per token,
+    with None standing in for a successful send."""
+    responses = []
+    for exception in failures:
+        response = mock.MagicMock()
+        response.success = exception is None
+        response.exception = exception
+        responses.append(response)
+
+    batch = mock.MagicMock()
+    batch.responses = responses
+    batch.success_count = sum(1 for e in failures if e is None)
+    batch.failure_count = sum(1 for e in failures if e is not None)
+
+    return batch
 
 
 class TestCasePushService(TestCase):
@@ -33,10 +50,7 @@ class TestCasePushService(TestCase):
     @mock.patch('helium.common.services.pushservice.messaging.send_each_for_multicast')
     def test_send_notifications_partial_failure(self, mock_send, mock_increment):
         # GIVEN
-        mock_response = mock.MagicMock()
-        mock_response.success_count = 1
-        mock_response.failure_count = 1
-        mock_send.return_value = mock_response
+        mock_send.return_value = given_send_response(None, messaging.UnregisteredError('gone'))
         push_tokens = ['token1', 'token2']
         reminder_data = {'id': 1}
 
@@ -44,19 +58,18 @@ class TestCasePushService(TestCase):
         pushservice.send_notifications(push_tokens, 'Subject', 'Message', reminder_data)
 
         # THEN
-        self.assertEqual(mock_increment.call_count, 3)
+        self.assertEqual(mock_increment.call_count, 2)
         mock_increment.assert_any_call('action.push.sent', value=1)
         mock_increment.assert_any_call('action.reminder.sent', value=1, extra_tags=['channel:push'])
-        mock_increment.assert_any_call('action.push.failed', value=1)
+        failed = [c for c in mock_increment.call_args_list if c.args[0] == 'action.push.failed']
+        self.assertEqual(failed, [])
 
     @mock.patch('helium.common.services.pushservice.metricutils.increment')
     @mock.patch('helium.common.services.pushservice.messaging.send_each_for_multicast')
     def test_send_notifications_all_failed(self, mock_send, mock_increment):
         # GIVEN
-        mock_response = mock.MagicMock()
-        mock_response.success_count = 0
-        mock_response.failure_count = 2
-        mock_send.return_value = mock_response
+        mock_send.return_value = given_send_response(messaging.UnregisteredError('gone'),
+                                                     messaging.ThirdPartyAuthError('apns key rejected'))
         push_tokens = ['token1', 'token2']
         reminder_data = {'id': 1}
 
@@ -64,7 +77,9 @@ class TestCasePushService(TestCase):
         pushservice.send_notifications(push_tokens, 'Subject', 'Message', reminder_data)
 
         # THEN
-        mock_increment.assert_called_once_with('action.push.failed', value=2)
+        self.assertEqual(mock_increment.call_count, 1)
+        mock_increment.assert_any_call('action.push.failed', value=1,
+                                       extra_tags=['reason:third_party_auth', 'operation:notification'])
 
     @mock.patch('helium.common.services.pushservice.messaging.send_each_for_multicast')
     def test_send_notifications_uses_platform_specific_notification_fields(self, mock_send):
@@ -77,7 +92,7 @@ class TestCasePushService(TestCase):
         # WHEN
         pushservice.send_notifications(['token1'], 'Subject', 'Message', {'id': 1})
 
-        # THEN: no top-level notification field (causes web double-notification via FCM auto-display)
+        # THEN
         message = mock_send.call_args[0][0]
         self.assertIsNone(message.notification)
 
@@ -106,4 +121,122 @@ class TestCasePushService(TestCase):
         with self.assertRaises(Exception):
             pushservice.send_notifications(push_tokens, 'Subject', 'Message', reminder_data)
 
-        mock_increment.assert_called_once_with('action.push.failed', value=2)
+        mock_increment.assert_called_once_with('action.push.failed', value=2,
+                                               extra_tags=['reason:request_failed', 'operation:notification'])
+
+    @mock.patch('helium.common.services.pushservice.metricutils.increment')
+    @mock.patch('helium.common.services.pushservice.messaging.send_each_for_multicast')
+    def test_send_notifications_groups_repeated_reasons(self, mock_send, mock_increment):
+        # GIVEN
+        mock_send.return_value = given_send_response(messaging.UnregisteredError('gone'),
+                                                     messaging.UnregisteredError('gone'),
+                                                     messaging.QuotaExceededError('slow down'))
+
+        # WHEN
+        pushservice.send_notifications(['t1', 't2', 't3'], 'Subject', 'Message', {'id': 1})
+
+        # THEN
+        failed = [c for c in mock_increment.call_args_list if c.args[0] == 'action.push.failed']
+        self.assertEqual(len(failed), 1)
+        mock_increment.assert_any_call('action.push.failed', value=1,
+                                       extra_tags=['reason:quota_exceeded', 'operation:notification'])
+
+    @mock.patch('helium.common.services.pushservice.metricutils.increment')
+    @mock.patch('helium.common.services.pushservice.messaging.send_each_for_multicast')
+    def test_send_notifications_returns_only_permanently_invalid_tokens(self, mock_send, mock_increment):
+        # GIVEN
+        mock_send.return_value = given_send_response(messaging.UnregisteredError('gone'),
+                                                     messaging.ThirdPartyAuthError('apns key rejected'),
+                                                     messaging.SenderIdMismatchError('wrong project'))
+
+        # WHEN
+        invalid = pushservice.send_notifications(['t1', 't2', 't3'], 'Subject', 'Message', {'id': 1})
+
+        # THEN
+        self.assertEqual(invalid, ['t1', 't3'])
+
+    @mock.patch('helium.common.services.pushservice.metricutils.increment')
+    @mock.patch('helium.common.services.pushservice.messaging.send_each_for_multicast')
+    def test_send_notifications_falls_back_to_the_firebase_error_code(self, mock_send, mock_increment):
+        # GIVEN
+        mock_send.return_value = given_send_response(firebase_exceptions.UnavailableError('fcm is down'),
+                                                     firebase_exceptions.InvalidArgumentError('bad payload'))
+
+        # WHEN
+        pushservice.send_notifications(['t1', 't2'], 'Subject', 'Message', {'id': 1})
+
+        # THEN
+        mock_increment.assert_any_call('action.push.failed', value=1, extra_tags=['reason:unavailable', 'operation:notification'])
+        mock_increment.assert_any_call('action.push.failed', value=1, extra_tags=['reason:invalid_argument', 'operation:notification'])
+
+    @mock.patch('helium.common.services.pushservice.metricutils.increment')
+    @mock.patch('helium.common.services.pushservice.messaging.send_each_for_multicast')
+    def test_send_notifications_reasons_non_firebase_failures_as_unknown(self, mock_send, mock_increment):
+        # GIVEN
+        mock_send.return_value = given_send_response(ValueError('something else entirely'))
+
+        # WHEN
+        pushservice.send_notifications(['t1'], 'Subject', 'Message', {'id': 1})
+
+        # THEN
+        mock_increment.assert_any_call('action.push.failed', value=1, extra_tags=['reason:unknown', 'operation:notification'])
+
+
+class TestCaseTokensFcmRejects(TestCase):
+    @mock.patch('helium.common.services.pushservice.metricutils.increment')
+    @mock.patch('helium.common.services.pushservice.messaging.send_each_for_multicast')
+    def test_a_rejected_token_is_purged_and_its_siblings_are_not(self, mock_send, mock_increment):
+        # GIVEN
+        mock_send.return_value = given_send_response(
+            firebase_exceptions.InvalidArgumentError('not a valid FCM registration token'),
+            None)
+
+        # WHEN
+        invalid = pushservice.send_notifications(['bad-token', 'good-token'], 'Subject', 'Message', {'id': 1})
+
+        # THEN
+        self.assertEqual(invalid, ['bad-token'])
+
+    @mock.patch('helium.common.services.pushservice.metricutils.increment')
+    @mock.patch('helium.common.services.pushservice.messaging.send_each_for_multicast')
+    def test_a_message_fcm_rejects_leaves_every_token_registered(self, mock_send, mock_increment):
+        # GIVEN
+        mock_send.return_value = given_send_response(
+            firebase_exceptions.InvalidArgumentError('Request contains an invalid argument'),
+            firebase_exceptions.InvalidArgumentError('Request contains an invalid argument'))
+
+        # WHEN
+        invalid = pushservice.send_notifications(['t1', 't2'], 'Subject', 'Message', {'id': 1})
+
+        # THEN
+        self.assertEqual(invalid, [])
+        mock_increment.assert_any_call('action.push.failed', value=2,
+                                       extra_tags=['reason:invalid_argument', 'operation:notification'])
+
+    @mock.patch('helium.common.services.pushservice.metricutils.increment')
+    @mock.patch('helium.common.services.pushservice.messaging.send_each_for_multicast')
+    def test_a_message_fcm_rejects_leaves_every_token_registered_on_dismiss(self, mock_send, mock_increment):
+        # GIVEN
+        mock_send.return_value = given_send_response(
+            firebase_exceptions.InvalidArgumentError('Request contains an invalid argument'))
+
+        # WHEN
+        invalid = pushservice.send_dismiss(['t1'], 128383)
+
+        # THEN
+        self.assertEqual(invalid, [])
+
+    @mock.patch('helium.common.services.pushservice.metricutils.increment')
+    @mock.patch('helium.common.services.pushservice.messaging.send_each_for_multicast')
+    def test_dismiss_purges_the_same_tokens(self, mock_send, mock_increment):
+        # GIVEN
+        mock_send.return_value = given_send_response(
+            messaging.UnregisteredError('gone'),
+            None,
+            firebase_exceptions.InvalidArgumentError('not a valid FCM registration token'))
+
+        # WHEN
+        invalid = pushservice.send_dismiss(['t1', 't2', 't3'], 128383)
+
+        # THEN
+        self.assertEqual(invalid, ['t1', 't3'])

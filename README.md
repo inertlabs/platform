@@ -1,14 +1,33 @@
-<p align="center"><img src="https://www.heliumedu.com/assets/img/logo_full_blue.png" /></p>
+<p align="center">
+  <img src="https://www.heliumedu.com/img/helium-logo.png" alt="Helium" width="300" />
+  <br />
+  <img src="https://www.heliumedu.com/img/og-default.png" alt="Helium - Student Planner" width="800" />
+</p>
 
-![Python Versions](https://img.shields.io/badge/python-%203.12%20-blue)
+---
+
+[**Helium**](https://www.heliumedu.com) is a free, color-coded online student planner for classes, homework, grades, and notes.
+
+<p align="center">
+  <a href="https://apps.apple.com/us/app/helium-student-planner/id6758323154"><img src="https://www.heliumedu.com/img/ios-badge.png" alt="Download on the App Store" height="50" /></a>
+  &nbsp;
+  <a href="https://play.google.com/store/apps/details?id=com.heliumedu.heliumapp"><img src="https://www.heliumedu.com/img/play-badge.png" alt="Get it on Google Play" height="50" /></a>
+</p>
+
+<p align="center">
+  <a href="https://www.patreon.com/alexdlaird/membership"><img src="https://www.heliumedu.com/img/support-patreon.png" alt="Support on Patreon" height="30" /></a>
+</p>
+
+---
+
+# Helium Platform
+
 [![Coverage](https://img.shields.io/codecov/c/github/HeliumEdu/platform)](https://codecov.io/gh/HeliumEdu/platform)
 [![Build](https://img.shields.io/github/actions/workflow/status/HeliumEdu/platform/build.yml)](https://github.com/HeliumEdu/platform/actions/workflows/build.yml)
 [![Code Quality](https://app.codacy.com/project/badge/Grade/0cb1b256044e43739735987214f3a796)](https://app.codacy.com/gh/HeliumEdu/platform/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
 ![GitHub License](https://img.shields.io/github/license/heliumedu/platform)
 
-# Helium Platform
-
-The backend `platform` for [Helium](https://www.heliumedu.com/), which includes both API and worker functionality. Docs for
+The backend `platform` for Helium - Student Planner, including API and worker functionality. Docs for
 integrating with the API can be found [here](https://api.heliumedu.com/docs/).
 
 Released container images are published to [Helium's AWS ECR](https://gallery.ecr.aws/heliumedu/).
@@ -18,7 +37,7 @@ Released container images are published to [Helium's AWS ECR](https://gallery.ec
 - Docker
 - Python (>= 3.12)
 - MySQL (>= 8)
-- Redis (>= 5)
+- Redis (>= 7)
 
 ## Getting Started
 
@@ -77,7 +96,7 @@ There are also some special environment variables that can be set in development
 
 - `ENVIRONMENT`
   - `dev-local` provisions hosts as `localhost`
-  - `local` provisions hosts as `localhost` for use outside of Docker (ex. when using Django's `runserver` command) 
+  - `local` provisions hosts as `localhost` for use outside of Docker (e.g. when using Django's `runserver` command) 
   - `prod` provisions hosts to be suffixed with `heliumedu.com`
   - Any other env name provisions a prod-like hostname with `<ENVIRONMENT>.` as the prefix
 - `USE_AWS_SECRETS_MANAGER`
@@ -100,7 +119,7 @@ make test
 The `frontend` is served from a separate repository and can be found [here](https://github.com/HeliumEdu/frontend#readme).
 The `frontend` and `platform` containers can be started alongside each other to almost entirely
 emulate a `prod`-like environment locally. For functionality that still requires Internet-connected external
-services (ex. emails and text messages), provision [the `dev-local` Terraform Workspace](https://github.com/HeliumEdu/infra/tree/main/terraform/environments/dev-local),
+services (e.g. emails and text messages), provision [the `dev-local` Terraform Workspace](https://github.com/HeliumEdu/infra/tree/main/terraform/environments/dev-local),
 which is meant to work alongside local Docker development.
 
 ### Documentation

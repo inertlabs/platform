@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 from rest_framework import serializers
 
 from helium.auth.models import UserOAuthProvider
@@ -8,7 +5,7 @@ from helium.auth.models import UserOAuthProvider
 
 class UserOAuthProviderSerializer(serializers.ModelSerializer):
     """
-    Serializer for OAuth providers linked to a user account.
+    An OAuth provider linked to a user account.
     """
     provider_display = serializers.CharField(source='get_provider_display', read_only=True)
 

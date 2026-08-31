@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 from django.db import models
 from django.utils import timezone
 
@@ -12,19 +9,36 @@ from helium.planner.models.basecalendar import BaseCalendar
 
 
 class Homework(BaseCalendar):
-    current_grade = models.CharField(help_text='The current grade in fraction form (ex. 25/30).',
-                                     max_length=255, validators=[validate_fraction])
+    current_grade = models.CharField(
+        help_text=(
+            'Fraction of points earned, `"numerator/denominator"` (e.g. `"25/30"`). '
+            '`"-1/100"` marks the assignment ungraded; on an ungraded row, the denominator '
+            'is the expected point value when graded — within-category weighting is handled '
+            'by `Category.weight`, not by per-assignment denominators. Pairs with '
+            '`completed=true` to count toward grade calc.'
+        ),
+        max_length=255, validators=[validate_fraction])
 
-    completed = models.BooleanField(help_text='Whether the homework has been completed.',
-                                    default=False)
+    completed = models.BooleanField(
+        help_text=(
+            'Whether the homework has been completed. Once `completed=true` and '
+            '`current_grade` holds a real fraction (e.g. `"25/30"` or `"0/100"`), the '
+            'homework counts toward grade calc. For missed work: `completed=true`, '
+            '`current_grade="0/<possible>"`. See '
+            'https://www.heliumedu.com/support/grades-and-progress/setting-up-weighted-grading-assignment-categories.'
+        ),
+        default=False)
 
     completed_at = models.DateTimeField(
-        help_text='When the homework was first marked as completed. Set automatically.',
+        help_text='When the homework was first marked as completed. Set automatically the first time `completed` '
+                  'flips to `true`; not user-supplied.',
         null=True,
         blank=True,
     )
 
-    category = models.ForeignKey('Category', help_text='The category with which to associate.',
+    category = models.ForeignKey('Category', help_text='The category to associate this homework with. If omitted '
+                                                       'or null, the homework is placed in the course\'s '
+                                                       '`Uncategorized` category (auto-created on first use).',
                                  related_name='homework', blank=True, null=True, default=None,
                                  on_delete=models.SET_NULL)
 

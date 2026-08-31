@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 
 from dateutil import parser
@@ -10,8 +7,8 @@ from helium.planner.models import Homework
 
 
 def given_homework_exists(course, title='💻 Test Homework', all_day=False, show_end_time=True,
-                          start=datetime.datetime(2017, 5, 8, 16, 0, 0, tzinfo=timezone.utc),
-                          end=datetime.datetime(2017, 5, 8, 18, 0, 0, tzinfo=timezone.utc),
+                          start=datetime.datetime(2017, 5, 8, 16, 0, 0, tzinfo=datetime.timezone.utc),
+                          end=datetime.datetime(2017, 5, 8, 18, 0, 0, tzinfo=datetime.timezone.utc),
                           priority=65, url='', comments='A comment on a homework.', current_grade='-1/100',
                           completed=False, category=None, materials=None):
     if materials is None:

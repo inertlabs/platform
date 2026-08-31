@@ -1,10 +1,7 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
-import pytz
 from django.conf import settings
 from django.core.validators import MaxValueValidator
 from django.db import models
@@ -13,38 +10,41 @@ from django.utils import timezone
 
 from helium.common import enums
 from helium.common.models import BaseModel
+from helium.common.utils.course_exception_helpers import get_course_exceptions
 from helium.planner.managers.remindermanager import ReminderManager
 
 
 class Reminder(BaseModel):
-    title = models.CharField(help_text='A display name.',
-                             max_length=255)
+    message = models.CharField(
+        help_text='A string that will be used as the reminder message.',
+        max_length=255)
 
-    message = models.TextField(
-        help_text='A string that will be used as the reminder message (may contain HTML formatting).')
+    start_of_range = models.DateTimeField(
+        help_text='Datetime the reminder fires. Server-derived from the parent '
+                  '(`event` / `homework` / `course`) start time minus `offset * offset_type`. Read-only.',
+        null=True, blank=True)
 
-    start_of_range = models.DateTimeField(null=True, blank=True)
-
-    offset = models.PositiveIntegerField(help_text='The number of units (in `offset_type`) from the offset.',
+    offset = models.PositiveIntegerField(help_text='How far before the parent start time to fire, measured in '
+                                                   '`offset_type` units.',
                                          default=30, validators=[MaxValueValidator(100)])
 
-    offset_type = models.PositiveIntegerField(help_text='A valid reminder offset type choice.',
+    offset_type = models.PositiveIntegerField(help_text='The unit applied to `offset`.',
                                               choices=enums.REMINDER_OFFSET_TYPE_CHOICES, default=enums.MINUTES)
 
-    type = models.PositiveIntegerField(help_text='A valid reminder type choice.',
-                                       choices=enums.REMINDER_TYPE_CHOICES, default=enums.POPUP)
+    type = models.PositiveIntegerField(help_text='The notification channel for this reminder.',
+                                       choices=enums.REMINDER_TYPE_CHOICES, default=enums.PUSH)
 
     sent = models.BooleanField(help_text='Whether the reminder has been sent.', default=False)
 
     dismissed = models.BooleanField(help_text='Whether the reminder has been dismissed.', default=False)
 
-    homework = models.ForeignKey('Homework', help_text='The homework with which to associate.',
+    homework = models.ForeignKey('Homework', help_text='The homework with which to associate (mutually exclusive with `event` and `course`).',
                                  related_name='reminders', blank=True, null=True, on_delete=models.CASCADE)
 
-    event = models.ForeignKey('Event', help_text='The event with which to associate.',
+    event = models.ForeignKey('Event', help_text='The event with which to associate (mutually exclusive with `homework` and `course`).',
                               related_name='reminders', blank=True, null=True, on_delete=models.CASCADE)
 
-    course = models.ForeignKey('Course', help_text='The course with which to associate.',
+    course = models.ForeignKey('Course', help_text='The course with which to associate (mutually exclusive with `homework` and `event`).',
                                related_name='reminders', blank=True, null=True, on_delete=models.CASCADE)
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='reminders', on_delete=models.CASCADE)
@@ -52,7 +52,7 @@ class Reminder(BaseModel):
     objects = ReminderManager()
 
     class Meta:
-        ordering = ('start_of_range', 'title')
+        ordering = ('start_of_range', 'message')
         indexes = [
             models.Index(fields=['sent', 'type', 'start_of_range'], name='reminder_celery_task_lookup'),
             models.Index(fields=['user', 'sent', 'dismissed'], name='reminder_api_list_lookup'),
@@ -82,7 +82,7 @@ class Reminder(BaseModel):
         ]
 
     def __str__(self):  # pragma: no cover
-        return f'{self.title} ({self.get_user().get_username()})'
+        return f'{self.message} ({self.get_user().get_username()})'
 
     @property
     def repeating(self) -> bool:
@@ -90,35 +90,6 @@ class Reminder(BaseModel):
 
     def get_user(self):
         return self.user
-
-    def _parse_exceptions(self):
-        """
-        Parse exception dates from course and course group.
-        Returns a set of dates when the course does not meet.
-        """
-        exceptions = set()
-
-        # Group-level exceptions (holidays, breaks)
-        if self.course.course_group.exceptions:
-            for date_str in self.course.course_group.exceptions.split(','):
-                date_str = date_str.strip()
-                if date_str:
-                    try:
-                        exceptions.add(datetime.datetime.strptime(date_str, '%Y%m%d').date())
-                    except ValueError:
-                        pass  # Skip invalid date formats
-
-        # Course-level exceptions (professor cancellations)
-        if self.course.exceptions:
-            for date_str in self.course.exceptions.split(','):
-                date_str = date_str.strip()
-                if date_str:
-                    try:
-                        exceptions.add(datetime.datetime.strptime(date_str, '%Y%m%d').date())
-                    except ValueError:
-                        pass  # Skip invalid date formats
-
-        return exceptions
 
     def _get_next_course_occurrence_start(self, after_datetime=None):
         """
@@ -140,7 +111,7 @@ class Reminder(BaseModel):
         if not course_schedules:
             return None
 
-        user_tz = pytz.timezone(course.get_user().settings.time_zone)
+        user_tz = ZoneInfo(course.get_user().settings.time_zone)
         now = timezone.now().astimezone(user_tz)
         today = now.date()
 
@@ -155,33 +126,35 @@ class Reminder(BaseModel):
             use_window_check = True
             day = max(today, course.start_date)
 
-        exceptions = self._parse_exceptions()
-        day_names = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+        exceptions = get_course_exceptions(course)
+        # Local import avoids a model↔service import cycle; this shared resolver is the single
+        # source of truth for "when does this schedule meet on this day" (weekly or cycle).
+        from helium.planner.services.coursescheduleservice import schedule_meeting_times_for_day
 
         while day <= course.end_date:
             if day in exceptions:
                 day += datetime.timedelta(days=1)
                 continue
 
-            weekday = enums.PYTHON_TO_HELIUM_DAY_OF_WEEK[day.weekday()]
+            # Multiple schedules can meet the same day (lecture + lab, or a cycle-day slot) — take
+            # the soonest qualifying start.
+            candidates = []
+            for course_schedule in course_schedules:
+                for start_time, _end_time in schedule_meeting_times_for_day(course_schedule, day, exceptions):
+                    local_start = datetime.datetime.combine(day, start_time).replace(tzinfo=user_tz)
 
-            active_schedule = next(
-                (s for s in course_schedules if s.days_of_week[weekday] == "1"),
-                None,
-            )
-            if active_schedule:
-                start_time = getattr(active_schedule, f'{day_names[weekday]}_start_time')
-                local_start = user_tz.localize(datetime.datetime.combine(day, start_time))
+                    if use_window_check:
+                        offset_delta = datetime.timedelta(
+                            **{enums.REMINDER_OFFSET_TYPE_CHOICES[self.offset_type][1]: int(self.offset)})
+                        reminder_time = local_start - offset_delta
+                        if local_start > now and reminder_time > now:
+                            candidates.append(local_start)
+                    else:
+                        if local_start > cutoff:
+                            candidates.append(local_start)
 
-                if use_window_check:
-                    offset_delta = datetime.timedelta(
-                        **{enums.REMINDER_OFFSET_TYPE_CHOICES[self.offset_type][1]: int(self.offset)})
-                    reminder_time = local_start - offset_delta
-                    if local_start > now and reminder_time > now:
-                        return local_start.astimezone(pytz.utc)
-                else:
-                    if local_start > cutoff:
-                        return local_start.astimezone(pytz.utc)
+            if candidates:
+                return min(candidates).astimezone(datetime.timezone.utc)
 
             day += datetime.timedelta(days=1)
 

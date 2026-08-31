@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
 from django.contrib.auth.models import AbstractBaseUser
@@ -15,6 +12,9 @@ logger = logging.getLogger(__name__)
 
 
 class User(AbstractBaseUser, BaseModel):
+    # Internal-only: needed because Django's AbstractBaseUser requires a USERNAME_FIELD.
+    # Auto-generated from email at registration; never surfaced to users in the new
+    # frontend (email-only auth). Removal requires a custom user model migration.
     username = models.CharField(help_text='A unique name used to login to the system.',
                                 max_length=255, unique=True,
                                 validators=[validators.RegexValidator(r'^[\w.+-]+$',
@@ -37,10 +37,6 @@ class User(AbstractBaseUser, BaseModel):
 
     is_superuser = models.BooleanField(default=False)
 
-    # Deprecated: tracks legacy frontend logins, remove when frontend-legacy is shut down
-    last_login_legacy = models.DateTimeField(blank=True, null=True,
-                                             help_text='Last login time via legacy frontend.')
-
     last_activity = models.DateTimeField(auto_now_add=True, db_index=True,
                                          help_text='Last user activity (login or token refresh).')
 
@@ -55,6 +51,11 @@ class User(AbstractBaseUser, BaseModel):
     mobile_app_usage_percent_30d = models.FloatField(
         blank=True, null=True,
         help_text='Percentage of the last 30 days the user was active on the mobile app. Updated nightly.')
+
+    is_power_user = models.BooleanField(
+        default=False,
+        help_text='True if this user is in the top 5% by composite engagement score (homework, completions, notes) '
+                  'over the last 30 days. Recalculated nightly; cleared when the user drops out of the top 5%.')
 
     onboarding_completed_at = models.DateTimeField(
         blank=True, null=True,
@@ -120,31 +121,3 @@ class User(AbstractBaseUser, BaseModel):
         :return: True if the user is an admin, False otherwise
         """
         return self.is_superuser
-
-    @property
-    def num_external_calendars(self) -> int:
-        return self.external_calendars.count()
-
-    @property
-    def num_notes(self) -> int:
-        return self.notes.count()
-
-    @property
-    def num_course_groups(self) -> int:
-        return self.course_groups.count()
-
-    @property
-    def num_courses(self) -> int:
-        return self.course_groups.num_courses()
-
-    @property
-    def num_homework(self) -> int:
-        return self.course_groups.num_homework()
-
-    @property
-    def num_events(self) -> int:
-        return self.events.count()
-
-    @property
-    def num_attachments(self) -> int:
-        return self.attachments.count()

@@ -1,8 +1,6 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from helium.common.models import BaseModel
@@ -16,10 +14,12 @@ class Course(BaseModel):
                              max_length=255)
 
     room = models.CharField(help_text='An arbitrary string.',
-                            max_length=255, blank=True)
+                            max_length=255, blank=True, default='')
 
-    credits = models.DecimalField(help_text='A decimal corresponding to credit hours.',
-                                  max_digits=4, decimal_places=2)
+    credits = models.DecimalField(
+        help_text='A decimal corresponding to credit hours. If unknown or the syllabus doesn\'t specify, use `"0.00"`.',
+        max_digits=4, decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(99)])
 
     color = models.CharField(
         help_text='A valid hex color code choice to determine the color events will be shown on the calendar.',
@@ -36,13 +36,13 @@ class Course(BaseModel):
     trend = models.FloatField(default=None, blank=True, null=True)
 
     teacher_name = models.CharField(help_text='A display name for the teacher.',
-                                    max_length=255, blank=True)
+                                    max_length=255, blank=True, default='')
 
     teacher_email = models.EmailField(help_text='A valid email address.',
-                                      default=None, blank=True, null=True)
+                                      max_length=254, blank=True, default='')
 
-    start_date = models.DateField(help_text='An ISO-8601 date.')
-    end_date = models.DateField(help_text='An ISO-8601 date.')
+    start_date = models.DateField(help_text='ISO-8601 date. Must be on-or-before `end_date`.')
+    end_date = models.DateField(help_text='ISO-8601 date. Must be on-or-after `start_date`.')
 
     course_group = models.ForeignKey('CourseGroup', help_text='The course group with which to associate.',
                                      related_name='courses', on_delete=models.CASCADE)
@@ -62,7 +62,7 @@ class Course(BaseModel):
         super().clean()
         if self.exceptions:
             self.exceptions = validate_and_normalize_date_csv(
-                self.exceptions, self.start_date, self.end_date, range_label='course date range')
+                self.exceptions, self.start_date, self.end_date, range_label='class date range')
 
     def __str__(self):  # pragma: no cover
         return str(f'{self.title} ({self.get_user().get_username()})')

@@ -1,12 +1,8 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
-from datetime import datetime
 
 from django.db.models import Prefetch
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema, OpenApiParameter
+from drf_spectacular.utils import extend_schema, OpenApiExample
 from rest_framework import filters, status
 from rest_framework.mixins import RetrieveModelMixin, DestroyModelMixin, CreateModelMixin, \
     UpdateModelMixin
@@ -19,7 +15,8 @@ from helium.common.views.base import HeliumAPIView
 from helium.planner.filters import EventFilter
 from helium.planner.models import Event, Reminder, Note
 from helium.planner.serializers.eventserializer import EventSerializer, EventExtendedSerializer
-from helium.planner.views.base import HeliumCalendarItemAPIView
+from helium.planner.services.eventservice import clone_event
+from helium.planner.views.base import HeliumCalendarItemAPIView, CALENDAR_DATE_RANGE_PARAMETERS
 
 logger = logging.getLogger(__name__)
 
@@ -52,17 +49,13 @@ class EventsApiListView(HeliumCalendarItemAPIView, CreateModelMixin):
         return self.serializer_class
 
     @extend_schema(
-        parameters=[
-            OpenApiParameter(name='from', type=datetime),
-            OpenApiParameter(name='to', type=datetime),
-        ],
-        tags=['planner.event', 'calendar.user']
+        summary='List Events for the User',
+        parameters=CALENDAR_DATE_RANGE_PARAMETERS,
+        tags=['planner.event']
     )
     def get(self, request, *args, **kwargs):
         """
-        Return a list of all Helium Event instances for the authenticated user. For convenience, Helium Events on a GET
-        are serialized with representations of associated attachments and reminders to avoid the need for redundant API
-        calls.
+        Return all Helium Event instances for the authenticated user. `attachments` and `reminders` are nested inline.
         """
         response = super().get(request, *args, **kwargs)
 
@@ -72,9 +65,30 @@ class EventsApiListView(HeliumCalendarItemAPIView, CreateModelMixin):
         serializer.save(user=self.request.user)
 
     @extend_schema(
+        summary='Create an Event',
         responses={
             201: EventExtendedSerializer
-        }
+        },
+        examples=[
+            OpenApiExample(
+                'office_hours',
+                summary='Weekly office-hours event (one occurrence)',
+                description=(
+                    'A single Event occurrence. For recurring events, enumerate one row per '
+                    'occurrence, use the bulk-import path, or clone-and-PATCH a canonical row.'
+                ),
+                value={
+                    'title': 'Office Hours — Prof. Smith',
+                    'all_day': False,
+                    'show_end_time': True,
+                    'start': '2026-09-23T15:00:00-07:00',
+                    'end': '2026-09-23T16:30:00-07:00',
+                    'priority': 30,
+                    'url': 'https://example.edu/zoom/abc123',
+                },
+                request_only=True,
+            ),
+        ],
     )
     def post(self, request, *args, **kwargs):
         """
@@ -116,15 +130,16 @@ class EventsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, D
             return EventExtendedSerializer
         return self.serializer_class
 
+    @extend_schema(summary='Retrieve an Event')
     def get(self, request, *args, **kwargs):
         """
-        Return the given Helium Event instance. For convenience, Helium Event instances on a GET are serialized with
-        representations of associated attachments and reminders to avoid the need for redundant API calls.
+        Return the given Helium Event instance. `attachments` and `reminders` are nested inline.
         """
         response = self.retrieve(request, *args, **kwargs)
 
         return response
 
+    @extend_schema(summary='Update an Event', responses={200: EventExtendedSerializer})
     def put(self, request, *args, **kwargs):
         """
         Update the given Helium Event instance.
@@ -136,9 +151,9 @@ class EventsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, D
 
         logger.info(f"Event {kwargs['pk']} updated for user {request.user.pk}")
 
-        # Return extended serializer with note field
         return Response(EventExtendedSerializer(serializer.instance).data)
 
+    @extend_schema(summary='Partially update an Event', responses={200: EventExtendedSerializer})
     def patch(self, request, *args, **kwargs):
         """
         Update only the given attributes of the given Helium Event instance.
@@ -150,10 +165,10 @@ class EventsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, D
 
         logger.info(f"Event {kwargs['pk']} patched for user {request.user.pk}")
 
-        # Return extended serializer with note field
         return Response(EventExtendedSerializer(serializer.instance).data)
 
     @extend_schema(
+        summary='Delete an Event',
         tags=['planner.event']
     )
     def delete(self, request, *args, **kwargs):
@@ -170,6 +185,37 @@ class EventsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, D
 @extend_schema(
     tags=['planner.event']
 )
+class EventsApiCloneView(HeliumAPIView, RetrieveModelMixin):
+    serializer_class = EventExtendedSerializer
+    permission_classes = (IsAuthenticated, IsOwner,)
+
+    def get_queryset(self):
+        if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
+            return self.request.user.events.all()
+        else:
+            return Event.objects.none()
+
+    @extend_schema(
+        summary='Clone an Event',
+        request=None,
+        responses={
+            201: EventExtendedSerializer
+        }
+    )
+    def post(self, request, *args, **kwargs):
+        """
+        Clone the given event instance, including its reminders.
+        """
+        source = self.get_object()
+
+        clone = clone_event(source)
+
+        return Response(EventExtendedSerializer(clone).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(
+    tags=['planner.event']
+)
 class EventsApiDeleteResourceView(ViewSet, HeliumAPIView):
     serializer_class = EventSerializer
     permission_classes = (IsAuthenticated,)
@@ -181,9 +227,13 @@ class EventsApiDeleteResourceView(ViewSet, HeliumAPIView):
         else:
             return Event.objects.none()
 
+    @extend_schema(summary='Delete all Events for the User')
     def delete_all(self, request, *args, **kwargs):
         """
-        Delete all Helium Event instances for the authenticated user.
+        Permanently delete **every** Helium Event instance owned by the authenticated user, along with any
+        notes attached to those events. This operation is irreversible and cannot be filtered or
+        scoped — it affects the entire user's event history. Course-derived schedules and homework
+        are not touched.
         """
         queryset = self.filter_queryset(self.get_queryset())
 

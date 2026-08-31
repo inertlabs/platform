@@ -1,11 +1,7 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db.models import Q
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -27,16 +23,20 @@ from helium.common.views.base import HeliumAPIView
 logger = logging.getLogger(__name__)
 
 
-def _reserve_pending_delete(user):
-    user.deletion_requested_at = timezone.now()
-    user.save(update_fields=['deletion_requested_at'])
-
+def _blacklist_outstanding_tokens(user):
     for outstanding in OutstandingToken.objects.filter(user=user):
         try:
             RefreshToken(outstanding.token).blacklist()
         except TokenError:
             # Already expired or blacklisted — safe to ignore
             pass
+
+
+def _reserve_pending_delete(user):
+    user.deletion_requested_at = timezone.now()
+    user.save(update_fields=['deletion_requested_at'])
+
+    _blacklist_outstanding_tokens(user)
 
 
 class UserApiDetailView(HeliumAPIView, RetrieveModelMixin):
@@ -48,11 +48,12 @@ class UserApiDetailView(HeliumAPIView, RetrieveModelMixin):
         return self.request.user
 
     @extend_schema(
-        tags=['auth', 'calendar.user']
+        summary='Retrieve the authenticated User',
+        tags=['auth']
     )
     def get(self, request, *args, **kwargs):
         """
-        Return the authenticated user instance, including profile and settings details.
+        Return the authenticated user instance, including settings details.
         """
         user = self.get_object()
 
@@ -60,10 +61,10 @@ class UserApiDetailView(HeliumAPIView, RetrieveModelMixin):
 
         return Response(serializer.data)
 
+    @extend_schema(summary='Update the authenticated User')
     def put(self, request, *args, **kwargs):
         """
-        Update the authenticated user instance. This endpoint only updates the fields given (i.e. no need to PATCH
-        for partials data).
+        Update the authenticated user instance. Only the fields supplied are updated.
         """
         user = self.get_object()
 
@@ -73,7 +74,16 @@ class UserApiDetailView(HeliumAPIView, RetrieveModelMixin):
 
         logger.info(f'User {user.pk} updated')
 
-        return Response(serializer.data)
+        data = serializer.data
+
+        if request.data.get('password'):
+            _blacklist_outstanding_tokens(user)
+
+            token = RefreshToken.for_user(user)
+            data['access'] = str(token.access_token)
+            data['refresh'] = str(token)
+
+        return Response(data)
 
 
 class UserDeleteResourceView(HeliumAPIView):
@@ -83,11 +93,24 @@ class UserDeleteResourceView(HeliumAPIView):
     def get_object(self):
         return self.request.user
 
+    @extend_schema(summary='Delete the authenticated User account')
     def delete(self, request, *args, **kwargs):
         """
-        Delete the given user instance. For users with passwords, the request body should include the
-        authenticated user's `password` for the request to succeed. For OAuth users without passwords,
-        deletion is allowed as they are already authenticated.
+        Permanently delete the authenticated user's account and all associated data (courses,
+        homework, events, attachments, reminders, notes, schedules, external calendars). This
+        operation is irreversible.
+
+        For users with a usable password, the request body must include the user's current
+        password to confirm the action:
+
+            {"password": "<current-password>"}
+
+        OAuth-only users (no usable password) may submit an empty body; the access token already
+        proves authentication.
+
+        The response is immediate. Outstanding refresh tokens are blacklisted before returning, but the
+        actual data deletion runs in the background — accounts and their data may persist for a short
+        window after the response.
         """
         user = self.get_object()
 
@@ -119,12 +142,9 @@ class UserDeleteInactiveResourceView(HeliumAPIView):
 
     def get_object(self):
         UserModel = get_user_model()
-        identifier = self.request.data['username']
+        identifier = self.request.data.get('email')
         try:
-            # Look up by username or email to support both identifiers
-            return UserModel.objects.get(
-                Q(username__iexact=identifier) | Q(email__iexact=identifier)
-            )
+            return UserModel.objects.get(email__iexact=identifier)
         except UserModel.DoesNotExist:
             raise NotFound('No User matches the given query.')
 
@@ -132,11 +152,11 @@ class UserDeleteInactiveResourceView(HeliumAPIView):
     @extend_schema(exclude=True)
     def delete(self, request, *args, **kwargs):
         """
-        Delete an inactive user instance. The request body should include the `username` and `password`, and this route
+        Delete an inactive user instance. The request body should include the `email` and `password`, and this route
         can only be used to delete users that never finished setting up their account.
         """
-        if 'username' not in request.data:
-            raise ValidationError({'username': ['This field is required.']})
+        if 'email' not in request.data:
+            raise ValidationError({'email': ['This field is required.']})
 
         if 'password' not in request.data:
             raise ValidationError({'password': ['This field is required.']})
@@ -144,7 +164,7 @@ class UserDeleteInactiveResourceView(HeliumAPIView):
         user = self.get_object()
 
         if user.is_active:
-            raise ValidationError({'non_field_errors': ['This endpoint can only be used to cleanup user accounts that '
+            raise ValidationError({'non_field_errors': ['This endpoint can only be used to clean up user accounts that '
                                                   'were never activated.']})
 
         if not user.check_password(request.data['password']):

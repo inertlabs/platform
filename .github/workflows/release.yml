@@ -14,11 +14,6 @@ on:
           - patch
           - minor
           - major
-      run_integration_tests:
-        description: 'Run integration tests'
-        required: true
-        type: boolean
-        default: true
       trigger_deploy_after_release:
         description: 'Trigger deploy after release'
         required: true
@@ -32,11 +27,6 @@ on:
         options:
           - dev
           - prod
-      run_legacy_cluster_tests:
-        description: 'Run cluster tests for frontend-legacy before deploying'
-        required: true
-        type: boolean
-        default: true
   workflow_call:
     inputs:
       bump_type:
@@ -44,11 +34,6 @@ on:
         required: false
         type: string
         default: patch
-      run_integration_tests:
-        description: "Run integration tests"
-        required: false
-        type: boolean
-        default: true
       trigger_deploy_after_release:
         description: "Trigger deploy after release"
         required: false
@@ -59,11 +44,6 @@ on:
         required: false
         type: string
         default: prod
-      run_legacy_cluster_tests:
-        description: "Run cluster tests for frontend-legacy before deploying"
-        required: false
-        type: boolean
-        default: true
     outputs:
       version:
         description: "Released version"
@@ -110,20 +90,10 @@ jobs:
       - name: Test
         run: make test
 
-  integration-test:
-    name: Integration Test
-    needs: [prereq]
-    if: ${{ inputs.run_integration_tests == true || inputs.run_integration_tests == 'true' }}
-    uses: ./.github/workflows/integration.yml
-    with:
-      suite: full
-      caller: release
-    secrets: inherit
-
   build-and-publish:
     name: Build and Publish AMD64 Containers
-    needs: [prereq, test, integration-test]
-    if: "!cancelled() && needs.prereq.result == 'success' && needs.test.result == 'success' && (needs['integration-test'].result == 'success' || needs['integration-test'].result == 'skipped')"
+    needs: [prereq, test]
+    if: "!cancelled() && needs.prereq.result == 'success' && needs.test.result == 'success'"
     runs-on: ubuntu-24.04
 
     env:
@@ -135,6 +105,7 @@ jobs:
       PLATFORM: amd64
       TAG_VERSION: ${{ needs.prereq.outputs.version }}
       ENVIRONMENT: prod
+      ANALYTICS_ENABLED: 1
 
     steps:
       - uses: actions/checkout@v6
@@ -143,6 +114,12 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Login to AWS ECR Public
         run: |
@@ -160,8 +137,8 @@ jobs:
 
   build-and-publish-arm64:
     name: Build and Publish ARM64 Containers
-    needs: [prereq, test, integration-test]
-    if: "!cancelled() && needs.prereq.result == 'success' && needs.test.result == 'success' && (needs['integration-test'].result == 'success' || needs['integration-test'].result == 'skipped')"
+    needs: [prereq, test]
+    if: "!cancelled() && needs.prereq.result == 'success' && needs.test.result == 'success'"
     runs-on: ubuntu-24.04-arm
 
     env:
@@ -173,6 +150,7 @@ jobs:
       PLATFORM: arm64
       TAG_VERSION: ${{ needs.prereq.outputs.version }}
       ENVIRONMENT: prod
+      ANALYTICS_ENABLED: 1
 
     steps:
       - uses: actions/checkout@v6
@@ -181,6 +159,12 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Login to AWS ECR Public
         run: |
@@ -245,7 +229,7 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           VERSION: ${{ needs.prereq.outputs.version }}
         run: |
-          pip install sentry-cli
+          pip install sentry-cli==3.6.2
           SENTRY_PROPERTIES=sentry.properties sentry-cli releases new "$VERSION"
           SENTRY_PROPERTIES=sentry.properties sentry-cli releases set-commits --auto "$VERSION"
           SENTRY_PROPERTIES=sentry.properties sentry-cli releases finalize "$VERSION"
@@ -269,26 +253,22 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           VERSION: ${{ needs.prereq.outputs.version }}
           ENVIRONMENT: ${{ inputs.environment }}
-          RUN_LEGACY_CLUSTER_TESTS: ${{ inputs.run_legacy_cluster_tests }}
         run: |
           gh workflow run deploy.yml \
             --repo ${{ github.repository }} \
             -f version_type=specific \
             -f specific_version="$VERSION" \
-            -f environment="$ENVIRONMENT" \
-            -f run_legacy_cluster_tests="$RUN_LEGACY_CLUSTER_TESTS"
+            -f environment="$ENVIRONMENT"
 
       - name: Deployment trigger summary
         env:
           VERSION: ${{ needs.prereq.outputs.version }}
           ENVIRONMENT: ${{ inputs.environment }}
-          RUN_LEGACY_CLUSTER_TESTS: ${{ inputs.run_legacy_cluster_tests }}
         run: |
           echo "### Deploy Workflow Triggered" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "- **Version**: $VERSION" >> $GITHUB_STEP_SUMMARY
           echo "- **Environment**: $ENVIRONMENT" >> $GITHUB_STEP_SUMMARY
-          echo "- **Run Legacy Cluster Tests**: $RUN_LEGACY_CLUSTER_TESTS" >> $GITHUB_STEP_SUMMARY
 
   cleanup:
     needs: [prereq, deploy]

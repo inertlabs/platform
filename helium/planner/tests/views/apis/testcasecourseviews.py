@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import datetime
 import json
 
@@ -9,8 +6,10 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
-from helium.planner.models import Course
-from helium.planner.tests.helpers import coursegrouphelper, coursehelper, homeworkhelper
+from helium.common import enums
+from helium.planner.models import Course, Category
+from helium.planner.services import categoryservice
+from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper
 
 
 class TestCaseCourseViews(APITestCase):
@@ -94,6 +93,97 @@ class TestCaseCourseViews(APITestCase):
         coursehelper.verify_course_matches_data(self, course, data)
         coursehelper.verify_course_matches_data(self, course, response.data)
 
+    def test_create_course_with_template_seeds_default_categories(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+
+        # WHEN
+        data = {
+            'title': 'some title',
+            'credits': 3,
+            'color': '#7bd148',
+            'start_date': '2015-03-05',
+            'end_date': '2015-07-09',
+            'template': enums.STANDARD,
+        }
+        response = self.client.post(
+            reverse('planner_coursegroups_courses_list', kwargs={'course_group': course_group.pk}),
+            json.dumps(data),
+            content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        course = Course.objects.get(pk=response.data['id'])
+        expected = enums.CATEGORY_TEMPLATES[enums.STANDARD]
+        self.assertEqual(Category.objects.filter(course=course).count(), len(expected))
+        self.assertEqual(
+            set(Category.objects.filter(course=course).values_list('title', flat=True)),
+            {definition['title'] for definition in expected})
+        # Write-only: the template is not echoed back in the response.
+        self.assertNotIn('template', response.data)
+
+    def test_create_course_without_template_seeds_no_categories(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+
+        # WHEN
+        data = {
+            'title': 'some title',
+            'credits': 3,
+            'color': '#7bd148',
+            'start_date': '2015-03-05',
+            'end_date': '2015-07-09',
+        }
+        response = self.client.post(
+            reverse('planner_coursegroups_courses_list', kwargs={'course_group': course_group.pk}),
+            json.dumps(data),
+            content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        course = Course.objects.get(pk=response.data['id'])
+        self.assertEqual(Category.objects.filter(course=course).count(), 0)
+
+    def test_create_course_with_invalid_template_rejected(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+
+        # WHEN
+        data = {
+            'title': 'some title',
+            'credits': 3,
+            'color': '#7bd148',
+            'start_date': '2015-03-05',
+            'end_date': '2015-07-09',
+            'template': 1,
+        }
+        response = self.client.post(
+            reverse('planner_coursegroups_courses_list', kwargs={'course_group': course_group.pk}),
+            json.dumps(data),
+            content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('template', response.data)
+        self.assertEqual(Course.objects.count(), 0)
+
+    def test_seed_categories_is_idempotent(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        expected = enums.CATEGORY_TEMPLATES[enums.STANDARD]
+
+        # WHEN
+        categoryservice.seed_categories(course.pk, enums.STANDARD)
+        categoryservice.seed_categories(course.pk, enums.STANDARD)
+
+        # THEN
+        self.assertEqual(Category.objects.filter(course=course).count(), len(expected))
+
     def test_get_course_by_id(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -116,6 +206,40 @@ class TestCaseCourseViews(APITestCase):
         self.assertEqual(response.data['num_homework'], 3)
         self.assertEqual(response.data['num_homework_completed'], 2)
         self.assertEqual(response.data['num_homework_graded'], 1)
+
+    def test_get_course_by_id_schedules_truncated_to_earliest_below_gate(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        earlier_schedule = courseschedulehelper.given_course_schedule_exists(course)
+        courseschedulehelper.given_course_schedule_exists(course, days_of_week='0010100')
+
+        # WHEN
+        response = self.client.get(reverse('planner_coursegroups_courses_detail',
+                                           kwargs={'course_group': course_group.pk, 'pk': course.pk}))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data['schedules']), 1)
+        self.assertEqual(response.data['schedules'][0]['id'], earlier_schedule.pk)
+
+    def test_get_course_by_id_schedules_all_returned_at_gate(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        courseschedulehelper.given_course_schedule_exists(course)
+        courseschedulehelper.given_course_schedule_exists(course, days_of_week='0010100')
+
+        # WHEN
+        response = self.client.get(reverse('planner_coursegroups_courses_detail',
+                                           kwargs={'course_group': course_group.pk, 'pk': course.pk}),
+                                   HTTP_X_CLIENT_VERSION='3.8.0')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data['schedules']), 2)
 
     def test_update_course_by_id(self):
         # GIVEN
@@ -198,21 +322,23 @@ class TestCaseCourseViews(APITestCase):
         course = coursehelper.given_course_exists(course_group1)
 
         # WHEN
-        responses = [
-            self.client.post(
-                reverse('planner_coursegroups_courses_list', kwargs={'course_group': course_group2.pk}),
-                json.dumps({}),
-                content_type='application/json'),
-            self.client.put(
-                reverse('planner_coursegroups_courses_detail',
-                        kwargs={'course_group': course_group1.pk, 'pk': course.pk}),
-                json.dumps({'course_group': course_group2.pk}),
-                content_type='application/json')
-        ]
+        post_response = self.client.post(
+            reverse('planner_coursegroups_courses_list', kwargs={'course_group': course_group2.pk}),
+            json.dumps({}),
+            content_type='application/json')
+        patch_response = self.client.patch(
+            reverse('planner_coursegroups_courses_detail',
+                    kwargs={'course_group': course_group1.pk, 'pk': course.pk}),
+            json.dumps({'course_group': course_group2.pk}),
+            content_type='application/json')
 
         # THEN
-        for response in responses:
-            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        # POST under a foreign course_group is blocked by route-level ownership.
+        self.assertEqual(post_response.status_code, status.HTTP_404_NOT_FOUND)
+        # PATCHing course_group is silently ignored (read-only field); the course stays put.
+        self.assertEqual(patch_response.status_code, status.HTTP_200_OK)
+        course.refresh_from_db()
+        self.assertEqual(course.course_group_id, course_group1.pk)
 
     def test_no_access_object_owned_by_another_user(self):
         # GIVEN
@@ -397,6 +523,24 @@ class TestCaseCourseViews(APITestCase):
         self.assertIn(course3.pk, returned_ids)
         self.assertNotIn(course1.pk, returned_ids)
 
+    def test_shown_on_calendar_filter(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        visible_group = coursegrouphelper.given_course_group_exists(user, shown_on_calendar=True)
+        hidden_group = coursegrouphelper.given_course_group_exists(
+            user, title='Hidden', shown_on_calendar=False)
+        visible_course = coursehelper.given_course_exists(visible_group)
+        hidden_course = coursehelper.given_course_exists(hidden_group)
+
+        # WHEN
+        response = self.client.get(reverse('planner_courses_list') + '?shown_on_calendar=true')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        returned_ids = {item['id'] for item in response.data}
+        self.assertIn(visible_course.pk, returned_ids)
+        self.assertNotIn(hidden_course.pk, returned_ids)
+
     def test_filter_id_cannot_access_other_users_data(self):
         # GIVEN
         user1 = userhelper.given_a_user_exists()
@@ -417,7 +561,7 @@ class TestCaseCourseViews(APITestCase):
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
 
-        # WHEN - exception date is one day after course end_date (2017-05-08)
+        # WHEN
         response = self.client.patch(
             reverse('planner_coursegroups_courses_detail',
                     kwargs={'course_group': course_group.pk, 'pk': course.pk}),

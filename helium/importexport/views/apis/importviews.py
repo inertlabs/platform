@@ -1,19 +1,22 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import json
 import logging
+import os
 
+import icalendar
+from drf_spectacular.utils import extend_schema, OpenApiExample
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import ViewSet
 
 from helium.common.services import uploadfileservice
 from helium.common.views.base import HeliumAPIView
-from helium.importexport.serializers.importerializer import ImportSerializer
+from helium.importexport.serializers.importerializer import ImportCreateSerializer, \
+    ICSImportCreateSerializer, ImportSerializer
 from helium.importexport.services import importservice
+from helium.importexport.services import icsimportservice
 from helium.planner.services import reminderservice
 
 logger = logging.getLogger(__name__)
@@ -22,31 +25,193 @@ logger = logging.getLogger(__name__)
 class ImportResourceView(ViewSet, HeliumAPIView):
     serializer_class = ImportSerializer
     permission_classes = (IsAuthenticated,)
+    parser_classes = (MultiPartParser,)
 
+    @extend_schema(
+        summary='Bulk import User data from JSON',
+        request=ImportCreateSerializer,
+        responses={200: ImportSerializer},
+        examples=[
+            OpenApiExample(
+                'bulk_syllabus_import',
+                media_type='multipart/form-data',
+                summary='Export-shaped JSON for a single-term import (one file per request)',
+                description=(
+                    'The body of the `file[]` multipart field. Exactly one file must be uploaded '
+                    'per request; submitting zero or more than one file returns `400`. Matches the '
+                    '`Export` component schema (the shape returned by `GET /importexport/export/`) '
+                    '— same top-level keys, same per-row fields. Relationships are expressed as '
+                    'integer `id` values that resolve within the file: a CourseGroup `id` is '
+                    "referenced by each Course's `course_group`; a Course `id` is referenced by "
+                    'its CourseSchedule, Categories, and Homework rows; a Category `id` is '
+                    'referenced by each Homework. `id` values only need to be unique and stable '
+                    'within the file; the importer assigns fresh database `id` values on insert. '
+                    'All datetimes are tz-aware ISO-8601.'
+                ),
+                value={
+                    'external_calendars': [],
+                    'course_groups': [
+                        {
+                            'id': 1,
+                            'title': 'Fall 2026',
+                            'start_date': '2026-09-02',
+                            'end_date': '2026-12-13',
+                            'shown_on_calendar': True,
+                            'exceptions': '',
+                        },
+                    ],
+                    'courses': [
+                        {
+                            'id': 10,
+                            'title': 'BIO 151 — Lecture',
+                            'room': 'Bagley 131',
+                            'credits': '3.00',
+                            'color': '#4986e7',
+                            'website': 'https://canvas.example.edu/bio-151',
+                            'is_online': False,
+                            'teacher_name': 'Dr. Jane Smith',
+                            'teacher_email': 'jsmith@example.edu',
+                            'start_date': '2026-09-02',
+                            'end_date': '2026-12-13',
+                            'exceptions': '',
+                            'course_group': 1,
+                        },
+                        {
+                            'id': 11,
+                            'title': 'BIO 151 — Lab',
+                            'room': 'Bagley 312',
+                            'credits': '1.00',
+                            'color': '#4986e7',
+                            'is_online': False,
+                            'teacher_name': 'Dr. Jane Smith',
+                            'teacher_email': 'jsmith@example.edu',
+                            'start_date': '2026-09-02',
+                            'end_date': '2026-12-13',
+                            'exceptions': '',
+                            'course_group': 1,
+                        },
+                    ],
+                    'course_schedules': [
+                        {
+                            'id': 100,
+                            'days_of_week': '0101010',
+                            'sun_start_time': '00:00:00', 'sun_end_time': '00:00:00',
+                            'mon_start_time': '10:00:00', 'mon_end_time': '10:50:00',
+                            'tue_start_time': '00:00:00', 'tue_end_time': '00:00:00',
+                            'wed_start_time': '10:00:00', 'wed_end_time': '10:50:00',
+                            'thu_start_time': '00:00:00', 'thu_end_time': '00:00:00',
+                            'fri_start_time': '10:00:00', 'fri_end_time': '10:50:00',
+                            'sat_start_time': '00:00:00', 'sat_end_time': '00:00:00',
+                            'course': 10,
+                        },
+                        {
+                            'id': 101,
+                            'days_of_week': '0000100',
+                            'sun_start_time': '00:00:00', 'sun_end_time': '00:00:00',
+                            'mon_start_time': '00:00:00', 'mon_end_time': '00:00:00',
+                            'tue_start_time': '00:00:00', 'tue_end_time': '00:00:00',
+                            'wed_start_time': '00:00:00', 'wed_end_time': '00:00:00',
+                            'thu_start_time': '13:30:00', 'thu_end_time': '16:20:00',
+                            'fri_start_time': '00:00:00', 'fri_end_time': '00:00:00',
+                            'sat_start_time': '00:00:00', 'sat_end_time': '00:00:00',
+                            'course': 11,
+                        },
+                    ],
+                    'categories': [
+                        {'id': 200, 'title': 'Homework', 'weight': '20.00',
+                         'color': '#16a765', 'course': 10},
+                        {'id': 201, 'title': 'Exams', 'weight': '50.00',
+                         'color': '#cd74e6', 'course': 10},
+                        {'id': 202, 'title': 'Participation', 'weight': '30.00',
+                         'color': '#fad165', 'course': 10},
+                        {'id': 203, 'title': 'Lab Reports', 'weight': '100.00',
+                         'color': '#16a765', 'course': 11},
+                    ],
+                    'resource_groups': [],
+                    'resources': [],
+                    'events': [],
+                    'homework': [
+                        {
+                            'id': 300,
+                            'title': 'Problem Set 1',
+                            'all_day': False,
+                            'show_end_time': False,
+                            'start': '2026-09-14T23:59:00-07:00',
+                            'end': '2026-09-14T23:59:00-07:00',
+                            'priority': 50,
+                            'current_grade': '-1/100',
+                            'completed': False,
+                            'category': 200,
+                            'materials': [],
+                            'course': 10,
+                        },
+                        {
+                            'id': 301,
+                            'title': 'Midterm Exam',
+                            'all_day': False,
+                            'show_end_time': True,
+                            'start': '2026-10-14T10:00:00-07:00',
+                            'end': '2026-10-14T11:30:00-07:00',
+                            'priority': 80,
+                            'current_grade': '-1/100',
+                            'completed': False,
+                            'category': 201,
+                            'materials': [],
+                            'course': 10,
+                        },
+                        {
+                            'id': 310,
+                            'title': 'Lab 1 Report',
+                            'all_day': False,
+                            'show_end_time': False,
+                            'start': '2026-09-17T23:59:00-07:00',
+                            'end': '2026-09-17T23:59:00-07:00',
+                            'priority': 50,
+                            'current_grade': '-1/100',
+                            'completed': False,
+                            'category': 203,
+                            'materials': [],
+                            'course': 11,
+                        },
+                    ],
+                    'reminders': [],
+                    'notes': [],
+                },
+                request_only=True,
+            ),
+        ],
+    )
     def import_data(self, request, *args, **kwargs):
         """
-        Import the resources for the authenticated user from the uploaded files. Multiple files can be imported at
-        once passed in the `file[]` field.
+        Import the data for the authenticated account from the uploaded file. Exactly one file must be uploaded per
+        request in the `file[]` field; submitting zero or more than one file returns `400`.
 
-        The maximum file size for each upload is 10M.
+        The file may not exceed the `max_upload_size` (bytes) returned by `GET /info/`.
 
         Each model will be imported in a schema matching that of the documented APIs.
         """
+        uploads = request.data.getlist('file[]')
+        if len(uploads) != 1:
+            logger.warning(f'Rejected import request from user {request.user.pk} with {len(uploads)} files.')
+            raise ValidationError({
+                'details': 'Upload exactly one file per request.'
+            })
+
         external_calendar_count = 0
         course_groups_count = 0
         courses_count = 0
         course_schedules_count = 0
         categories_count = 0
-        material_groups_count = 0
-        materials_count = 0
+        resource_groups_count = 0
+        resources_count = 0
         events_count = 0
         homework_count = 0
         reminders_count = 0
         notes_count = 0
 
-        for upload in request.data.getlist('file[]'):
+        for upload in uploads:
             try:
-                json_str = uploadfileservice.read(upload).decode('utf-8')
+                json_str = uploadfileservice.read(upload).decode('utf-8-sig')
                 data = json.loads(json_str)
 
                 if isinstance(data, list):
@@ -55,7 +220,7 @@ class ImportResourceView(ViewSet, HeliumAPIView):
                     })
 
                 (external_calendar_count_file, course_groups_count_file, courses_count_file,
-                 course_schedules_count_file, categories_count_file, material_groups_count_file, materials_count_file,
+                 course_schedules_count_file, categories_count_file, resource_groups_count_file, resources_count_file,
                  events_count_file, homework_count_file, reminders_count_file,
                  notes_count_file) = importservice.import_user(request, data)
 
@@ -66,8 +231,8 @@ class ImportResourceView(ViewSet, HeliumAPIView):
                 courses_count += courses_count_file
                 course_schedules_count += course_schedules_count_file
                 categories_count += categories_count_file
-                material_groups_count += material_groups_count_file
-                materials_count += materials_count_file
+                resource_groups_count += resource_groups_count_file
+                resources_count += resources_count_file
                 events_count += events_count_file
                 homework_count += homework_count_file
                 reminders_count += reminders_count_file
@@ -83,8 +248,8 @@ class ImportResourceView(ViewSet, HeliumAPIView):
             'courses': courses_count,
             'course_schedules': course_schedules_count,
             'categories': categories_count,
-            'material_groups': material_groups_count,
-            'materials': materials_count,
+            'resource_groups': resource_groups_count,
+            'resources': resources_count,
             'events': events_count,
             'homework': homework_count,
             'reminders': reminders_count,
@@ -93,6 +258,65 @@ class ImportResourceView(ViewSet, HeliumAPIView):
 
         return Response(serializer.data)
 
+    @extend_schema(
+        summary='Import a calendar (.ics) file',
+        request=ICSImportCreateSerializer,
+        responses={200: ImportSerializer},
+    )
+    def import_ics_data(self, request, *args, **kwargs):
+        """
+        Import a single `.ics` file for the authenticated account into one chosen target: an existing
+        class (`target_type=course`), a new class created in a group (`target_type=new_course`), or
+        standalone Events (`target_type=events`). Exactly one file must be uploaded in the `file[]`
+        field; submitting zero or more than one returns `400`.
+
+        An `.ics` carries only dates and titles, so imported items are ungraded and uncategorized,
+        and a file spanning several classes is not auto-split. For a full multi-class import with
+        grades, categories, and schedules, use the JSON bulk import (`POST /importexport/import/`);
+        to keep classes separate here, split the file and send one request per target.
+
+        The file may not exceed the `max_upload_size` (bytes) returned by `GET /info/`.
+        """
+        uploads = request.data.getlist('file[]')
+        if len(uploads) != 1:
+            logger.warning(f'Rejected .ics import from user {request.user.pk} with {len(uploads)} files.')
+            raise ValidationError({'details': 'Upload exactly one file per request.'})
+
+        serializer = ICSImportCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        target = serializer.validated_data
+
+        upload = uploads[0]
+        try:
+            calendar = icalendar.Calendar.from_ical(uploadfileservice.read(upload))
+        except ValueError:
+            raise ValidationError({'details': f'Invalid iCalendar in file: {upload}.'})
+
+        courses_count, events_count, homework_count = icsimportservice.import_ics(
+            request, calendar,
+            target_type=target['target_type'],
+            course_id=target.get('course'),
+            course_group_id=target.get('course_group'),
+            default_course_title=os.path.splitext(getattr(upload, 'name', '') or '')[0] or None,
+        )
+
+        serializer = ImportSerializer({
+            'external_calendars': 0,
+            'course_groups': 0,
+            'courses': courses_count,
+            'course_schedules': 0,
+            'categories': 0,
+            'resource_groups': 0,
+            'resources': 0,
+            'events': events_count,
+            'homework': homework_count,
+            'reminders': 0,
+            'notes': 0,
+        })
+
+        return Response(serializer.data)
+
+    @extend_schema(exclude=True)
     def import_exampleschedule(self, request, *args, **kwargs):
         importservice.import_example_schedule(request.user)
 

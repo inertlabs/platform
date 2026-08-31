@@ -1,6 +1,3 @@
-__copyright__ = "Copyright (c) 2025 Helium Edu"
-__license__ = "MIT"
-
 import logging
 
 from django.db.models import Count, Q
@@ -11,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 
 from helium.common.permissions import IsOwner
 from helium.common.views.base import HeliumAPIView
+from helium.planner.handlers.signals import suppress_cascade_recalculation
 from helium.planner.filters import CourseGroupFilter
 from helium.planner.models import CourseGroup
 from helium.planner.serializers.coursegroupserializer import CourseGroupSerializer
@@ -38,7 +36,8 @@ class CourseGroupsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
             return CourseGroup.objects.none()
 
     @extend_schema(
-        tags=['planner.coursegroup', 'calendar.user']
+        summary='List CourseGroups for the User',
+        tags=['planner.coursegroup']
     )
     def get(self, request, *args, **kwargs):
         """
@@ -52,6 +51,7 @@ class CourseGroupsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
         serializer.save(user=self.request.user)
 
     @extend_schema(
+        summary='Create a CourseGroup',
         responses={
             201: CourseGroupSerializer
         }
@@ -84,6 +84,7 @@ class CourseGroupsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMi
         else:
             return CourseGroup.objects.none()
 
+    @extend_schema(summary='Retrieve a CourseGroup')
     def get(self, request, *args, **kwargs):
         """
         Return the given course group instance.
@@ -92,6 +93,7 @@ class CourseGroupsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMi
 
         return response
 
+    @extend_schema(summary='Update a CourseGroup')
     def put(self, request, *args, **kwargs):
         """
         Update the given course group instance.
@@ -102,6 +104,7 @@ class CourseGroupsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMi
 
         return response
 
+    @extend_schema(summary='Partially update a CourseGroup')
     def patch(self, request, *args, **kwargs):
         """
         Partially update the given course group instance.
@@ -112,7 +115,12 @@ class CourseGroupsApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMi
 
         return response
 
+    def perform_destroy(self, instance):
+        with suppress_cascade_recalculation():
+            instance.delete()
+
     @extend_schema(
+        summary='Delete a CourseGroup',
         tags=['planner.coursegroup']
     )
     def delete(self, request, *args, **kwargs):
