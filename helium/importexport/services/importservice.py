@@ -4,6 +4,7 @@ import logging
 import os
 from contextlib import contextmanager
 from decimal import Decimal
+from typing import Dict, NamedTuple
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -397,6 +398,7 @@ def _import_homework(homework, course_remap, category_remap, material_remap, use
 
 def _import_reminders(reminders, user, event_remap, homework_remap, course_remap):
     seen = set()
+    seen_active_series = set()
     created = 0
     for reminder in reminders:
         # Forward-migrate deprecated reminder types (POPUP=0, TEXT=2) to PUSH so legacy exports
@@ -415,13 +417,20 @@ def _import_reminders(reminders, user, event_remap, homework_remap, course_remap
             if reminder.get('course') else None
 
         # Skip exact duplicates: legacy exports paired a Popup and a Push reminder that now
-        # collapse to identical rows. Import only the first.
         key = (reminder.get('homework'), reminder.get('event'), reminder.get('course'),
                reminder.get('offset'), reminder.get('offset_type'), reminder.get('type'),
-               reminder.get('message'))
+               reminder.get('message'), reminder.get('sent'), reminder.get('dismissed'))
         if key in seen:
             continue
         seen.add(key)
+
+        # A course series holds one active reminder; `message` does not distinguish a series.
+        if reminder.get('course') and not reminder.get('sent') and not reminder.get('dismissed'):
+            series_key = (reminder.get('course'), reminder.get('type'),
+                          reminder.get('offset'), reminder.get('offset_type'))
+            if series_key in seen_active_series:
+                continue
+            seen_active_series.add(series_key)
 
         serializer = ReminderSerializer(data=reminder)
 
@@ -502,6 +511,17 @@ def suppress_post_save_signals():
     finally:
         post_save.receivers = original_receivers
         post_save.sender_receivers_cache.clear()
+
+
+class _ImportedExampleSchedule(NamedTuple):
+    """The remaps one seed import produced. A user can hold several example schedules, all
+    flagged `example_schedule`, so the rebase scopes to these rather than to that flag.
+    """
+
+    course_group_remap: Dict[int, int]
+    course_remap: Dict[int, int]
+    event_remap: Dict[int, int]
+    homework_remap: Dict[int, int]
 
 
 @transaction.atomic
@@ -720,6 +740,13 @@ def _bulk_import_example_schedule(data, user):
         f"{len(data.get('notes', []))} notes"
     )
 
+    return _ImportedExampleSchedule(
+        course_group_remap=course_group_remap,
+        course_remap=course_remap,
+        event_remap=event_remap,
+        homework_remap=homework_remap,
+    )
+
 
 def _resolve_top_level_resources(data):
     """
@@ -825,30 +852,26 @@ def import_user(request, data, example_schedule=False):
             reminders_count, notes_count)
 
 
-def _shift_datetime_to_target_date(original_dt, target_date, user_tz, all_day=False):
+def _shift_datetime_to_target_date(original_dt, target_date, target_tz, all_day=False, source_tz=None):
     """
-    Shift a datetime to a new target date while preserving the local wall-clock time.
-
-    For all-day events, wall-clock time is meaningless (the fixture's stored hour is an
-    artifact of whichever timezone authored it), so midnight in the user's timezone is
-    used instead.
+    Move a datetime onto `target_date`, translating the wall clock it reads in `source_tz` into
+    `target_tz`, so an 11:00 example item is 11:00 for everyone. Reads in `target_tz` when no source
+    is given. All-day items have no wall clock, so they land on midnight in `target_tz`.
 
     :param original_dt: The original aware datetime (in UTC)
-    :param target_date: The target date to shift to
-    :param user_tz: The user's ZoneInfo timezone
     :param all_day: If True, use midnight instead of preserving wall-clock time
-    :return: New aware datetime in UTC with same local time on target date
+    :return: New aware datetime in UTC
     """
     if all_day:
-        return local_midnight_as_utc(target_date, user_tz)
+        return local_midnight_as_utc(target_date, target_tz)
 
-    local_dt = original_dt.astimezone(user_tz)
+    local_dt = original_dt.astimezone(source_tz or target_tz)
     naive_target = datetime.datetime(
         target_date.year, target_date.month, target_date.day,
         local_dt.hour, local_dt.minute, 0, 0
     )
 
-    aware_target = naive_target.replace(tzinfo=user_tz)
+    aware_target = naive_target.replace(tzinfo=target_tz)
     return aware_target.astimezone(datetime.timezone.utc)
 
 
@@ -892,7 +915,7 @@ def _get_most_recent_course_occurrence_start(reminder):
     return None
 
 
-def _adjust_schedule_relative_to(user, adjust_month):
+def _adjust_schedule_relative_to(user, adjust_month, imported, source_tz=None):
     user_tz = ZoneInfo(user.settings.time_zone)
     timezone.activate(user_tz)
 
@@ -918,16 +941,20 @@ def _adjust_schedule_relative_to(user, adjust_month):
             logger.info(f'Start of week adjusted ahead {days_ahead} days')
             logger.info(f'First Monday set to {first_monday}')
 
+            course_groups_to_update = []
             for course_group in (CourseGroup.objects.for_user(user.pk)
-                    .filter(example_schedule=True).iterator()):
+                    .filter(pk__in=imported.course_group_remap.values())):
                 delta = (course_group.end_date - course_group.start_date).days
-                CourseGroup.objects.filter(pk=course_group.pk).update(
-                    start_date=first_monday_date,
-                    end_date=first_monday_date + datetime.timedelta(days=delta))
+                course_group.start_date = first_monday_date
+                course_group.end_date = first_monday_date + datetime.timedelta(days=delta)
+                course_groups_to_update.append(course_group)
+
+            if course_groups_to_update:
+                CourseGroup.objects.bulk_update(course_groups_to_update, ['start_date', 'end_date'])
 
             homework_to_update = []
             for homework in (Homework.objects.for_user(user.pk)
-                    .filter(course__course_group__example_schedule=True)
+                    .filter(pk__in=imported.homework_remap.values())
                     .select_related('course')):
                 course = homework.course
                 start_delta = (homework.start.date() - course.start_date).days
@@ -936,9 +963,9 @@ def _adjust_schedule_relative_to(user, adjust_month):
                 target_end_date = first_monday_date + datetime.timedelta(days=end_delta)
 
                 homework.start = _shift_datetime_to_target_date(homework.start, target_start_date, user_tz,
-                                                                 all_day=homework.all_day)
+                                                                 all_day=homework.all_day, source_tz=source_tz)
                 homework.end = _shift_datetime_to_target_date(homework.end, target_end_date, user_tz,
-                                                               all_day=homework.all_day)
+                                                               all_day=homework.all_day, source_tz=source_tz)
                 homework_to_update.append(homework)
 
             if homework_to_update:
@@ -951,7 +978,8 @@ def _adjust_schedule_relative_to(user, adjust_month):
                     if homework.pk in hw_ids_with_reminders:
                         adjust_reminder_times(homework.pk, homework.calendar_item_type)
 
-            first_event_start = Event.objects.for_user(user.pk).filter(example_schedule=True).first().start
+            first_event_start = Event.objects.for_user(user.pk).filter(
+                pk__in=imported.event_remap.values()).first().start
 
             first_event_month = first_event_start.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
             days_ahead = 0 - first_event_month.weekday()
@@ -962,16 +990,16 @@ def _adjust_schedule_relative_to(user, adjust_month):
 
             events_to_update = []
             for event in (Event.objects.for_user(user.pk)
-                    .filter(example_schedule=True)):
+                    .filter(pk__in=imported.event_remap.values())):
                 start_delta = (event.start.date() - first_monday.date()).days + events_delta
                 end_delta = (event.end.date() - first_monday.date()).days + events_delta
                 target_start_date = first_monday_date + datetime.timedelta(days=start_delta)
                 target_end_date = first_monday_date + datetime.timedelta(days=end_delta)
 
                 event.start = _shift_datetime_to_target_date(event.start, target_start_date, user_tz,
-                                                              all_day=event.all_day)
+                                                              all_day=event.all_day, source_tz=source_tz)
                 event.end = _shift_datetime_to_target_date(event.end, target_end_date, user_tz,
-                                                            all_day=event.all_day)
+                                                            all_day=event.all_day, source_tz=source_tz)
                 events_to_update.append(event)
 
             if events_to_update:
@@ -984,17 +1012,23 @@ def _adjust_schedule_relative_to(user, adjust_month):
                     if event.pk in event_ids_with_reminders:
                         adjust_reminder_times(event.pk, event.calendar_item_type)
 
+            courses_to_update = []
             for course in (Course.objects.for_user(user.pk)
-                    .filter(course_group__example_schedule=True).iterator()):
+                    .filter(pk__in=imported.course_remap.values())
+                    .select_related('course_group')):
                 delta = (course.end_date - course.start_date).days
-                Course.objects.filter(pk=course.pk).update(
-                    start_date=first_monday_date,
-                    end_date=first_monday_date + datetime.timedelta(days=delta))
+                course.start_date = first_monday_date
+                course.end_date = first_monday_date + datetime.timedelta(days=delta)
+                courses_to_update.append(course)
 
+            if courses_to_update:
+                Course.objects.bulk_update(courses_to_update, ['start_date', 'end_date'])
+
+            for course in courses_to_update:
                 coursescheduleservice.clear_cached_course_schedule(course)
 
             for reminder in (Reminder.objects
-                    .filter(course__isnull=False, sent=True, course__course_group__example_schedule=True, user=user)
+                    .filter(course_id__in=imported.course_remap.values(), sent=True, user=user)
                     .select_related('user', 'user__settings', 'course', 'course__course_group')
                     .prefetch_related('course__schedules')
                     .iterator(chunk_size=2000)):
@@ -1022,10 +1056,18 @@ def import_example_schedule(user):
     try:
         data = json.loads(json_str)
 
-        with transaction.atomic():
-            _bulk_import_example_schedule(data, user)
+        # Fixture-internal, never read by the nominal import path.
+        source_time_zone = data.get('time_zone')
+        if source_time_zone:
+            source_tz = ZoneInfo(source_time_zone)
+        else:
+            source_tz = None
+            logger.warning('Example schedule declares no time_zone, leaving class times as authored')
 
-            _adjust_schedule_relative_to(user, -1)
+        with transaction.atomic():
+            imported = _bulk_import_example_schedule(data, user)
+
+            _adjust_schedule_relative_to(user, -1, imported, source_tz)
 
             for category_id in Category.objects.for_user(user.pk).values_list('pk', flat=True):
                 gradingservice.recalculate_category_grade(category_id)

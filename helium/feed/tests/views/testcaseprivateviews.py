@@ -1,3 +1,4 @@
+import datetime
 import logging
 import time
 
@@ -12,7 +13,6 @@ from helium.planner.tests.helpers import coursegrouphelper, coursehelper, course
     homeworkhelper, eventhelper, notehelper, materialgrouphelper, materialhelper
 
 logger = logging.getLogger(__name__)
-
 
 class TestCasePrivateViews(CacheTestCase):
     def test_events_feed(self):
@@ -39,6 +39,89 @@ class TestCasePrivateViews(CacheTestCase):
         self.assertEqual(calendar.subcomponents[1]['DTSTART'].dt, event2.start)
         self.assertEqual(calendar.subcomponents[1]['DTEND'].dt, event2.end)
         self.assertEqual(calendar.subcomponents[1]['DESCRIPTION'], f"Comments: {event2.comments}")
+
+    def _all_day_feed_components(self, user, url_name):
+        response = self.client.get(
+            reverse(url_name, kwargs={"private_slug": user.settings.private_slug}))
+        return icalendar.Calendar.from_ical(response.content.decode('utf-8')).subcomponents
+
+    def test_events_feed_all_day_uses_user_timezone_date(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        user.settings.time_zone = 'Europe/Amsterdam'
+        user.settings.save()
+        user.settings.enable_private_slug()
+        eventhelper.given_event_exists(
+            user,
+            all_day=True,
+            start=datetime.datetime(2025, 9, 3, 22, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2025, 9, 4, 22, 0, 0, tzinfo=datetime.timezone.utc))
+
+        # WHEN
+        subcomponents = self._all_day_feed_components(user, "feed_private_events_ical")
+
+        # THEN
+        self.assertEqual(subcomponents[0]['DTSTART'].dt, datetime.date(2025, 9, 4))
+        self.assertEqual(subcomponents[0]['DTEND'].dt, datetime.date(2025, 9, 5))
+
+    def test_events_feed_all_day_end_is_exclusive(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        user.settings.time_zone = 'America/Los_Angeles'
+        user.settings.save()
+        user.settings.enable_private_slug()
+        eventhelper.given_event_exists(
+            user,
+            all_day=True,
+            start=datetime.datetime(2025, 9, 4, 7, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2025, 9, 5, 7, 0, 0, tzinfo=datetime.timezone.utc))
+
+        # WHEN
+        subcomponents = self._all_day_feed_components(user, "feed_private_events_ical")
+
+        # THEN
+        self.assertEqual(subcomponents[0]['DTSTART'].dt, datetime.date(2025, 9, 4))
+        self.assertEqual(subcomponents[0]['DTEND'].dt, datetime.date(2025, 9, 5))
+
+    def test_events_feed_all_day_spanning_multiple_days(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        user.settings.time_zone = 'Europe/Amsterdam'
+        user.settings.save()
+        user.settings.enable_private_slug()
+        eventhelper.given_event_exists(
+            user,
+            all_day=True,
+            start=datetime.datetime(2025, 9, 3, 22, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2025, 9, 5, 22, 0, 0, tzinfo=datetime.timezone.utc))
+
+        # WHEN
+        subcomponents = self._all_day_feed_components(user, "feed_private_events_ical")
+
+        # THEN
+        self.assertEqual(subcomponents[0]['DTSTART'].dt, datetime.date(2025, 9, 4))
+        self.assertEqual(subcomponents[0]['DTEND'].dt, datetime.date(2025, 9, 6))
+
+    def test_homework_feed_all_day_uses_user_timezone_date(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        user.settings.time_zone = 'Europe/Amsterdam'
+        user.settings.save()
+        user.settings.enable_private_slug()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        homeworkhelper.given_homework_exists(
+            course,
+            all_day=True,
+            start=datetime.datetime(2025, 9, 3, 22, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2025, 9, 4, 22, 0, 0, tzinfo=datetime.timezone.utc))
+
+        # WHEN
+        subcomponents = self._all_day_feed_components(user, "feed_private_homework_ical")
+
+        # THEN
+        self.assertEqual(subcomponents[0]['DTSTART'].dt, datetime.date(2025, 9, 4))
+        self.assertEqual(subcomponents[0]['DTEND'].dt, datetime.date(2025, 9, 5))
 
     def test_events_feed_with_linked_note(self):
         # GIVEN
@@ -185,8 +268,6 @@ class TestCasePrivateViews(CacheTestCase):
         self.assertEqual(calendar.subcomponents[0]['DESCRIPTION'],
                          f'URL: {course1.website}\nComments: <a href="{course1.website}">{course1.title}</a> in {course1.room}')
 
-    # Events feed conditional request tests
-
     def test_events_feed_returns_etag_and_last_modified_headers(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
@@ -226,7 +307,6 @@ class TestCasePrivateViews(CacheTestCase):
         user.settings.enable_private_slug()
         eventhelper.given_event_exists(user)
 
-        # Get initial response to obtain ETag
         initial_response = self.client.get(
             reverse("feed_private_events_ical", kwargs={"private_slug": user.settings.private_slug}))
         etag = initial_response['ETag']
@@ -247,7 +327,6 @@ class TestCasePrivateViews(CacheTestCase):
         user.settings.enable_private_slug()
         eventhelper.given_event_exists(user)
 
-        # Get initial response to obtain Last-Modified
         initial_response = self.client.get(
             reverse("feed_private_events_ical", kwargs={"private_slug": user.settings.private_slug}))
         last_modified = initial_response['Last-Modified']
@@ -270,10 +349,8 @@ class TestCasePrivateViews(CacheTestCase):
             reverse("feed_private_events_ical", kwargs={"private_slug": user.settings.private_slug}))
         etag = initial_response['ETag']
 
-        # Sleep to ensure timestamp changes
         time.sleep(1.1)
 
-        # Modify event to change updated_at
         event.title = 'Updated Title'
         event.save()
 
@@ -285,8 +362,6 @@ class TestCasePrivateViews(CacheTestCase):
         # THEN
         self.assertEqual(response.status_code, 200)
         self.assertNotEqual(response['ETag'], etag)
-
-    # Homework feed conditional request tests
 
     def test_homework_feed_returns_etag_and_last_modified_headers(self):
         # GIVEN
@@ -359,10 +434,8 @@ class TestCasePrivateViews(CacheTestCase):
             reverse("feed_private_homework_ical", kwargs={"private_slug": user.settings.private_slug}))
         etag = initial_response['ETag']
 
-        # Sleep to ensure timestamp changes
         time.sleep(1.1)
 
-        # Modify homework to change updated_at
         homework.title = 'Updated Homework'
         homework.save()
 
@@ -374,8 +447,6 @@ class TestCasePrivateViews(CacheTestCase):
         # THEN
         self.assertEqual(response.status_code, 200)
         self.assertNotEqual(response['ETag'], etag)
-
-    # Course schedules feed conditional request tests
 
     def test_courseschedules_feed_returns_etag_and_last_modified_headers(self):
         # GIVEN
@@ -448,10 +519,8 @@ class TestCasePrivateViews(CacheTestCase):
             reverse("feed_private_courseschedules_ical", kwargs={"private_slug": user.settings.private_slug}))
         etag = initial_response['ETag']
 
-        # Sleep to ensure timestamp changes
         time.sleep(1.1)
 
-        # Modify course to change updated_at
         course.title = 'Updated Course'
         course.save()
 

@@ -1,8 +1,11 @@
 import datetime
 from unittest import mock
+from zoneinfo import ZoneInfo
 
-from django.db import IntegrityError, transaction
+from django.core.cache import cache
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from helium.auth.tests.helpers import userhelper
 from helium.planner.models import CourseSchedule
@@ -12,6 +15,98 @@ from helium.planner.tests.helpers import coursegrouphelper, coursehelper, course
 
 
 class TestCaseCourseScheduleService(TestCase):
+    def test_move_course_schedule_times_converts_to_the_target_zone(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        course_schedule = courseschedulehelper.given_uniform_course_schedule_exists(
+            course, datetime.time(11, 0), datetime.time(11, 50))
+
+        # WHEN
+        updated_fields, skipped_rotation = coursescheduleservice.move_course_schedule_times(
+            course_schedule, ZoneInfo('America/Chicago'), ZoneInfo('Europe/Amsterdam'),
+            datetime.date(2026, 10, 5))
+
+        # THEN
+        self.assertEqual(course_schedule.mon_start_time, datetime.time(18, 0))
+        self.assertEqual(course_schedule.mon_end_time, datetime.time(18, 50))
+        self.assertEqual(course_schedule.days_of_week, '0101010')
+        self.assertFalse(skipped_rotation)
+        self.assertIn('mon_start_time', updated_fields)
+
+    def test_move_course_schedule_times_is_a_noop_for_the_same_zone(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        course_schedule = courseschedulehelper.given_uniform_course_schedule_exists(
+            course, datetime.time(11, 0), datetime.time(11, 50))
+
+        # WHEN
+        coursescheduleservice.move_course_schedule_times(
+            course_schedule, ZoneInfo('America/Chicago'), ZoneInfo('America/Chicago'),
+            datetime.date(2026, 10, 5))
+
+        # THEN
+        self.assertEqual(course_schedule.mon_start_time, datetime.time(11, 0))
+        self.assertEqual(course_schedule.days_of_week, '0101010')
+
+    def test_move_course_schedule_times_rotates_days_when_crossing_midnight(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        course_schedule = courseschedulehelper.given_uniform_course_schedule_exists(
+            course, datetime.time(11, 0), datetime.time(11, 50))
+
+        # WHEN
+        _updated_fields, skipped_rotation = coursescheduleservice.move_course_schedule_times(
+            course_schedule, ZoneInfo('America/Chicago'), ZoneInfo('Pacific/Kiritimati'),
+            datetime.date(2026, 10, 5))
+
+        # THEN
+        self.assertEqual(course_schedule.mon_start_time, datetime.time(6, 0))
+        self.assertEqual(course_schedule.days_of_week, '0010101',
+                         msg='a Mon/Wed/Fri class rolls into Tue/Thu/Sat at UTC+14')
+        self.assertFalse(skipped_rotation)
+
+    def test_move_course_schedule_times_uses_the_offset_in_effect_on_the_anchor_date(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        course_schedule = courseschedulehelper.given_uniform_course_schedule_exists(
+            course, datetime.time(11, 0), datetime.time(11, 50))
+
+        # WHEN
+        coursescheduleservice.move_course_schedule_times(
+            course_schedule, ZoneInfo('America/Chicago'), ZoneInfo('Europe/Amsterdam'),
+            datetime.date(2026, 10, 27))
+
+        # THEN
+        self.assertEqual(course_schedule.mon_start_time, datetime.time(17, 0),
+                         msg='Amsterdam leaves DST before Chicago, narrowing the gap to six hours')
+
+    def test_move_course_schedule_times_leaves_rotating_days_alone(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        course_schedule = courseschedulehelper.given_uniform_course_schedule_exists(
+            course, datetime.time(11, 0), datetime.time(11, 50))
+        course_schedule.cycle_length = 4
+
+        # WHEN
+        _updated_fields, skipped_rotation = coursescheduleservice.move_course_schedule_times(
+            course_schedule, ZoneInfo('America/Chicago'), ZoneInfo('Pacific/Kiritimati'),
+            datetime.date(2026, 10, 5))
+
+        # THEN
+        self.assertEqual(course_schedule.mon_start_time, datetime.time(6, 0))
+        self.assertEqual(course_schedule.days_of_week, '0101010')
+        self.assertTrue(skipped_rotation)
+
     def test_get_start_time_for_weekday(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
@@ -463,3 +558,23 @@ class TestCaseCourseScheduleService(TestCase):
         # Occurrences all share the slot's UTC time-of-day, so an exception at that same time-of-day
         # lands on the same UTC date as the occurrence it cancels.
         self.assertEqual(groups[0].exception_dates[0].timetz(), groups[0].start.timetz())
+
+    def test_generating_events_does_not_query_relations_they_cannot_own(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        courseschedulehelper.given_course_schedule_exists(course, days_of_week='0111110',
+                                                          mon_start_time=datetime.time(9, 0, 0))
+        cache.clear()
+
+        # WHEN
+        with CaptureQueriesContext(connection) as queries:
+            events = coursescheduleservice.course_schedules_to_events(course, course.schedules.all())
+
+        # THEN
+        self.assertTrue(events)
+        related = [q['sql'] for q in queries
+                   if any(table in q['sql'] for table in
+                          ('planner_attachment', 'planner_reminder', 'planner_note'))]
+        self.assertEqual(related, [])

@@ -13,11 +13,9 @@ from helium.common import enums
 from helium.planner.tests.helpers import (coursegrouphelper, coursehelper, eventhelper,
                                           homeworkhelper, reminderhelper)
 
-
 def _midnight_in_tz_as_utc(date, tz_name):
     naive = datetime.datetime(date.year, date.month, date.day, 0, 0, 0, 0)
     return naive.replace(tzinfo=ZoneInfo(tz_name)).astimezone(datetime.timezone.utc)
-
 
 def _put_time_zone(client, time_zone):
     return client.put(
@@ -25,7 +23,6 @@ def _put_time_zone(client, time_zone):
         json.dumps({'time_zone': time_zone}),
         content_type='application/json',
     )
-
 
 class TestCaseUserSettingsViews(APITestCase):
     def test_user_settings_login_required(self):
@@ -41,6 +38,32 @@ class TestCaseUserSettingsViews(APITestCase):
         # THEN
         for response in responses:
             self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_time_zone_change_rolls_back_when_rebase_fails(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        self.assertEqual(user.settings.time_zone, 'America/Los_Angeles')
+        original_start = _midnight_in_tz_as_utc(
+            datetime.date(2025, 9, 4), 'America/Los_Angeles')
+        event = eventhelper.given_event_exists(
+            user,
+            all_day=True,
+            start=original_start,
+            end=_midnight_in_tz_as_utc(datetime.date(2025, 9, 5), 'America/Los_Angeles'))
+
+        # WHEN
+        with mock.patch(
+            'helium.auth.views.apis.usersettingsviews._rebase_all_day',
+            side_effect=RuntimeError('rebase blew up'),
+        ):
+            with self.assertRaises(RuntimeError):
+                _put_time_zone(self.client, 'Europe/Amsterdam')
+
+        # THEN
+        user.settings.refresh_from_db()
+        event.refresh_from_db()
+        self.assertEqual(user.settings.time_zone, 'America/Los_Angeles')
+        self.assertEqual(event.start, original_start)
 
     def test_put_user_setting(self):
         # GIVEN
@@ -133,8 +156,6 @@ class TestCaseUserSettingsViews(APITestCase):
 
     def test_timezone_change_rebases_single_day_all_day_event(self):
         # GIVEN
-        # All-day event "Project 2" on Friday May 8 2026 in Chicago, stored as midnight CDT
-        # (which is 05:00 UTC since CDT = UTC-5 in May).
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         user.settings.time_zone = 'America/Chicago'
         user.settings.save()
@@ -158,7 +179,6 @@ class TestCaseUserSettingsViews(APITestCase):
         self.assertEqual(
             event.end, _midnight_in_tz_as_utc(datetime.date(2026, 5, 9), 'America/Los_Angeles')
         )
-        # And critically, the local date the user observes in LA is still May 8
         self.assertEqual(event.start.astimezone(ZoneInfo('America/Los_Angeles')).date(),
                          datetime.date(2026, 5, 8))
 
@@ -286,13 +306,43 @@ class TestCaseUserSettingsViews(APITestCase):
         reminderhelper.given_reminder_exists(user, event=event)
 
         # WHEN
-        response = _put_time_zone(self.client, 'America/Los_Angeles')
+        with self.captureOnCommitCallbacks(execute=True):
+            response = _put_time_zone(self.client, 'America/Los_Angeles')
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         queued_calls = [c for c in mock_safe_apply_async.call_args_list
                         if c.kwargs.get('args') == (event.pk, enums.EVENT)]
         self.assertTrue(queued_calls, 'expected adjust_reminder_times to be queued for the event')
+
+    @mock.patch('helium.auth.views.apis.usersettingsviews.taskutils.safe_apply_async')
+    def test_timezone_change_defers_side_effects_until_commit(self, mock_safe_apply_async):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        user.settings.time_zone = 'America/Chicago'
+        user.settings.save()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        coursehelper.given_course_exists(course_group)
+        event = eventhelper.given_event_exists(
+            user, all_day=True,
+            start=_midnight_in_tz_as_utc(datetime.date(2026, 5, 8), 'America/Chicago'),
+            end=_midnight_in_tz_as_utc(datetime.date(2026, 5, 9), 'America/Chicago'),
+        )
+        reminderhelper.given_reminder_exists(user, event=event)
+
+        with mock.patch(
+                'helium.auth.views.apis.usersettingsviews.coursescheduleservice.clear_cached_course_schedule'
+        ) as mock_clear_course_cache:
+            # WHEN
+            response = _put_time_zone(self.client, 'America/Los_Angeles')
+
+            # THEN
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            queued_calls = [c for c in mock_safe_apply_async.call_args_list
+                            if c.kwargs.get('args') == (event.pk, enums.EVENT)]
+            self.assertFalse(queued_calls,
+                             'adjust_reminder_times must not dispatch before commit')
+            mock_clear_course_cache.assert_not_called()
 
     def test_timezone_change_invalidates_course_schedule_cache(self):
         # GIVEN
@@ -302,13 +352,12 @@ class TestCaseUserSettingsViews(APITestCase):
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
 
-        # Patch after fixture setup so post_save signals on Course (which themselves clear the
-        # cache) don't pollute the call count we're asserting against.
         with mock.patch(
                 'helium.auth.views.apis.usersettingsviews.coursescheduleservice.clear_cached_course_schedule'
         ) as mock_clear_course_cache:
             # WHEN
-            response = _put_time_zone(self.client, 'America/Los_Angeles')
+            with self.captureOnCommitCallbacks(execute=True):
+                response = _put_time_zone(self.client, 'America/Los_Angeles')
 
             # THEN
             self.assertEqual(response.status_code, status.HTTP_200_OK)

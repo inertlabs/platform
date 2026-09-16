@@ -54,6 +54,7 @@ build-dev: install-dev build-docs
 
 build-docs: install-dev
 	@( \
+		set -e; \
 		source $(PLATFORM_VENV)/bin/activate; \
 		mkdir -p build; \
 		ENVIRONMENT=local python manage.py spectacular --file build/openapi.yaml; \
@@ -72,7 +73,9 @@ build-migrations: install-dev
 
 refresh-timezones: install-dev
 	@( \
+		set -e; \
 		source $(PLATFORM_VENV)/bin/activate; \
+		python -m pip install -r bin/requirements.txt; \
 		python bin/refresh-timezones.py $(REFRESH_TIMEZONES_ARGS); \
 		ENVIRONMENT=local python manage.py makemigrations; \
 	)
