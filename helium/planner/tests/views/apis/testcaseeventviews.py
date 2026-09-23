@@ -4,7 +4,6 @@ from urllib.parse import quote
 
 from dateutil import parser
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -563,6 +562,19 @@ class TestCaseEventViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
+
+    def test_search_query_does_not_match_legacy_comments(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        match = eventhelper.given_event_exists(user, title='Library study', comments='<p>Dorm lounge</p>')
+        eventhelper.given_event_exists(user, title='Study group', comments='<p>Library, 3rd floor</p>')
+
+        # WHEN
+        response = self.client.get(reverse('planner_events_list') + '?search=library')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([event['id'] for event in response.data], [match.pk])
 
     def test_title_search_query(self):
         # GIVEN

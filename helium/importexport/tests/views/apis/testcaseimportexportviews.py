@@ -729,15 +729,23 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(homework_qs.count(), 2)
         self.assertEqual(homework_qs.last().completed_at, original_completed_at)
 
-    def test_user_registration_imports_example_schedule(self):
-        # WHEN
-        response = self.client.post(reverse('auth_user_resource_register'),
-                                    json.dumps({'email': 'test@test.com', 'username': 'my_test_user',
-                                                'password': 'test_pass_1!',
-                                                'time_zone': 'America/Chicago'}),
-                                    content_type='application/json')
-
+    def test_user_setup_imports_example_schedule(self):
         # GIVEN
+        register_response = self.client.post(reverse('auth_user_resource_register'),
+                                             json.dumps({'email': 'test@test.com', 'username': 'my_test_user',
+                                                         'password': 'test_pass_1!',
+                                                         'time_zone': 'America/Chicago'}),
+                                             content_type='application/json', HTTP_X_CLIENT_VERSION='3.9.5')
+        self.assertEqual(register_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(CourseGroup.objects.count(), 0)
+        user = get_user_model().objects.get(email='test@test.com')
+        user.is_active = True
+        user.save()
+        userhelper.reauthenticate(self.client, user)
+
+        # WHEN
+        response = self.client.post(reverse('auth_user_setup'), json.dumps({}), content_type='application/json')
+
         user_tz = ZoneInfo('America/Chicago')
         now = timezone.now().astimezone(user_tz)
         adjusted_month = now.month - 1
@@ -754,7 +762,8 @@ class TestCaseImportExportViews(APITestCase):
         first_monday = adjusted_month + datetime.timedelta(days_ahead)
 
         # THEN
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['setup_state'], enums.SETUP_COMPLETE)
         start_of_month = adjusted_month.replace(day=first_monday.day, hour=0, minute=0, second=0, microsecond=0)
         self.assertEqual(get_user_model().objects.count(), 1)
         self.assertEqual(CourseGroup.objects.count(), 1)
@@ -1897,6 +1906,48 @@ class TestCaseImportExportViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(Material.objects.count(), 1)
+
+    def test_import_homework_resources_and_legacy_materials_keys_map_alike(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        homework_row = {
+            'all_day': False, 'show_end_time': False, 'start': '2024-02-01T10:00:00Z',
+            'end': '2024-02-01T12:00:00Z', 'priority': 50, 'current_grade': '-1/100', 'completed': False,
+            'category': 1, 'course': 1,
+        }
+        payload['homework'] = [
+            {'id': 20, 'title': 'Canonical', 'resources': [1], **homework_row},
+            {'id': 21, 'title': 'Legacy', 'materials': [1], **homework_row},
+        ]
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, msg=str(response.data))
+        material = Material.objects.get()
+        for title in ('Canonical', 'Legacy'):
+            self.assertEqual(list(Homework.objects.get(title=title).materials.all()), [material], msg=title)
+
+    def test_import_resource_group_and_legacy_material_group_keys_map_alike(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        resource_row = {'status': 0, 'condition': 0, 'website': '', 'price': '', 'courses': []}
+        payload['materials'] = [
+            {'id': 1, 'title': 'Canonical', 'resource_group': 1, **resource_row},
+            {'id': 2, 'title': 'Legacy', 'material_group': 1, **resource_row},
+        ]
+
+        # WHEN
+        response = self._post_import(payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, msg=str(response.data))
+        material_group = MaterialGroup.objects.get()
+        for title in ('Canonical', 'Legacy'):
+            self.assertEqual(Material.objects.get(title=title).material_group, material_group, msg=title)
 
     def test_import_note_both_resources_and_materials_rejected(self):
         # GIVEN

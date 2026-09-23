@@ -27,6 +27,10 @@ class HeliumAPIView(GenericAPIView):
         response = super().finalize_response(request, response, *args, **kwargs)
 
         if self.__request_metrics:
-            metricutils.request_stop(self.__request_metrics, request, response)
+            metricutils.request_stop(self.__request_metrics, request, response,
+                                     searchable=bool(getattr(self, 'search_fields', None)))
+
+        if request.user and request.user.is_authenticated:
+            metricutils.record_presence(request.user)
 
         return response

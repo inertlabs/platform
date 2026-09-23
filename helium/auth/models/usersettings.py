@@ -15,7 +15,7 @@ class UserSettings(BaseModel):
                                            'schedule calculations.',
                                  default='America/Los_Angeles', max_length=255, choices=enums.TIME_ZONE_CHOICES)
 
-    default_view = models.PositiveIntegerField(help_text='The view shown by default when opening the calendar.',
+    default_view = models.PositiveIntegerField(help_text='The view shown by default when opening the Planner.',
                                                choices=enums.VIEW_CHOICES, default=enums.MONTH)
 
     week_starts_on = models.PositiveIntegerField(help_text='The day on which the week starts in calendar views.',
@@ -24,9 +24,9 @@ class UserSettings(BaseModel):
     show_getting_started = models.BooleanField(help_text='Whether the "Getting Started" dialog should be shown.',
                                                default=True)
 
-    is_setup_complete = models.BooleanField(
-        help_text='Whether the account setup is complete (example schedule imported).',
-        default=False)
+    setup_state = models.PositiveIntegerField(
+        help_text='The account\'s progress through first-time setup.',
+        choices=enums.SETUP_STATE_CHOICES, default=enums.SETUP_PENDING)
 
     whats_new_version_seen = models.PositiveIntegerField(
         help_text='The "What\'s New" dialog version the user has seen.',
@@ -41,7 +41,7 @@ class UserSettings(BaseModel):
         max_length=7, validators=[validate_hex_color], default='#9d629d')
 
     material_color = models.CharField(
-        help_text='A valid hex color code choice to determine the color material badges will be.',
+        help_text='A valid hex color code choice to determine the color resource badges will be.',
         max_length=7, validators=[validate_hex_color], default='#dc7d50')
 
     calendar_event_limit = models.BooleanField(
@@ -97,6 +97,15 @@ class UserSettings(BaseModel):
         help_text='Whether week numbers should be shown on the calendar.',
         default=True)
 
+    date_format = models.PositiveIntegerField(help_text='The order in which day, month, and year are shown in dates.',
+                                              choices=enums.DATE_FORMAT_CHOICES, default=enums.MDY)
+
+    time_format = models.PositiveIntegerField(help_text='The clock on which times are shown.',
+                                              choices=enums.TIME_FORMAT_CHOICES, default=enums.TWELVE_HOUR)
+
+    number_format = models.PositiveIntegerField(help_text='The decimal separator shown in grades and other numbers.',
+                                                choices=enums.NUMBER_FORMAT_CHOICES, default=enums.POINT)
+
     private_slug = models.SlugField(blank=True, null=True)
 
     last_deletion_at = models.DateTimeField(
@@ -125,6 +134,10 @@ class UserSettings(BaseModel):
 
     def __str__(self):  # pragma: no cover
         return f'{self.pk} ({self.user.get_username()})'
+
+    @property
+    def is_setup_complete(self):
+        return self.setup_state == enums.SETUP_COMPLETE
 
     def get_user(self):
         return self.user

@@ -217,7 +217,8 @@ def purge_push_tokens(self):
 
 @app.task(bind=True)
 def sweep_dangling_users(self):
-    """Nightly cleanup for two classes of dangling users:
+    """
+    Nightly cleanup for two classes of dangling users:
 
     1. Never-verified users past `UNVERIFIED_USER_TTL_DAYS` — enqueue `delete_user`.
     2. Stuck pending-delete accounts — the async `delete_user` task raised or was lost but the
@@ -261,6 +262,19 @@ def emit_queue_depth(self):
     except Exception as e:
         logger.warning(f"Failed to get queue depth: {e}")
         raise
+
+    metricutils.task_stop(metrics)
+
+
+@app.task(bind=True)
+def emit_online_users(self):
+    published_at_ms = metricutils.get_published_at_ms(self)
+    metrics = metricutils.task_start("metrics.online-users", priority="low", published_at_ms=published_at_ms)
+
+    for staff_tag in ('true', 'false'):
+        count = metricutils.count_online_users(staff_tag)
+        metricutils.gauge('users.online', count, extra_tags=[f'staff:{staff_tag}'])
+    logger.debug("Emitted online users")
 
     metricutils.task_stop(metrics)
 
@@ -638,59 +652,39 @@ def evaluate_review_prompts(self):
     metrics = metricutils.task_start("user.review-prompt.evaluate", priority="low", published_at_ms=published_at_ms)
 
     try:
-        user_settings_ids = list(UserSettings.objects.eligible_for_review_prompt()
-                                 .values_list('pk', flat=True))
+        eligible = list(UserSettings.objects.eligible_for_review_prompt()
+                        .values_list('pk', 'user_id', 'review_prompts_requested'))
 
-        for user_settings_id in user_settings_ids:
-            taskutils.safe_apply_async(evaluate_review_prompt,
-                                       args=(user_settings_id,),
-                                       priority=settings.CELERY_PRIORITY_LOW)
+        recent_cutoff = datetime.now().replace(tzinfo=timezone.utc) - timedelta(
+            days=settings.REVIEW_PROMPT_RECENT_WINDOW_DAYS)
+        counts = (Homework.objects
+                  .filter(completed=True,
+                          course__course_group__example_schedule=False,
+                          course__course_group__user_id__in=[user_id for _, user_id, _ in eligible])
+                  .values('course__course_group__user_id')
+                  .annotate(total=Count('pk'),
+                            recent=Count('pk', filter=Q(completed_at__gte=recent_cutoff))))
+        counts_by_user = {row['course__course_group__user_id']: (row['total'], row['recent'])
+                          for row in counts}
 
-        metricutils.task_stop(metrics, value=len(user_settings_ids))
-        logger.info(f"Queued {len(user_settings_ids)} user(s) for review prompt evaluation")
+        flagged_ids = []
+        for user_settings_id, user_id, prompts_requested in eligible:
+            total_completed, recent_completed = counts_by_user.get(user_id, (0, 0))
+            threshold = settings.REVIEW_PROMPT_HOMEWORK_THRESHOLD * (prompts_requested + 1)
+            if (total_completed >= threshold
+                    and recent_completed >= settings.REVIEW_PROMPT_RECENT_HOMEWORK_THRESHOLD):
+                flagged_ids.append(user_settings_id)
+
+        if flagged_ids:
+            UserSettings.objects.filter(pk__in=flagged_ids).update(prompt_for_review=True)
+
+        metricutils.increment('action.review_prompt.flagged', value=len(flagged_ids))
+        metricutils.task_stop(metrics, value=len(eligible))
+        logger.info(f"Evaluated {len(eligible)} user(s) for review prompt, flagged {len(flagged_ids)}")
 
     except Exception as e:
         logger.error(f'Failed to evaluate review prompts: {e}', exc_info=True)
         raise
-
-
-@app.task(bind=True)
-def evaluate_review_prompt(self, user_settings_id):
-    published_at_ms = metricutils.get_published_at_ms(self)
-    metrics = metricutils.task_start("user.review-prompt.evaluate.user", priority="low",
-                                     published_at_ms=published_at_ms)
-
-    user_settings = UserSettings.objects.select_related('user').filter(pk=user_settings_id).first()
-    if user_settings is None:
-        metricutils.task_stop(metrics, value=0)
-        return
-
-    recent_cutoff = datetime.now().replace(tzinfo=timezone.utc) - timedelta(
-        days=settings.REVIEW_PROMPT_RECENT_WINDOW_DAYS)
-
-    threshold = settings.REVIEW_PROMPT_HOMEWORK_THRESHOLD * (user_settings.review_prompts_requested + 1)
-    base_qs = Homework.objects.for_user(user_settings.user.pk).filter(
-        completed=True,
-        course__course_group__example_schedule=False,
-    )
-    total_completed = base_qs.count()
-    recent_completed = base_qs.filter(completed_at__gte=recent_cutoff).count()
-
-    flagged = (total_completed >= threshold
-               and recent_completed >= settings.REVIEW_PROMPT_RECENT_HOMEWORK_THRESHOLD)
-    if flagged:
-        user_settings.prompt_for_review = True
-        try:
-            user_settings.save(update_fields=['prompt_for_review'])
-        except (IntegrityError, OperationalError):
-            raise
-        except DatabaseError:
-            logger.info(f'UserSettings {user_settings_id} does not exist. Nothing to do.')
-            metricutils.task_stop(metrics, value=0)
-            return
-        logger.info(f"Review prompt flagged for user {user_settings.user_id}")
-
-    metricutils.task_stop(metrics, user=user_settings.user, value=1 if flagged else 0)
 
 
 @app.task(bind=True)
@@ -836,6 +830,9 @@ register_periodic(purge_push_tokens, settings.REFRESH_TOKEN_PURGE_FREQUENCY_SEC,
                   priority=settings.CELERY_PRIORITY_LOW,
                   description="Purge stale push tokens")
 register_periodic(emit_queue_depth, 60,
+                  priority=settings.CELERY_PRIORITY_LOW,
+                  manually_triggerable=False)
+register_periodic(emit_online_users, 60,
                   priority=settings.CELERY_PRIORITY_LOW,
                   manually_triggerable=False)
 register_periodic(sweep_dangling_users, crontab(hour=2, minute=0),

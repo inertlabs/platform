@@ -4,6 +4,7 @@ from django.db import models as django_models
 from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
+from helium.common import enums
 from helium.common.serializers.fields import ExceptionDatesField, TzAwareDateTimeField
 from helium.common.utils.validators import (
     infer_byday_for_weekly_rrule,
@@ -17,7 +18,8 @@ from helium.planner.serializers.reminderserializer import ReminderSerializer
 logger = logging.getLogger(__name__)
 
 
-#: Legacy parameter, can be removed once all clients are reporting >= 3.5.0.
+#: Permanently excluded: `comments` is only populated on the synthesised external calendar and
+#: course schedule events that inherit this serializer, never on a stored Event.
 @extend_schema_serializer(exclude_fields=('comments',))
 class EventSerializer(serializers.ModelSerializer):
     serializer_field_mapping = {
@@ -29,6 +31,8 @@ class EventSerializer(serializers.ModelSerializer):
     location = serializers.CharField(read_only=True, required=False, allow_null=True)
     exception_dates = ExceptionDatesField(required=False, allow_null=True)
     notes = serializers.PrimaryKeyRelatedField(source='notes_set', many=True, read_only=True)
+    calendar_item_type = serializers.ChoiceField(choices=enums.CALENDAR_ITEM_TYPE_CHOICES, read_only=True,
+                                                 help_text='Which kind of calendar item this is; a client can key rendering off it without inspecting the URL it came from.')
 
     class Meta:
         model = Event
@@ -61,7 +65,8 @@ class EventSerializer(serializers.ModelSerializer):
         return attrs
 
 
-#: Legacy parameter, can be removed once all clients are reporting >= 3.5.0.
+#: Permanently excluded: `comments` is only populated on the synthesised external calendar and
+#: course schedule events that inherit this serializer, never on a stored Event.
 @extend_schema_serializer(exclude_fields=('comments',))
 class EventExtendedSerializer(EventSerializer):
     attachments = AttachmentSerializer(many=True)
@@ -69,7 +74,8 @@ class EventExtendedSerializer(EventSerializer):
     reminders = ReminderSerializer(many=True)
 
 class GeneratedEventSerializer(EventSerializer):
-    """An event generated on the fly rather than stored, which owns none of the relations a
+    """
+    An event generated on the fly rather than stored, which owns none of the relations a
     saved event can.
 
     Course schedules and external calendars both synthesise events in memory and never save

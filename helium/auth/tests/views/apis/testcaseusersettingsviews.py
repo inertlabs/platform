@@ -91,6 +91,96 @@ class TestCaseUserSettingsViews(APITestCase):
         self.assertEqual(user.settings.time_zone, response.data['time_zone'])
         self.assertFalse(user.settings.show_planner_tooltips)
 
+    def test_put_regional_formats(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        self.assertEqual(user.settings.date_format, enums.MDY)
+        self.assertEqual(user.settings.time_format, enums.TWELVE_HOUR)
+        self.assertEqual(user.settings.number_format, enums.POINT)
+
+        # WHEN
+        data = {
+            'date_format': enums.DMY,
+            'time_format': enums.TWENTY_FOUR_HOUR,
+            'number_format': enums.COMMA,
+        }
+        response = self.client.put(reverse('auth_user_settings_detail'), json.dumps(data),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['date_format'], enums.DMY)
+        self.assertEqual(response.data['time_format'], enums.TWENTY_FOUR_HOUR)
+        self.assertEqual(response.data['number_format'], enums.COMMA)
+        user.settings.refresh_from_db()
+        self.assertEqual(user.settings.date_format, enums.DMY)
+        self.assertEqual(user.settings.time_format, enums.TWENTY_FOUR_HOUR)
+        self.assertEqual(user.settings.number_format, enums.COMMA)
+
+    def test_put_invalid_regional_format_fails(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        data = {
+            'date_format': 2,
+            'time_format': 2,
+            'number_format': 2,
+        }
+        response = self.client.put(reverse('auth_user_settings_detail'), json.dumps(data),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('date_format', response.data)
+        self.assertIn('time_format', response.data)
+        self.assertIn('number_format', response.data)
+
+    def test_put_resource_color_emits_both_keys(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self.client.put(reverse('auth_user_settings_detail'), json.dumps({'resource_color': '#123456'}),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['resource_color'], '#123456')
+        self.assertEqual(response.data['material_color'], '#123456', msg='legacy clients still read `material_color`')
+        user.settings.refresh_from_db()
+        self.assertEqual(user.settings.material_color, '#123456')
+
+    def test_put_legacy_material_color_still_writes(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self.client.put(reverse('auth_user_settings_detail'), json.dumps({'material_color': '#abcdef'}),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['resource_color'], '#abcdef')
+        user.settings.refresh_from_db()
+        self.assertEqual(user.settings.material_color, '#abcdef')
+
+    def test_put_both_color_keys_prefers_resource_color(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self.client.put(reverse('auth_user_settings_detail'),
+                                   json.dumps({'resource_color': '#123456', 'material_color': '#abcdef'}),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['resource_color'], '#123456')
+        self.assertEqual(response.data['material_color'], '#123456')
+        user.settings.refresh_from_db()
+        self.assertEqual(user.settings.material_color, '#123456')
+
     def test_put_bad_data_fails(self):
         # GIVEN
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -136,14 +226,14 @@ class TestCaseUserSettingsViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn('is_setup_complete', response.data['settings'])
 
-    def test_is_setup_complete_is_read_only(self):
+    def test_setup_state_is_read_only(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
-        user.settings.is_setup_complete = False
-        user.settings.save()
+        self.assertEqual(user.settings.setup_state, enums.SETUP_PENDING)
 
         # WHEN
         data = {
+            'setup_state': enums.SETUP_COMPLETE,
             'is_setup_complete': True
         }
         response = self.client.put(reverse('auth_user_settings_detail'), json.dumps(data),
@@ -151,8 +241,23 @@ class TestCaseUserSettingsViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        user.refresh_from_db()
-        self.assertFalse(user.settings.is_setup_complete)
+        self.assertEqual(response.data['setup_state'], enums.SETUP_PENDING)
+        self.assertFalse(response.data['is_setup_complete'])
+        user.settings.refresh_from_db()
+        self.assertEqual(user.settings.setup_state, enums.SETUP_PENDING)
+
+    def test_is_setup_complete_mirrors_setup_state(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        user.settings.setup_state = enums.SETUP_COMPLETE
+        user.settings.save()
+
+        # WHEN
+        response = self.client.get(reverse('auth_user_detail'))
+
+        # THEN
+        self.assertEqual(response.data['settings']['setup_state'], enums.SETUP_COMPLETE)
+        self.assertTrue(response.data['settings']['is_setup_complete'])
 
     def test_timezone_change_rebases_single_day_all_day_event(self):
         # GIVEN

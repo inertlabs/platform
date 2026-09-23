@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ViewSet
 
 from helium.common.permissions import IsOwner
+from helium.common.search import HeliumSearchFilter
 from helium.common.views.base import HeliumAPIView
 from helium.planner.filters import EventFilter
 from helium.planner.models import Event, Reminder, Note
@@ -27,10 +28,11 @@ logger = logging.getLogger(__name__)
 class EventsApiListView(HeliumCalendarItemAPIView, CreateModelMixin):
     serializer_class = EventSerializer
     permission_classes = (IsAuthenticated,)
-    filter_backends = (DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter,)
+    filter_backends = (DjangoFilterBackend, filters.OrderingFilter, HeliumSearchFilter,)
     filterset_class = EventFilter
-    search_fields = ('title', 'comments')
-    order_fields = ('start', 'title', 'priority',)
+    search_fields = ('title',)
+    search_description = 'Search by title.'
+    ordering_fields = ('start', 'title', 'priority',)
 
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):

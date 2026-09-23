@@ -8,8 +8,7 @@ from django.utils import timezone
 from helium.common import enums
 from helium.common.services import pushservice
 from helium.common.tasks import send_dismiss_pushes, send_pushes
-from helium.common.utils.commonutils import format_short_time
-from helium.common.utils import metricutils, taskutils
+from helium.common.utils import datetimeutils, metricutils, taskutils
 from helium.planner.models import Reminder
 from helium.planner.serializers.pushserializer import PushReminderSerializer
 
@@ -28,7 +27,7 @@ def _push_body(reminder):
     else:
         return reminder.message
 
-    return f'{reminder.message} · {format_short_time(local_time)}'
+    return f'{reminder.message} · {datetimeutils.format_short_time(local_time, reminder.get_user().settings)}'
 
 
 def _offset_label(reminder):
@@ -203,7 +202,8 @@ def create_next_repeating_reminder(reminder):
 
 
 def clear_delivered_push(reminder):
-    """Clear a delivered reminder's notification from the user's devices.
+    """
+    Clear a delivered reminder's notification from the user's devices.
 
     A reschedule that un-sends a reminder leaves the old notification in the tray with nothing to
     clear it: it is no longer `sent`, so it drops out of the notification list and cannot be
@@ -243,7 +243,8 @@ def _reminder_for_processing(reminder_id, *prefetch):
 
 
 def _claim(reminder):
-    """Take ownership of a reminder before anything is sent for it.
+    """
+    Take ownership of a reminder before anything is sent for it.
 
     The update only matches while the row is still unsent, so of any number of workers holding
     this reminder exactly one proceeds and the rest stop here.

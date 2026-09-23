@@ -9,6 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from helium.common.permissions import IsOwner
+from helium.common.search import HeliumSearchFilter
 from helium.common.views.base import HeliumAPIView
 from helium.planner import permissions
 from helium.planner.filters import HomeworkFilter
@@ -21,16 +22,22 @@ from helium.planner.views.base import HeliumCalendarItemAPIView, CALENDAR_DATE_R
 logger = logging.getLogger(__name__)
 
 
+#: Legacy parameter, can be removed once all clients are reporting >= 3.9.4.
+def _requested_resource_ids(request):
+    return request.data.get('resources') or request.data.get('materials') or []
+
+
 @extend_schema(
     tags=['planner.homework']
 )
 class UserHomeworkApiListView(HeliumCalendarItemAPIView):
     serializer_class = HomeworkExtendedSerializer
     permission_classes = (IsAuthenticated,)
-    filter_backends = (DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter,)
+    filter_backends = (DjangoFilterBackend, filters.OrderingFilter, HeliumSearchFilter,)
     filterset_class = HomeworkFilter
-    search_fields = ('title', 'comments', 'category__title', 'course__title',)
-    order_fields = ('start', 'title', 'completed', 'priority', 'category__title', 'course__title',)
+    search_fields = ('title', 'category__title', 'course__title',)
+    search_description = 'Search by title, category title, and class title.'
+    ordering_fields = ('start', 'title', 'completed', 'priority', 'category__title', 'course__title',)
 
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
@@ -61,6 +68,8 @@ class CourseGroupCourseHomeworkApiListView(HeliumCalendarItemAPIView, CreateMode
     serializer_class = HomeworkSerializer
     permission_classes = (IsAuthenticated, IsCourseGroupOwner, IsCourseOwner)
     filterset_class = HomeworkFilter
+    search_fields = ('title', 'category__title', 'course__title',)
+    search_description = 'Search by title, category title, and class title.'
 
     def get_queryset(self):
         if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
@@ -114,7 +123,7 @@ class CourseGroupCourseHomeworkApiListView(HeliumCalendarItemAPIView, CreateMode
                     'current_grade': '-1/100',
                     'completed': False,
                     'category': 4242,
-                    'materials': [],
+                    'resources': [],
                 },
                 request_only=True,
             ),
@@ -136,7 +145,7 @@ class CourseGroupCourseHomeworkApiListView(HeliumCalendarItemAPIView, CreateMode
                     'current_grade': '87/100',
                     'completed': True,
                     'category': 4243,
-                    'materials': [],
+                    'resources': [],
                 },
                 request_only=True,
             ),
@@ -150,10 +159,8 @@ class CourseGroupCourseHomeworkApiListView(HeliumCalendarItemAPIView, CreateMode
         if category:
             permissions.check_category_permission(request.user.pk, category)
 
-        materials = request.data.get('materials', [])
-        if materials:
-            for material_id in materials:
-                permissions.check_material_permission(request.user.pk, material_id)
+        for resource_id in _requested_resource_ids(request):
+            permissions.check_material_permission(request.user.pk, resource_id)
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -207,10 +214,8 @@ class CourseGroupCourseHomeworkApiDetailView(HeliumAPIView, RetrieveModelMixin, 
         category = request.data.get('category', None)
         if category:
             permissions.check_category_permission(request.user.pk, category)
-        materials = request.data.get('materials', [])
-        if materials:
-            for material_id in materials:
-                permissions.check_material_permission(request.user.pk, material_id)
+        for resource_id in _requested_resource_ids(request):
+            permissions.check_material_permission(request.user.pk, resource_id)
 
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data)
@@ -231,10 +236,8 @@ class CourseGroupCourseHomeworkApiDetailView(HeliumAPIView, RetrieveModelMixin, 
         category = request.data.get('category', None)
         if category:
             permissions.check_category_permission(request.user.pk, category)
-        materials = request.data.get('materials', [])
-        if materials:
-            for material_id in materials:
-                permissions.check_material_permission(request.user.pk, material_id)
+        for resource_id in _requested_resource_ids(request):
+            permissions.check_material_permission(request.user.pk, resource_id)
 
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, partial=True)

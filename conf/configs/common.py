@@ -2,11 +2,10 @@
 Settings common to all deployment methods.
 """
 
-__version__ = "2.3.13"
+__version__ = "2.4.15"
 
 import json
 import os
-import socket
 from datetime import timedelta
 from urllib.parse import urlparse
 
@@ -34,6 +33,7 @@ PROJECT_TAGLINE = 'Student Planner & Academic Calendar App'
 
 PROJECT_APP_HOST = config('PROJECT_FLUTTER_APP_HOST', 'http://localhost:8080' if 'local' in ENVIRONMENT else f'https://app.{ENVIRONMENT_PREFIX}heliumedu.com')
 PROJECT_API_HOST = config('PROJECT_API_HOST', 'http://localhost:8000' if 'local' in ENVIRONMENT else f'https://api.{ENVIRONMENT_PREFIX}heliumedu.com')
+DOCS_API_HOST = PROJECT_API_HOST if 'local' not in ENVIRONMENT else 'https://api.heliumedu.com'
 
 # Version information
 
@@ -206,8 +206,6 @@ LOGOUT_REDIRECT_URL = '/admin/'
 ROOT_URLCONF = 'conf.urls'
 WSGI_APPLICATION = 'conf.wsgi.application'
 
-HOSTNAME = socket.gethostname()
-
 SUPPORT_URL = f"https://www.{ENVIRONMENT_PREFIX}heliumedu.com/support" if 'local' not in ENVIRONMENT else "https://www.heliumedu.com/support"
 STATUS_URL = f"https://status.{ENVIRONMENT_PREFIX}heliumedu.com" if 'local' not in ENVIRONMENT else f"{PROJECT_API_HOST}/status"
 
@@ -223,7 +221,8 @@ HEALTH_CHECK = {
     },
 }
 
-HEALTHCHECK_CELERY_TIMEOUT = 10
+HEALTHCHECK_CELERY_RESULT_TIMEOUT = 10
+HEALTHCHECK_CELERY_QUEUE_TIMEOUT = 10
 
 # API configuration
 
@@ -247,7 +246,7 @@ REST_FRAMEWORK = {
         'forgot_password_email': '1/min',
         'resend_verification_email': '1/min',
     },
-    'DEFAULT_FILTER_BACKENDS': ('django_filters.rest_framework.DjangoFilterBackend',),
+    'DEFAULT_FILTER_BACKENDS': ('django_filters.rest_framework.DjangoFilterBackend', 'helium.common.search.HeliumSearchFilter',),
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_PAGINATION_CLASS': 'helium.common.pagination.DefaultPageNumberPagination',
 }
@@ -293,7 +292,7 @@ SPECTACULAR_SETTINGS = {
         "homework, grades, and notes. "
         "The API exposes all entities in the app: class groups "
         "(terms), classes, recurring class schedules, weighted grading categories, "
-        "assignments, events, reminders, notes, file attachments, materials, external "
+        "assignments, events, reminders, notes, file attachments, resources, external "
         "calendar feeds (Google Calendar, Apple Calendar, Outlook, etc.), private iCal "
         "subscription feeds, and full account import/export.\n\n"
         "## Authentication\n\n"
@@ -330,8 +329,7 @@ SPECTACULAR_SETTINGS = {
         '<tr><td style="white-space: nowrap;"><code>course_group</code></td><td><strong>class group</strong> (semester / quarter / term)</td><td>Container for the classes a user is taking in a given period.</td></tr>\n'
         '<tr><td style="white-space: nowrap;"><code>course</code></td><td><strong>class</strong></td><td>A single class within a class group. The API uses <code>course</code> to avoid the reserved word <code>class</code>.</td></tr>\n'
         '<tr><td style="white-space: nowrap;"><code>homework</code></td><td><strong>assignment</strong></td><td>A graded item for a class. The API uses <code>homework</code> to avoid the reserved word <code>assignment</code>.</td></tr>\n'
-        '<tr><td style="white-space: nowrap;"><code>material</code></td><td><strong>resource</strong></td><td>A reference item (syllabus, textbook, link). <code>material</code> is the internal model name surfaced in API paths (<code>/planner/materials/</code>) and as the per-homework relation field (<code>homework.materials</code>, a list of resource IDs). The top-level bulk-import key is <code>resources</code> (matching the user-facing term).</td></tr>\n'
-        '<tr><td style="white-space: nowrap;"><code>material_group</code></td><td><strong>resource group</strong></td><td>A container for resources. <code>material_group</code> appears in API paths (<code>/planner/materialgroups/</code>). The top-level bulk-import key is <code>resource_groups</code>.</td></tr>\n'
+        '<tr><td style="white-space: nowrap;"><code>calendar</code></td><td><strong>Planner</strong></td><td>Calendar items (<code>calendar_item_type</code>, <code>shown_on_calendar</code>) are what the app renders on the Planner: a calendar, plus a Todos view of assignments.</td></tr>\n'
         '</tbody>\n'
         '</table>\n\n'
         "Integrations that surface these to end users should use the user-facing terms "
@@ -429,8 +427,8 @@ SPECTACULAR_SETTINGS = {
     },
     'SERVERS': [
         {
-            'url': PROJECT_API_HOST,
-            'description': f'{PROJECT_NAME} API' + (f' ({ENVIRONMENT})' if 'prod' not in ENVIRONMENT else ''),
+            'url': '/',
+            'description': f'{PROJECT_NAME} API',
         },
     ],
     'SERVE_INCLUDE_SCHEMA': False,
@@ -438,6 +436,9 @@ SPECTACULAR_SETTINGS = {
     'COMPONENT_SPLIT_REQUEST': True,
     'COMPONENT_NO_READ_ONLY_REQUIRED': True,
     'ENUM_GENERATE_CHOICE_DESCRIPTION': False,
+    'PREPROCESSING_HOOKS': [
+        'helium.common.utils.openapiutils.exclude_legacy_paths',
+    ],
     'POSTPROCESSING_HOOKS': [
         'drf_spectacular.hooks.postprocess_schema_enums',
         'helium.common.utils.openapiutils.collapse_nullable_enums',
@@ -445,17 +446,24 @@ SPECTACULAR_SETTINGS = {
         'helium.common.utils.openapiutils.add_tag_groups',
         'helium.common.utils.openapiutils.order_security',
         'helium.common.utils.openapiutils.strip_enum_int_bounds',
+        'helium.common.utils.openapiutils.rewrite_pagination_examples',
     ],
     'ENUM_NAME_OVERRIDES': {
         'ReminderOffsetTypeEnum': enums.REMINDER_OFFSET_TYPE_CHOICES,
         'ReminderTypeEnum': enums.REMINDER_TYPE_CHOICES,
-        'MaterialStatusEnum': enums.MATERIAL_STATUS_CHOICES,
+        #: Once all backend code has been factored from Material terminology to Resource terminology, including data model changes and migrations, this line can be removed.
+        'ResourceStatusEnum': enums.MATERIAL_STATUS_CHOICES,
         'ConditionEnum': enums.CONDITION_CHOICES,
         'CourseScheduleTemplateEnum': enums.SCHEDULE_TEMPLATE_CHOICES,
         'CourseTemplateEnum': enums.CATEGORY_TEMPLATE_CHOICES,
         'DefaultViewEnum': enums.VIEW_CHOICES,
         'DayOfWeekEnum': enums.DAY_OF_WEEK_CHOICES,
         'ColorSchemeThemeEnum': enums.COLOR_SCHEME_THEME,
+        'DateFormatEnum': enums.DATE_FORMAT_CHOICES,
+        'TimeFormatEnum': enums.TIME_FORMAT_CHOICES,
+        'NumberFormatEnum': enums.NUMBER_FORMAT_CHOICES,
+        'SetupStateEnum': enums.SETUP_STATE_CHOICES,
+        'CalendarItemTypeEnum': enums.CALENDAR_ITEM_TYPE_CHOICES,
     },
     'TAGS': [
         {
@@ -486,16 +494,15 @@ USE_I18N = True
 USE_THOUSAND_SEPARATOR = True
 USE_TZ = True
 
-# DateTime sanity
-
-NORMALIZED_DATE_FORMAT = '%a, %b %d'
-NORMALIZED_DATE_TIME_FORMAT = f'{NORMALIZED_DATE_FORMAT} at %I:%M %p'
-
 # File uploads
 
-FILE_TYPES = ['json', 'ics']
+FILE_TYPES = ['json', 'ics', 'zip']
 
 MAX_UPLOAD_SIZE = 10485760
+
+MAX_NOTE_SIZE = 204800
+
+MAX_IMPORT_SIZE = 26214400
 
 BLOCKED_ATTACHMENT_EXTENSIONS = {
     # Browser-executable
@@ -556,8 +563,6 @@ SES_CONFIGURATION_SET = f'helium-{ENVIRONMENT}'
 SES_COMPLAINT_SUPPRESS_THRESHOLD = int(config('PLATFORM_SES_COMPLAINT_SUPPRESS_THRESHOLD', '2'))
 
 SES_SNS_TOPIC_ARN = config('PLATFORM_SES_SNS_TOPIC_ARN', '')
-
-SUPPORT_INBOX_EMAIL = config('PLATFORM_SUPPORT_INBOX_EMAIL', 'support@heliumedu.atlassian.net')
 
 # JSM (Jira Service Management) support intake
 

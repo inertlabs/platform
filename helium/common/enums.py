@@ -118,6 +118,36 @@ CALENDAR_ITEM_TYPE_CHOICES = (
     (COURSE, 'Class')
 )
 
+MDY = 0
+DMY = 1
+DATE_FORMAT_CHOICES = (
+    (MDY, 'Month/Day/Year'),
+    (DMY, 'Day/Month/Year'),
+)
+
+TWELVE_HOUR = 0
+TWENTY_FOUR_HOUR = 1
+TIME_FORMAT_CHOICES = (
+    (TWELVE_HOUR, '12-hour'),
+    (TWENTY_FOUR_HOUR, '24-hour'),
+)
+
+POINT = 0
+COMMA = 1
+NUMBER_FORMAT_CHOICES = (
+    (POINT, 'Point'),
+    (COMMA, 'Comma'),
+)
+
+SETUP_PENDING = 0
+SETUP_IMPORTING = 1
+SETUP_COMPLETE = 2
+SETUP_STATE_CHOICES = (
+    (SETUP_PENDING, 'Pending'),
+    (SETUP_IMPORTING, 'Importing'),
+    (SETUP_COMPLETE, 'Complete'),
+)
+
 LIGHT = 0
 DARK = 1
 SYSTEM = 2
