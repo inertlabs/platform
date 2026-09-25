@@ -2,7 +2,7 @@
 Settings common to all deployment methods.
 """
 
-__version__ = "2.4.15"
+__version__ = "2.5.7"
 
 import json
 import os
@@ -197,7 +197,7 @@ BLACKLIST_REFRESH_TOKEN_DELAY_SECS = 30
 
 # Application definition
 
-SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 7
 AUTH_USER_MODEL = 'helium_auth.User'
 LOGIN_URL = 'admin:login'
 LOGIN_REDIRECT_URL = '/admin/'
@@ -260,6 +260,9 @@ REFRESH_TOKEN_TTL_DAYS = 14
 MINIMUM_SUPPORTED_VERSION = config('PLATFORM_MINIMUM_SUPPORTED_VERSION', '0.0.0')
 
 ADVANCED_SCHEDULES_MIN_VERSION = '3.8.0'
+
+#: Legacy 'default_view' downgrade, can be removed once all clients are reporting >= 3.10.0.
+THREE_DAY_VIEW_MIN_VERSION = '3.10.0'
 
 if ACCESS_TOKEN_TTL_MINUTES < 3:
     raise ImproperlyConfigured("ACCESS_TOKEN_TTL_MINUTES cannot be less than 3")
@@ -589,6 +592,8 @@ ADMIN_ALLOWED_DOMAINS = [d.strip() for d in
 ADMIN_ENFORCE_2FA = (config('PLATFORM_ADMIN_ENFORCE_2FA', default=None) or ('False' if 'local' in ENVIRONMENT else 'True')) == 'True'
 
 TWO_FACTOR_PATCH_ADMIN = False
+TWO_FACTOR_REMEMBER_COOKIE_AGE = 60 * 60 * 24 * 90
+TWO_FACTOR_REMEMBER_COOKIE_SECURE = 'local' not in ENVIRONMENT
 
 AUTH_PASSWORD_VALIDATORS = [
     {

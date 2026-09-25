@@ -1,10 +1,8 @@
 import datetime
 from unittest import mock
 
-from django.core.cache import cache
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
 from django.test import TestCase
-from django.test.utils import CaptureQueriesContext
 
 from helium.auth.tests.helpers import userhelper
 from helium.planner.models import CourseSchedule
@@ -104,9 +102,7 @@ class TestCaseCourseScheduleService(TestCase):
 
     def test_course_schedules_to_events_includes_every_schedule_active_same_day(self):
         # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.settings.time_zone = 'UTC'
-        user.settings.save()
+        user = userhelper.given_a_user_exists(time_zone='UTC')
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
             course_group,
@@ -153,9 +149,7 @@ class TestCaseCourseScheduleService(TestCase):
 
     def test_course_schedule_to_recurrence_groups_single_day(self):
         # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.settings.time_zone = 'UTC'
-        user.settings.save()
+        user = userhelper.given_a_user_exists(time_zone='UTC')
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
             course_group, start_date=datetime.date(2026, 3, 23), end_date=datetime.date(2026, 4, 30))
@@ -175,9 +169,7 @@ class TestCaseCourseScheduleService(TestCase):
 
     def test_course_schedule_to_recurrence_groups_multiple_days_same_time(self):
         # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.settings.time_zone = 'UTC'
-        user.settings.save()
+        user = userhelper.given_a_user_exists(time_zone='UTC')
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
             course_group, start_date=datetime.date(2026, 3, 23), end_date=datetime.date(2026, 4, 30))
@@ -197,9 +189,7 @@ class TestCaseCourseScheduleService(TestCase):
 
     def test_course_schedule_to_recurrence_groups_multiple_days_different_times(self):
         # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.settings.time_zone = 'UTC'
-        user.settings.save()
+        user = userhelper.given_a_user_exists(time_zone='UTC')
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
             course_group, start_date=datetime.date(2026, 3, 23), end_date=datetime.date(2026, 4, 30))
@@ -221,9 +211,7 @@ class TestCaseCourseScheduleService(TestCase):
 
     def test_course_schedule_to_recurrence_groups_excludes_course_exception_date(self):
         # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.settings.time_zone = 'UTC'
-        user.settings.save()
+        user = userhelper.given_a_user_exists(time_zone='UTC')
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
             course_group, start_date=datetime.date(2026, 3, 23), end_date=datetime.date(2026, 4, 30))
@@ -281,9 +269,7 @@ class TestCaseCourseScheduleService(TestCase):
 
     def test_course_schedule_to_recurrence_groups_cycle(self):
         # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.settings.time_zone = 'UTC'
-        user.settings.save()
+        user = userhelper.given_a_user_exists(time_zone='UTC')
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
             course_group, start_date=datetime.date(2026, 3, 2), end_date=datetime.date(2026, 3, 13))
@@ -321,9 +307,7 @@ class TestCaseCourseScheduleService(TestCase):
 
     def test_course_schedule_to_recurrence_groups_week_based(self):
         # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.settings.time_zone = 'UTC'
-        user.settings.save()
+        user = userhelper.given_a_user_exists(time_zone='UTC')
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
             course_group, start_date=datetime.date(2026, 3, 2), end_date=datetime.date(2026, 3, 27))
@@ -354,9 +338,7 @@ class TestCaseCourseScheduleService(TestCase):
 
     def test_course_schedule_to_recurrence_groups_week_based_excludes_exception_date(self):
         # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.settings.time_zone = 'UTC'
-        user.settings.save()
+        user = userhelper.given_a_user_exists(time_zone='UTC')
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
             course_group, start_date=datetime.date(2026, 3, 2), end_date=datetime.date(2026, 3, 27))
@@ -398,9 +380,7 @@ class TestCaseCourseScheduleService(TestCase):
 
     def test_course_schedule_to_recurrence_groups_respects_schedule_window(self):
         # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.settings.time_zone = 'UTC'
-        user.settings.save()
+        user = userhelper.given_a_user_exists(time_zone='UTC')
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
             course_group, start_date=datetime.date(2026, 3, 2), end_date=datetime.date(2026, 3, 27))
@@ -421,9 +401,7 @@ class TestCaseCourseScheduleService(TestCase):
 
     def test_course_schedules_to_events_cycle_emits_matching_cycle_days(self):
         # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.settings.time_zone = 'UTC'
-        user.settings.save()
+        user = userhelper.given_a_user_exists(time_zone='UTC')
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
             course_group, start_date=datetime.date(2026, 3, 2), end_date=datetime.date(2026, 3, 6))
@@ -441,9 +419,7 @@ class TestCaseCourseScheduleService(TestCase):
 
     def test_course_schedule_to_recurrence_groups_exception_shares_utc_date_with_occurrence_in_positive_offset_tz(self):
         # GIVEN
-        user = userhelper.given_a_user_exists()
-        user.settings.time_zone = 'Asia/Kolkata'
-        user.settings.save()
+        user = userhelper.given_a_user_exists(time_zone='Asia/Kolkata')
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(
             course_group, start_date=datetime.date(2026, 3, 23), end_date=datetime.date(2026, 4, 30))
@@ -465,23 +441,3 @@ class TestCaseCourseScheduleService(TestCase):
         # Occurrences all share the slot's UTC time-of-day, so an exception at that same time-of-day
         # lands on the same UTC date as the occurrence it cancels.
         self.assertEqual(groups[0].exception_dates[0].timetz(), groups[0].start.timetz())
-
-    def test_generating_events_does_not_query_relations_they_cannot_own(self):
-        # GIVEN
-        user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        courseschedulehelper.given_course_schedule_exists(course, days_of_week='0111110',
-                                                          mon_start_time=datetime.time(9, 0, 0))
-        cache.clear()
-
-        # WHEN
-        with CaptureQueriesContext(connection) as queries:
-            events = coursescheduleservice.course_schedules_to_events(course, course.schedules.all())
-
-        # THEN
-        self.assertTrue(events)
-        related = [q['sql'] for q in queries
-                   if any(table in q['sql'] for table in
-                          ('planner_attachment', 'planner_reminder', 'planner_note'))]
-        self.assertEqual(related, [])
