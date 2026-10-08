@@ -22,6 +22,7 @@ from helium.feed.models import ExternalCalendar
 from helium.feed.tests.helpers import externalcalendarhelper
 from helium.planner.models import CourseGroup, Course, CourseSchedule, Category, MaterialGroup, Material, Event, \
     Homework, Reminder, Note
+from helium.importexport.tests.helpers import exampleschedulehelper
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, categoryhelper, \
     materialgrouphelper, materialhelper, eventhelper, homeworkhelper, attachmenthelper, reminderhelper
 
@@ -812,10 +813,10 @@ class TestCaseImportExportViews(APITestCase):
         course = Course.objects.for_course_group(course_group.pk)[1]
         category1 = Category.objects.for_course(course.pk)[2]
         category2 = Category.objects.for_course(course.pk)[4]
-        self.assertEqual(float(course_group.overall_grade), 87.7934)
-        self.assertEqual(float(course_group.trend), 0.0010061923076923659)
-        self.assertEqual(float(course.current_grade), 89.0833)
-        self.assertEqual(float(course.trend), 0.006485167832167846)
+        self.assertEqual(float(course_group.overall_grade), 88.035)
+        self.assertEqual(float(course_group.trend), 0.001242953846153782)
+        self.assertEqual(float(course.current_grade), 87.8286)
+        self.assertEqual(float(course.trend), 0.005750234265734315)
         self.assertEqual(float(category1.average_grade), 110)
         self.assertEqual(float(category1.grade_by_weight), 16.5)
         self.assertIsNone(category1.trend)
@@ -868,7 +869,8 @@ class TestCaseImportExportViews(APITestCase):
                          datetime.datetime(2026, 1, 7, 16, 0, tzinfo=datetime.timezone.utc))
 
     def _local_hours_after_example_import(self, time_zone):
-        userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone=time_zone)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone=time_zone)
+        exampleschedulehelper.given_example_import_allowed(user)
 
         self.client.post(reverse('importexport_import_exampleschedule'))
 
@@ -903,6 +905,7 @@ class TestCaseImportExportViews(APITestCase):
     def test_import_exampleschedule(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        exampleschedulehelper.given_example_import_allowed(user)
 
         # WHEN
         response = self.client.post(reverse('importexport_import_exampleschedule'))
@@ -946,8 +949,8 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(course_group.title, 'Fall Semester')
         self.assertEqual(course_group.start_date, first_monday_date)
         self.assertTrue(course_group.shown_on_calendar)
-        self.assertEqual(float(course_group.overall_grade), 87.7934)
-        self.assertAlmostEqual(course_group.trend, 0.0010061923076923659)
+        self.assertEqual(float(course_group.overall_grade), 88.035)
+        self.assertAlmostEqual(course_group.trend, 0.00124295384615381)
         self.assertTrue(course_group.example_schedule)
         self.assertEqual(course_group.user, user)
 
@@ -963,8 +966,8 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(float(creative_writing.credits), 3.0)
         self.assertEqual(creative_writing.color, '#bd42a4')
         self.assertFalse(creative_writing.is_online)
-        self.assertEqual(float(creative_writing.current_grade), 89.3269)
-        self.assertAlmostEqual(creative_writing.trend, -0.0023276428571428922)
+        self.assertEqual(float(creative_writing.current_grade), 89.95)
+        self.assertAlmostEqual(creative_writing.trend, -0.0004915000000000664)
         self.assertEqual(creative_writing.teacher_name, 'Dr. Joey Rubik')
         self.assertEqual(creative_writing.teacher_email, 'joey.rubik@university.edu')
         self.assertEqual(creative_writing.start_date, first_monday_date)
@@ -976,8 +979,8 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(programming.color, '#05cc90')
         self.assertEqual(programming.website, 'https://automatetheboringstuff.com')
         self.assertTrue(programming.is_online)
-        self.assertEqual(float(programming.current_grade), 89.0833)
-        self.assertAlmostEqual(programming.trend, 0.006485167832167846)
+        self.assertEqual(float(programming.current_grade), 87.8286)
+        self.assertAlmostEqual(programming.trend, 0.005750234265734248)
         self.assertEqual(programming.teacher_name, 'Dr. Alex Gallagher')
         self.assertEqual(programming.teacher_email, 'alex.gallagher@university.edu')
         self.assertEqual(programming.start_date, first_monday_date)
@@ -987,8 +990,8 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(float(psychology.credits), 4.0)
         self.assertEqual(psychology.color, '#3033cf')
         self.assertFalse(psychology.is_online)
-        self.assertEqual(float(psychology.current_grade), 84.97)
-        self.assertAlmostEqual(psychology.trend, 0.01880931428571422)
+        self.assertEqual(float(psychology.current_grade), 86.3264)
+        self.assertAlmostEqual(psychology.trend, 0.02126585714285706)
         self.assertEqual(psychology.teacher_name, 'Dr. Jess Otter')
         self.assertEqual(psychology.teacher_email, 'jess.otter@university.edu')
 
@@ -1292,9 +1295,18 @@ class TestCaseImportExportViews(APITestCase):
         user.settings.refresh_from_db()
         self.assertTrue(user.settings.show_getting_started)
 
+        # --- Import stamp ---
+        user.refresh_from_db()
+        self.assertIsNotNone(user.example_schedule_imported_at)
+        for model in (CourseGroup, Course, CourseSchedule, Category, MaterialGroup, Material, Event, Homework, Note):
+            for row in model.objects.for_user(user.pk):
+                self.assertLessEqual(row.updated_at, user.example_schedule_imported_at,
+                                     msg=f'{model.__name__} {row.pk} was written after the stamp')
+
     def test_reimport_exampleschedule_after_dismiss_all_does_not_touch_prior_import(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        exampleschedulehelper.given_example_import_allowed(user)
         first_response = self.client.post(reverse('importexport_import_exampleschedule'))
         self.assertEqual(first_response.status_code, status.HTTP_204_NO_CONTENT)
 
@@ -1329,6 +1341,7 @@ class TestCaseImportExportViews(APITestCase):
         }
 
         # WHEN
+        exampleschedulehelper.given_example_schedule_became_user_data(user)
         second_response = self.client.post(reverse('importexport_import_exampleschedule'))
 
         # THEN
@@ -1371,6 +1384,7 @@ class TestCaseImportExportViews(APITestCase):
     def test_reimport_exampleschedule_after_dismiss_all_succeeds_and_adds_second_group(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        exampleschedulehelper.given_example_import_allowed(user)
         first_response = self.client.post(reverse('importexport_import_exampleschedule'))
         self.assertEqual(first_response.status_code, status.HTTP_204_NO_CONTENT)
         first_course_group = CourseGroup.objects.get()
@@ -1381,6 +1395,7 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(dismiss_response.status_code, status.HTTP_204_NO_CONTENT)
 
         # WHEN
+        exampleschedulehelper.given_example_schedule_became_user_data(user)
         second_response = self.client.post(reverse('importexport_import_exampleschedule'))
 
         # THEN
@@ -2060,12 +2075,14 @@ class TestCaseImportExportViews(APITestCase):
 
     def test_reimport_exampleschedule_after_dismiss_all_still_rebases_the_new_schedule(self):
         # GIVEN
-        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        exampleschedulehelper.given_example_import_allowed(user)
         self.client.post(reverse('importexport_import_exampleschedule'))
         first_course_group = CourseGroup.objects.get()
         self.client.patch(reverse('planner_reminders_dismiss_all') + '?sent=true')
 
         # WHEN
+        exampleschedulehelper.given_example_schedule_became_user_data(user)
         response = self.client.post(reverse('importexport_import_exampleschedule'))
 
         # THEN

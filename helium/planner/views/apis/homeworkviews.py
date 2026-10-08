@@ -10,7 +10,7 @@ from rest_framework.response import Response
 
 from helium.common.permissions import IsOwner
 from helium.common.search import HeliumSearchFilter
-from helium.common.views.base import HeliumAPIView
+from helium.common.views.base import IF_MATCH_PARAMETER, HeliumAPIView, PreconditionMixin
 from helium.planner import permissions
 from helium.planner.filters import HomeworkFilter
 from helium.planner.models import Homework
@@ -40,7 +40,7 @@ class UserHomeworkApiListView(HeliumCalendarItemAPIView):
     ordering_fields = ('start', 'title', 'completed', 'priority', 'category__title', 'course__title',)
 
     def get_queryset(self):
-        if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
+        if self.has_request_user():
             user = self.request.user
             return Homework.objects.for_user(user.pk).select_related('category', 'course').prefetch_related('attachments', 'reminders', 'materials', 'notes_set')
         else:
@@ -72,7 +72,7 @@ class CourseGroupCourseHomeworkApiListView(HeliumCalendarItemAPIView, CreateMode
     search_description = 'Search by title, category title, and class title.'
 
     def get_queryset(self):
-        if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
+        if self.has_request_user():
             user = self.request.user
             return Homework.objects.for_user(user.pk).for_course(self.kwargs['course']).select_related('category', 'course').prefetch_related('attachments', 'reminders', 'materials', 'notes_set')
         else:
@@ -155,6 +155,8 @@ class CourseGroupCourseHomeworkApiListView(HeliumCalendarItemAPIView, CreateMode
         """
         Create a new homework instance for the given course.
         """
+        for course_id in permissions.requested_ids(request.data, 'course'):
+            permissions.check_course_permission(request.user.pk, course_id)
         category = request.data.get('category', None)
         if category:
             permissions.check_category_permission(request.user.pk, category)
@@ -179,12 +181,14 @@ class CourseGroupCourseHomeworkApiListView(HeliumCalendarItemAPIView, CreateMode
 @extend_schema(
     tags=['planner.homework']
 )
-class CourseGroupCourseHomeworkApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin):
+class CourseGroupCourseHomeworkApiDetailView(PreconditionMixin, HeliumAPIView, RetrieveModelMixin, UpdateModelMixin,
+                                             DestroyModelMixin):
     serializer_class = HomeworkSerializer
+    precondition_serializer_class = HomeworkExtendedSerializer
     permission_classes = (IsAuthenticated, IsOwner, IsCourseGroupOwner, IsCourseOwner)
 
     def get_queryset(self):
-        if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
+        if self.has_request_user():
             user = self.request.user
             return Homework.objects.for_user(user.pk).for_course(self.kwargs['course']).select_related('category', 'course').prefetch_related('attachments', 'reminders', 'materials', 'notes_set')
         else:
@@ -205,7 +209,8 @@ class CourseGroupCourseHomeworkApiDetailView(HeliumAPIView, RetrieveModelMixin, 
 
         return response
 
-    @extend_schema(summary='Update a Homework', responses={200: HomeworkExtendedSerializer})
+    @extend_schema(summary='Update a Homework', parameters=[IF_MATCH_PARAMETER],
+                   responses={200: HomeworkExtendedSerializer})
     def put(self, request, *args, **kwargs):
         """
         Update the given homework instance.
@@ -226,7 +231,8 @@ class CourseGroupCourseHomeworkApiDetailView(HeliumAPIView, RetrieveModelMixin, 
 
         return Response(HomeworkExtendedSerializer(serializer.instance).data)
 
-    @extend_schema(summary='Partially update a Homework', responses={200: HomeworkExtendedSerializer})
+    @extend_schema(summary='Partially update a Homework', parameters=[IF_MATCH_PARAMETER],
+                   responses={200: HomeworkExtendedSerializer})
     def patch(self, request, *args, **kwargs):
         """
         Update only the given attributes of the given homework instance.
@@ -250,6 +256,7 @@ class CourseGroupCourseHomeworkApiDetailView(HeliumAPIView, RetrieveModelMixin, 
 
     @extend_schema(
         summary='Delete a Homework',
+        parameters=[IF_MATCH_PARAMETER],
         tags=['planner.homework']
     )
     def delete(self, request, *args, **kwargs):
@@ -271,7 +278,7 @@ class CourseGroupCourseHomeworkApiCloneView(HeliumAPIView, RetrieveModelMixin):
     permission_classes = (IsAuthenticated, IsOwner, IsCourseGroupOwner, IsCourseOwner)
 
     def get_queryset(self):
-        if hasattr(self.request, 'user') and not getattr(self, "swagger_fake_view", False):
+        if self.has_request_user():
             user = self.request.user
             return Homework.objects.for_user(user.pk).for_course(self.kwargs['course'])
         else:

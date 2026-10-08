@@ -2,7 +2,7 @@
 Settings common to all deployment methods.
 """
 
-__version__ = "2.5.7"
+__version__ = "2.6.6"
 
 import json
 import os
@@ -149,6 +149,11 @@ REFRESH_TOKEN_PURGE_FREQUENCY_SEC = 60 * 60
 
 REMINDER_WATCHDOG_FREQUENCY_SEC = 60 * 60
 
+EXAMPLE_SCHEDULE_ADOPTION_AGE = timedelta(days=21)
+GETTING_STARTED_DAILY_WINDOW = timedelta(days=7)
+GETTING_STARTED_DAILY_GAP = timedelta(hours=20)
+GETTING_STARTED_WEEKLY_GAP = timedelta(days=7)
+
 FEED_MAX_CACHEABLE_SIZE = 3000000
 
 FEED_CACHE_TTL_SECONDS = 60 * 60 * 3
@@ -168,6 +173,8 @@ DB_INTEGRITY_RETRY_DELAY_SECS = 2
 
 # MySQL: 1213 = deadlock, 1205 = lock wait timeout
 DB_RETRYABLE_ERROR_CODES = (1213, 1205)
+
+DB_LOST_CONNECTION_ERROR_CODES = (2006, 2013, 2055, 4031)
 
 # Purge users that never finish setting up their account
 UNVERIFIED_USER_TTL_DAYS = 7
@@ -232,6 +239,7 @@ REST_FRAMEWORK = {
         'helium.auth.backends.JWTAuthentication',
         'knox.auth.TokenAuthentication',
     ),
+    'NUM_PROXIES': 1,
     'DEFAULT_THROTTLE_CLASSES': (
         'rest_framework.throttling.AnonRateThrottle',
         'rest_framework.throttling.UserRateThrottle',
@@ -651,6 +659,7 @@ CORS_ALLOW_HEADERS = default_headers + (
     'x-client-version',
     'x-client-platform',
     'x-request-id',
+    'if-match',
 )
 
 CORS_EXPOSE_HEADERS = ['x-request-id']
@@ -707,7 +716,9 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_ACCEPT_CONTENT = ['json']
 
-CELERY_RESULT_BACKEND = 'django-db'
+CELERY_RESULT_BACKEND = 'helium.common.resultbackend:ResilientDatabaseBackend'
+CELERY_RESULT_BACKEND_ALWAYS_RETRY = True
+CELERY_RESULT_BACKEND_MAX_RETRIES = 20
 CELERY_RESULT_EXTENDED = True
 CELERY_RESULT_EXPIRES = 3600 * 24 * 7
 

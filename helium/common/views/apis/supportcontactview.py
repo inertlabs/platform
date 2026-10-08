@@ -7,10 +7,15 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from helium.common.serializers.supportcontactserializer import SupportContactSerializer
-from helium.common.services.jsmservice import JsmRequestException, create_jsm_request
+from helium.common.services.jsmservice import (
+    JsmAttachmentException,
+    JsmRequestException,
+    create_jsm_request,
+    create_quarantined_jsm_request,
+)
 from helium.common.throttles import SupportContactThrottle
-from helium.common.utils import metricutils
-from helium.common.utils.commonutils import redact_email
+from helium.common.utils import metricutils, spamutils
+from helium.common.utils.commonutils import clear_ses_suppression_if_exists, redact_email
 from helium.common.views.base import HeliumAPIView
 
 logger = logging.getLogger(__name__)
@@ -28,16 +33,6 @@ class SupportContactView(HeliumAPIView):
     permission_classes = [AllowAny]
     throttle_classes = [SupportContactThrottle]
 
-    def _client_ip(self, request):
-        """
-        Resolve the submitter IP. Returns the first ``X-Forwarded-For`` hop when
-        present, otherwise the direct peer address.
-        """
-        forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
-        if forwarded:
-            return forwarded.split(',')[0].strip()
-        return request.META.get('REMOTE_ADDR')
-
     def post(self, request, *args, **kwargs):
         """
         Validate the submission and create a JSM service desk request on behalf
@@ -49,10 +44,18 @@ class SupportContactView(HeliumAPIView):
 
         if data.get('website'):
             logger.info(
-                f'support contact submission rejected (ip={self._client_ip(request)})'
+                f'support contact submission rejected (ip={SupportContactThrottle().get_ident(request)})'
             )
             metricutils.increment('action.support_contact.honeypot')
             return Response({'ok': True}, status=status.HTTP_200_OK)
+
+        spam_signals = spamutils.detect_solicitation(data['subject'], data['description'])
+        if spam_signals:
+            logger.info(
+                f'support contact from {redact_email(data["email"])} flagged as suspected spam '
+                f'(signals={",".join(spam_signals)})'
+            )
+            metricutils.increment('action.support_contact.suspected_spam')
 
         if settings.DISABLE_EMAILS:
             logger.warning(
@@ -60,14 +63,21 @@ class SupportContactView(HeliumAPIView):
             )
             return Response({'ok': True}, status=status.HTTP_200_OK)
 
+        clear_ses_suppression_if_exists(data['email'])
+
+        fields = {
+            'subject': data['subject'],
+            'category': data['category'],
+            'email': data['email'],
+            'description': data['description'],
+            'attachments': data.get('attachment', []),
+        }
+
         try:
-            create_jsm_request(
-                subject=data['subject'],
-                category=data['category'],
-                email=data['email'],
-                description=data['description'],
-                attachments=data.get('attachment', []),
-            )
+            if spam_signals:
+                self._quarantine(fields, spam_signals)
+            else:
+                create_jsm_request(**fields)
         except JsmRequestException:
             return Response(
                 {'detail': (
@@ -78,3 +88,14 @@ class SupportContactView(HeliumAPIView):
             )
 
         return Response({'ok': True}, status=status.HTTP_200_OK)
+
+    @staticmethod
+    def _quarantine(fields, spam_signals):
+        try:
+            create_quarantined_jsm_request(**fields, signals=spam_signals)
+        except JsmAttachmentException:
+            raise
+        except JsmRequestException:
+            logger.warning(f'Quarantine failed for support contact from {redact_email(fields["email"])}, '
+                           'falling back to a normal request')
+            create_jsm_request(**fields)
