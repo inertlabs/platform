@@ -1,7 +1,5 @@
 FROM ubuntu:24.04 AS build
 
-ARG ENVIRONMENT=prod
-
 RUN apt-get --fix-missing update
 RUN apt-get install -y git python3-virtualenv python3-pip python3-setuptools pkg-config default-libmysqlclient-dev
 
@@ -20,8 +18,6 @@ COPY requirements-deploy.txt .
 # usage of python will use the one installed in /venv
 RUN python3 -m virtualenv /venv
 RUN python -m pip install --no-cache-dir -r requirements.txt -r requirements-deploy.txt
-
-RUN if [[ "$ENVIRONMENT" == "*local*" ]] ; then RUN python -m pip install --no-cache-dir -r requirements-dev.txt; fi
 
 ######################################################################
 
@@ -77,7 +73,7 @@ COPY --from=build --chown=ubuntu:ubuntu /venv /venv
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "gunicorn conf.wsgi:application --bind 0.0.0.0:8000 --workers ${GUNICORN_WORKERS:-3} --threads ${GUNICORN_THREADS:-8} --timeout 60 --keep-alive 65 --preload --access-logfile - --error-logfile -"]
+CMD ["sh", "-c", "gunicorn conf.wsgi:application --bind 0.0.0.0:8000 --workers ${GUNICORN_WORKERS:-3} --threads ${GUNICORN_THREADS:-8} --timeout 60 --keep-alive 65 --preload --access-logfile - --access-logformat '\"%({x-forwarded-for}i)s\" (%(h)s) %(l)s %(u)s %(t)s \"%(r)s\" %(s)s %(b)s \"%(f)s\" \"%(a)s\"' --error-logfile -"]
 
 ######################################################################
 

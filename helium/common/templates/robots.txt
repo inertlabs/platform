@@ -1,6 +1,7 @@
 User-agent: *
-Allow: /docs/
-Allow: /schema/
+Allow: /$
+Allow: /docs
+Allow: /schema
 Allow: /sitemap.xml
 Disallow: /
 

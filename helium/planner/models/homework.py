@@ -11,10 +11,10 @@ from helium.planner.models.basecalendar import BaseCalendar
 class Homework(BaseCalendar):
     current_grade = models.CharField(
         help_text=(
-            'Fraction of points earned, `"numerator/denominator"` (e.g. `"25/30"`). '
-            '`"-1/100"` marks the assignment ungraded. Within-category weighting is handled by '
-            '`Category.weight`, not by per-assignment denominators. Pairs with `completed=true` to count '
-            'toward grade calc.'
+            'Fraction of points earned, `"earned/possible"` (e.g. `"25/30"`). `"-1/100"` marks the assignment '
+            'ungraded. A category\'s grade is its assignments\' total earned over total possible, so an assignment with '
+            'more possible points counts for more; `Category.weight` then weights each category in the class grade. '
+            'Pairs with `completed=true` to count toward grade calc.'
         ),
         max_length=255, validators=[validate_fraction])
 
@@ -23,8 +23,7 @@ class Homework(BaseCalendar):
             'Whether the homework has been completed. Once `completed=true` and '
             '`current_grade` holds a real fraction (e.g. `"25/30"` or `"0/100"`), the '
             'homework counts toward grade calc. For missed work: `completed=true`, '
-            '`current_grade="0/<possible>"`. See '
-            'https://www.heliumedu.com/support/grades-and-progress/setting-up-weighted-grading-assignment-categories.'
+            '`current_grade="0/<possible>"`.'
         ),
         default=False)
 
@@ -41,7 +40,7 @@ class Homework(BaseCalendar):
                                  related_name='homework', blank=True, null=True, default=None,
                                  on_delete=models.SET_NULL)
 
-    materials = models.ManyToManyField('Material', help_text='A list of resources with which to associate.',
+    resources = models.ManyToManyField('Resource', help_text='A list of resources with which to associate.',
                                        related_name='homework', blank=True, default=None)
 
     course = models.ForeignKey('Course', help_text='The course with which to associate.',

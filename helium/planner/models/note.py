@@ -50,7 +50,7 @@ class Note(BaseModel):
     )
 
     resources = models.ManyToManyField(
-        'Material',
+        'Resource',
         related_name='notes_set',
         blank=True,
         help_text='The resource with which to associate (if linked, mutually exclusive with `homework` and `events`).'
@@ -110,6 +110,13 @@ class Note(BaseModel):
             hw = hw_list[0]
             if hw.course:
                 return hw.course.color
+        return None
+
+    @property
+    def course_id(self) -> Optional[int]:
+        hw_list = self._get_cached_m2m('homework')
+        if hw_list:
+            return hw_list[0].course_id
         return None
 
     @property

@@ -2,7 +2,7 @@
 Settings common to all deployment methods.
 """
 
-__version__ = "2.6.6"
+__version__ = "2.7.40"
 
 import json
 import os
@@ -33,6 +33,7 @@ PROJECT_TAGLINE = 'Student Planner & Academic Calendar App'
 
 PROJECT_APP_HOST = config('PROJECT_FLUTTER_APP_HOST', 'http://localhost:8080' if 'local' in ENVIRONMENT else f'https://app.{ENVIRONMENT_PREFIX}heliumedu.com')
 PROJECT_API_HOST = config('PROJECT_API_HOST', 'http://localhost:8000' if 'local' in ENVIRONMENT else f'https://api.{ENVIRONMENT_PREFIX}heliumedu.com')
+PROJECT_CONNECTOR_HOST = config('PROJECT_CONNECTOR_HOST', 'http://localhost:8001' if 'local' in ENVIRONMENT else f'https://mcp.{ENVIRONMENT_PREFIX}heliumedu.com')
 DOCS_API_HOST = PROJECT_API_HOST if 'local' not in ENVIRONMENT else 'https://api.heliumedu.com'
 
 # Version information
@@ -96,6 +97,7 @@ INSTALLED_APPS = (
     'rest_framework',
     'rest_framework_simplejwt.token_blacklist',
     'knox',
+    'oauth2_provider',
     'drf_spectacular',
     'django_filters',
     'django_celery_results',
@@ -110,6 +112,7 @@ INSTALLED_APPS = (
 MIDDLEWARE = (
     'django.middleware.security.SecurityMiddleware',
     'helium.common.middleware.requestid.RequestIDMiddleware',
+    'helium.common.middleware.muppets.MuppetsMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -167,6 +170,9 @@ FEED_CONSECUTIVE_FAILURE_THRESHOLD = 10
 # aggregation query load from high-frequency pollers (e.g. iOS Calendar).
 FEED_ICS_MAX_AGE_SECONDS = 60 * 15
 
+# How long each day's set of fetched private feeds is kept for usage metrics (about six months)
+FEED_FETCH_SET_TTL_SECONDS = 86400 * 181
+
 DB_INTEGRITY_RETRIES = 2
 
 DB_INTEGRITY_RETRY_DELAY_SECS = 2
@@ -183,12 +189,19 @@ UNVERIFIED_USER_TTL_DAYS = 7
 # registration on launch, so this is the window since a device last opened the app.
 PUSH_TOKEN_TTL_DAYS = 90
 
+# Keep only a user's most recently registered push tokens. Each sign-in from a fresh browser profile (e.g. a shared lab
+# computer) registers a new one, so this is generous enough that a personal device is not displaced between app opens.
+MAX_PUSH_TOKENS_PER_USER = 25
+
 # Dormant user purge settings
 PROCESS_DORMANT_USERS_FREQUENCY_SEC = 60 * 60
 DORMANT_USER_THRESHOLD_YEARS = 2
 DORMANT_USER_WARNING_DAYS = [30, 14, 7, 1]
 # Set to 0 to pause dormant email warnings / account deletions
 DORMANT_USER_PURGE_MAX_PER_RUN = 50
+
+# Tenure milestones for cumulative user metrics; the smallest defines "tourists"
+USER_TENURE_MILESTONE_DAYS = (7, 30, 90)
 
 # App store review prompt settings
 REVIEW_PROMPT_INITIAL_DELAY_DAYS = 21
@@ -213,7 +226,7 @@ LOGOUT_REDIRECT_URL = '/admin/'
 ROOT_URLCONF = 'conf.urls'
 WSGI_APPLICATION = 'conf.wsgi.application'
 
-SUPPORT_URL = f"https://www.{ENVIRONMENT_PREFIX}heliumedu.com/support" if 'local' not in ENVIRONMENT else "https://www.heliumedu.com/support"
+SUPPORT_URL = f"https://www.{ENVIRONMENT_PREFIX}heliumedu.com/support/" if 'local' not in ENVIRONMENT else "https://www.heliumedu.com/support/"
 STATUS_URL = f"https://status.{ENVIRONMENT_PREFIX}heliumedu.com" if 'local' not in ENVIRONMENT else f"{PROJECT_API_HOST}/status"
 
 # Healthcheck
@@ -238,24 +251,24 @@ REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'helium.auth.backends.JWTAuthentication',
         'knox.auth.TokenAuthentication',
+        'helium.auth.backends.OAuth2Authentication',
     ),
     'NUM_PROXIES': 1,
     'DEFAULT_THROTTLE_CLASSES': (
-        'rest_framework.throttling.AnonRateThrottle',
-        'rest_framework.throttling.UserRateThrottle',
+        'helium.common.throttles.AnonThrottle',
+        'helium.common.throttles.UserThrottle',
     ),
     'DEFAULT_THROTTLE_RATES': {
-        'anon': '10/min',
+        'anon': '100/min',
         'user': '130/min',
-        'user_token': '5/hour',
-        'ses_webhook': '60/min',
-        'delete_inactive': '1/min',
-        'support_contact': '5/hour',
-        'forgot_password_email': '1/min',
-        'resend_verification_email': '1/min',
+        'account': '5/min',
+        'account_total': '20/min',
+        'email': '1/min',
+        'support': '30/hour',
+        'credential': '5/hour',
     },
     'DEFAULT_FILTER_BACKENDS': ('django_filters.rest_framework.DjangoFilterBackend', 'helium.common.search.HeliumSearchFilter',),
-    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_SCHEMA_CLASS': 'helium.common.utils.openapiutils.HeliumAutoSchema',
     'DEFAULT_PAGINATION_CLASS': 'helium.common.pagination.DefaultPageNumberPagination',
 }
 
@@ -266,11 +279,6 @@ REFRESH_TOKEN_TTL_DAYS = 14
 # force the user to update. Defaults permissively, config-driven, update in
 # Terraform code (never here) when it needs to be changed.
 MINIMUM_SUPPORTED_VERSION = config('PLATFORM_MINIMUM_SUPPORTED_VERSION', '0.0.0')
-
-ADVANCED_SCHEDULES_MIN_VERSION = '3.8.0'
-
-#: Legacy 'default_view' downgrade, can be removed once all clients are reporting >= 3.10.0.
-THREE_DAY_VIEW_MIN_VERSION = '3.10.0'
 
 if ACCESS_TOKEN_TTL_MINUTES < 3:
     raise ImproperlyConfigured("ACCESS_TOKEN_TTL_MINUTES cannot be less than 3")
@@ -294,6 +302,42 @@ REST_KNOX = {
     'AUTH_HEADER_PREFIX': 'Token',
 }
 
+# OAuth grants let a connector (an MCP server) act for a user who consented, with scopes
+# that only reach the endpoints in `OAUTH_SCOPE_ENDPOINTS` (see `helium.auth.services.oauthservice`).
+OAUTH_CONNECTOR_RESOURCES = (f'{PROJECT_CONNECTOR_HOST}/mcp',)
+
+# How long a consent screen stays tied to the user it was shown to; only that user can approve it meanwhile
+OAUTH_CONSENT_TTL_SECONDS = 60 * 60
+
+OAUTH2_PROVIDER = {
+    'SCOPES': {
+        'planner:read': 'Read your assignments, events, notes, classes, resources, and grades',
+        'planner:import': 'Import new terms and classes with their assignments, events, and class schedules',
+    },
+    'DEFAULT_SCOPES': ['planner:read'],
+    'AUTHORIZATION_CODE_EXPIRE_SECONDS': 60,
+    'ACCESS_TOKEN_EXPIRE_SECONDS': 60 * 60,
+    'REFRESH_TOKEN_EXPIRE_SECONDS': 60 * 60 * 24 * 90,
+    'ROTATE_REFRESH_TOKEN': True,
+    'REFRESH_TOKEN_GRACE_PERIOD_SECONDS': BLACKLIST_REFRESH_TOKEN_DELAY_SECS,
+    'REFRESH_TOKEN_REUSE_PROTECTION': True,
+    'PKCE_REQUIRED': True,
+    'ALLOW_LOCALHOST_LOOPBACK': True,
+    'COMPLIANT_BCP_RFC9700_IMPLICIT_GRANT': True,
+    'COMPLIANT_BCP_RFC9700_PASSWORD_GRANT': True,
+    'COMPLIANT_BCP_RFC9700_PKCE_METHOD': True,
+    'COMPLIANT_BCP_RFC9700_AUTHZ_RESPONSE_ISS': True,
+    'OAUTH2_RESPONSE_TYPES_SUPPORTED': ['code'],
+    'OAUTH2_GRANT_TYPES_SUPPORTED': ['authorization_code', 'refresh_token'],
+    'OAUTH2_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED': ['none'],
+    'OIDC_ISS_ENDPOINT': PROJECT_API_HOST,
+    'CIMD_ENABLED': True,
+    'CIMD_METADATA_FETCHER': 'helium.auth.services.oauthservice.HeliumCIMDMetadataFetcher',
+    'CIMD_REGISTRATION_PERMISSION_CLASSES': ('oauth2_provider.cimd.HostAllowlistCIMDPermission',),
+    'CIMD_ALLOWED_HOSTS': [host for host in config('PLATFORM_OAUTH_CIMD_ALLOWED_HOSTS', '').split(',') if host],
+    'RESOURCE_SERVER_TOKEN_RESOURCE_VALIDATOR': 'helium.auth.services.oauthservice.allows_helium_resource',
+}
+
 
 SPECTACULAR_SETTINGS = {
     'TITLE': f"{PROJECT_NAME} API Documentation",
@@ -307,14 +351,18 @@ SPECTACULAR_SETTINGS = {
         "calendar feeds (Google Calendar, Apple Calendar, Outlook, etc.), private iCal "
         "subscription feeds, and full account import/export.\n\n"
         "## Authentication\n\n"
-        "Two flows are supported:\n\n"
+        "Three flows are supported:\n\n"
         "- **API token**: POST `/auth/api-token/` with a JWT to generate a long-lived token "
         "(plaintext, returned once). Use `Authorization: Token <api_token>`; POST again to "
-        "rotate, `DELETE` to revoke.\n"
+        "rotate, `DELETE` to revoke. Changing or resetting the password also revokes it.\n"
         "- **JWT**: POST `{\"email\": \"...\", \"password\": \"...\"}` to `/auth/token/` for an "
         "`access`/`refresh` pair. Use `Authorization: Bearer <jwt_token>`; rotate via "
         "`/auth/token/refresh/`. Lifetimes are published by `GET /info/` as "
-        "`access_token_lifetime_minutes` and `refresh_token_lifetime_days`.\n\n"
+        "`access_token_lifetime_minutes` and `refresh_token_lifetime_days`.\n"
+        "- **Connector** (OAuth 2.0, for an MCP server acting for a user): authorization code "
+        "with PKCE `S256`; discover the endpoints at `/.well-known/oauth-authorization-server`. Scope "
+        "`planner:read` reaches the planner reads and `planner:import` the bulk import. Connector requests "
+        "share the user's rate limit.\n\n"
         "## Rate Limits\n\n"
         "Requests are limited per client:\n\n"
         "| Authentication | Limit |\n"
@@ -331,7 +379,7 @@ SPECTACULAR_SETTINGS = {
         "- `page`: 1-based page number.\n"
         "- `page_size`: items per page (max 100).\n\n"
         "## Vocabulary (wire format vs. user-facing terms)\n\n"
-        f"The wire format keeps some legacy names that differ from what users see in the "
+        f"The wire format uses some names that differ from what users see in the "
         f"{PROJECT_NAME} App. Each wire name (used in API paths and JSON keys) below "
         f"corresponds to the term displayed in the app.\n\n"
         '<table>\n'
@@ -346,7 +394,7 @@ SPECTACULAR_SETTINGS = {
         "Integrations that surface these to end users should use the user-facing terms "
         f"to match the {PROJECT_NAME} App.\n\n"
         "## Importing a schedule from a syllabus\n\n"
-        f"Helium's Support Portal documents an [LLM-assisted workflow for importing a syllabus into a schedule]({SUPPORT_URL}/getting-started/where-to-start-with-helium#import-a-whole-syllabus-with-ai) using this endpoint.\n\n"
+        f"Helium's Support Portal documents an [LLM-assisted workflow for importing a syllabus into a schedule]({SUPPORT_URL}getting-started/where-to-start-with-helium/#use-ai-as-a-scheduling-assistant) using this endpoint.\n\n"
         "GET `/auth/user/` first and read `settings.time_zone` (an IANA name like "
         "`America/Los_Angeles`); every `start` / `end` you send needs an offset consistent with "
         "that zone.\n\n"
@@ -359,16 +407,17 @@ SPECTACULAR_SETTINGS = {
         "- One atomic call, no token-expiry exposure mid-import.\n"
         "- Predictable shape — every relationship is expressed as an integer `id` within the same "
         "file, so there is no GET-then-POST dance.\n"
-        "- Forward-compatibility shims (e.g. legacy reminder types) are applied in one place.\n\n"
+        "- `?dry_run=true` checks a file without saving anything; a real import returns the `ids` it "
+        "assigned.\n\n"
         "The `Export` schema in this document is the canonical bulk-import target — its keys "
         "(`course_groups`, `courses`, `course_schedules`, `categories`, `homework`, `events`, "
         "`reminders`, `notes`, `resources`, `resource_groups`, `external_calendars`) and per-row "
         "fields are exactly what the importer accepts. See the `bulk_syllabus_import` example on "
         "the `/importexport/import/` operation for a trimmed payload.\n\n"
-        "A separate `POST /importexport/import/ics/` endpoint accepts a raw `.ics` calendar and "
-        "creates ungraded, uncategorized items under a single target — no categories, weights, "
-        "schedules, or credits. It is **not** the syllabus-import path; always produce the JSON "
-        "bulk import above.\n\n"
+        "A separate `POST /importexport/import/ics/` endpoint imports a raw `.ics` calendar (e.g. a "
+        "professor's assignment schedule) into a single class or as Events — no categories, weights, "
+        "schedules, or credits. It complements the syllabus-import path but is **not** it; always "
+        "produce the JSON bulk import above for the term.\n\n"
         "Each `CourseSchedule` has 14 day-time fields (`sun_start_time`, `sun_end_time`, ... "
         "`sat_end_time`). Omitted day-times default to `12:00:00`, which may collide with real "
         "classes. **Send `00:00:00` for off-days** to make the schedule unambiguous.\n\n"
@@ -410,8 +459,9 @@ SPECTACULAR_SETTINGS = {
         "- **Off-day times default to `12:00:00`.** Send `00:00:00` for both `_start_time` and "
         "`_end_time` on every day a class does NOT meet, so the off-day is unambiguous. Omitted "
         "day-times default to `12:00:00`, which collides with real classes meeting at noon.\n"
-        "- **No recurrence on Homework or Events.** A weekly problem set across a 15-week term must be "
-        "15 separate Homework rows; a weekly office-hour Event likewise. Three ways to handle this:\n"
+        "- **No recurrence on Homework.** A weekly problem set across a 15-week term must be 15 separate "
+        "Homework rows. Events support `recurrence_rule`, but recurring events are read-only in the app, so "
+        "prefer one Event per occurrence. Three ways to handle this:\n"
         "  1. Enumerate the rows up front and POST each one.\n"
         "  2. Use the bulk-import path — one JSON file, one call (more efficient for large batches).\n"
         "  3. Create a canonical row and use the clone endpoints "
@@ -447,9 +497,6 @@ SPECTACULAR_SETTINGS = {
     'COMPONENT_SPLIT_REQUEST': True,
     'COMPONENT_NO_READ_ONLY_REQUIRED': True,
     'ENUM_GENERATE_CHOICE_DESCRIPTION': False,
-    'PREPROCESSING_HOOKS': [
-        'helium.common.utils.openapiutils.exclude_legacy_paths',
-    ],
     'POSTPROCESSING_HOOKS': [
         'drf_spectacular.hooks.postprocess_schema_enums',
         'helium.common.utils.openapiutils.collapse_nullable_enums',
@@ -462,8 +509,7 @@ SPECTACULAR_SETTINGS = {
     'ENUM_NAME_OVERRIDES': {
         'ReminderOffsetTypeEnum': enums.REMINDER_OFFSET_TYPE_CHOICES,
         'ReminderTypeEnum': enums.REMINDER_TYPE_CHOICES,
-        #: Once all backend code has been factored from Material terminology to Resource terminology, including data model changes and migrations, this line can be removed.
-        'ResourceStatusEnum': enums.MATERIAL_STATUS_CHOICES,
+        'ResourceStatusEnum': enums.RESOURCE_STATUS_CHOICES,
         'ConditionEnum': enums.CONDITION_CHOICES,
         'CourseScheduleTemplateEnum': enums.SCHEDULE_TEMPLATE_CHOICES,
         'CourseTemplateEnum': enums.CATEGORY_TEMPLATE_CHOICES,
@@ -476,14 +522,26 @@ SPECTACULAR_SETTINGS = {
         'SetupStateEnum': enums.SETUP_STATE_CHOICES,
         'CalendarItemTypeEnum': enums.CALENDAR_ITEM_TYPE_CHOICES,
     },
+    'OAUTH2_FLOWS': ['authorizationCode'],
+    'OAUTH2_AUTHORIZATION_URL': f'{PROJECT_APP_HOST}/connect',
+    'OAUTH2_TOKEN_URL': f'{PROJECT_API_HOST}/auth/oauth/token/',
+    'OAUTH2_REFRESH_URL': f'{PROJECT_API_HOST}/auth/oauth/token/',
     'TAGS': [
+        {
+            'name': 'auth.oauth',
+            'description': (
+                'Let an app act for a user, with access the user approves on Helium\'s consent page (`/connect`) '
+                'and can revoke. Clients discover the authorization server at '
+                '`/.well-known/oauth-authorization-server`.'
+            ),
+        },
         {
             'name': 'planner.homework',
             'description': (
                 'Graded calendar items — assignments, quizzes, exams. Tied to a class and '
                 'a category; `current_grade` rolls up into class and class-group grades. '
                 'Ungraded calendar items live under `Event`. See '
-                f'[this article]({SUPPORT_URL}/grades-and-progress/setting-up-weighted-grading-assignment-categories) for more info on grading.'
+                f'[this article]({SUPPORT_URL}grades-and-progress/setting-up-weighted-grading-assignment-categories/) for more info on grading.'
             ),
         },
         {
@@ -491,7 +549,7 @@ SPECTACULAR_SETTINGS = {
             'description': (
                 'Ungraded calendar items not tied to a class. Anything graded '
                 '(assignments, quizzes, exams) lives under `Homework`. See '
-                f'[this article]({SUPPORT_URL}/grades-and-progress/how-helium-calculates-your-grades).'
+                f'[this article]({SUPPORT_URL}grades-and-progress/how-helium-calculates-your-grades/).'
             ),
         },
     ],
@@ -662,7 +720,7 @@ CORS_ALLOW_HEADERS = default_headers + (
     'if-match',
 )
 
-CORS_EXPOSE_HEADERS = ['x-request-id']
+CORS_EXPOSE_HEADERS = ['x-request-id', 'retry-after']
 
 if 'prod' not in ENVIRONMENT:
     CSRF_TRUSTED_ORIGINS += [
@@ -754,6 +812,10 @@ PIPELINE = {
 # Metrics
 
 DATADOG_STATSD_HOST = config('PROJECT_DATADOG_STATSD_HOST', 'localhost')
+
+CLOUDWATCH_METRICS_ENABLED = False
+
+CLOUDWATCH_METRICS_NAMESPACE = f'Helium/{ENVIRONMENT}'
 
 CLIENT_PLATFORM_HEADER = 'X-Client-Platform'
 

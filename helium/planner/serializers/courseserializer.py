@@ -6,8 +6,9 @@ from rest_framework import serializers
 
 from helium.common import enums
 from helium.common.serializers.validation import validate_date_range_and_exceptions
+from helium.common.utils.openapiutils import support_article_url
 from helium.planner.models import Course, CourseGroup
-from helium.planner.serializers.coursescheduleserializer import CourseScheduleSerializer, get_gated_schedules
+from helium.planner.serializers.coursescheduleserializer import CourseScheduleSerializer
 from helium.planner.services import categoryservice
 
 logger = logging.getLogger(__name__)
@@ -48,11 +49,10 @@ class CourseSerializer(serializers.ModelSerializer):
             'teacher_email', 'start_date', 'end_date', 'exceptions', 'schedules', 'template', 'course_group',
             'created_at', 'updated_at',
             # Property fields (which should also be declared as read-only)
-            'num_days', 'num_days_completed', 'has_weighted_grading', 'num_homework', 'num_homework_completed',
-            'num_homework_graded',)
-        read_only_fields = (
-            'course_group', 'current_grade', 'trend', 'created_at', 'updated_at', 'num_days', 'num_days_completed',
             'has_weighted_grading', 'num_homework', 'num_homework_completed', 'num_homework_graded',)
+        read_only_fields = (
+            'course_group', 'current_grade', 'trend', 'created_at', 'updated_at', 'has_weighted_grading',
+            'num_homework', 'num_homework_completed', 'num_homework_graded',)
 
     def create(self, validated_data):
         # `None` means the field was omitted; a provided template can be `0` (a falsy enum value), so
@@ -75,8 +75,7 @@ class CourseSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(CourseScheduleSerializer(many=True))
     def get_schedules(self, obj):
-        schedules = list(get_gated_schedules(sorted(obj.schedules.all(), key=lambda schedule: schedule.id),
-                                             self.context.get('request')))
+        schedules = sorted(obj.schedules.all(), key=lambda schedule: schedule.id)
 
         # These schedules belong to `obj`, so hand each its already-loaded parent course rather than
         # letting `recurrence_groups` re-fetch course/course group/owner settings per schedule.
@@ -105,7 +104,7 @@ class CourseSerializer(serializers.ModelSerializer):
             '`true` = weighted grading (any category has `weight > 0`); '
             '`false` = points-based grading (a simple `earned/possible` average across '
             'all assignments). Both are valid grading modes. See '
-            'https://www.heliumedu.com/support/grades-and-progress/setting-up-weighted-grading-assignment-categories'
+            f"{support_article_url('grades-and-progress/setting-up-weighted-grading-assignment-categories')}"
         )))
     def get_has_weighted_grading(self, obj) -> bool:
         # Use annotated value if available, otherwise default to False

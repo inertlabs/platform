@@ -8,7 +8,7 @@ from helium.common import enums
 from helium.common.serializers.fields import ExceptionDatesField, TzAwareDateTimeField
 from helium.common.serializers.validation import validate_start_before_end
 from helium.common.utils.validators import (
-    infer_byday_for_weekly_rrule,
+    normalize_recurrence_rule_for_user,
     validate_hex_color,
     validate_recurrence_rule,
 )
@@ -19,9 +19,6 @@ from helium.planner.serializers.reminderserializer import ReminderSerializer
 logger = logging.getLogger(__name__)
 
 
-#: Permanently excluded: `comments` is only populated on the synthesised external calendar and
-#: course schedule events that inherit this serializer, never on a stored Event.
-@extend_schema_serializer(exclude_fields=('comments',))
 class EventSerializer(serializers.ModelSerializer):
     serializer_field_mapping = {
         **serializers.ModelSerializer.serializer_field_mapping,
@@ -38,7 +35,7 @@ class EventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Event
         fields = (
-            'id', 'title', 'all_day', 'show_end_time', 'start', 'end', 'priority', 'url', 'comments',
+            'id', 'title', 'all_day', 'show_end_time', 'start', 'end', 'priority', 'url',
             'owner_id',
             'color', 'location', 'attachments', 'reminders', 'notes', 'user',
             'recurrence_rule', 'exception_dates', 'created_at', 'updated_at',
@@ -51,22 +48,32 @@ class EventSerializer(serializers.ModelSerializer):
         }
 
     def validate(self, attrs):
-        start = validate_start_before_end(attrs, self.instance)
-
-        if 'recurrence_rule' in attrs and attrs['recurrence_rule'] and start:
-            attrs['recurrence_rule'] = infer_byday_for_weekly_rrule(attrs['recurrence_rule'], start)
+        validate_start_before_end(attrs, self.instance)
 
         return attrs
 
+    def create(self, validated_data):
+        if 'recurrence_rule' in validated_data:
+            validated_data['recurrence_rule'] = normalize_recurrence_rule_for_user(
+                validated_data['recurrence_rule'], validated_data.get('start'), validated_data['user'])
 
-#: Permanently excluded: `comments` is only populated on the synthesised external calendar and
-#: course schedule events that inherit this serializer, never on a stored Event.
-@extend_schema_serializer(exclude_fields=('comments',))
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        if 'recurrence_rule' in validated_data:
+            validated_data['recurrence_rule'] = normalize_recurrence_rule_for_user(
+                validated_data['recurrence_rule'], validated_data.get('start', instance.start), instance.user)
+
+        return super().update(instance, validated_data)
+
+
 class EventExtendedSerializer(EventSerializer):
     attachments = AttachmentSerializer(many=True)
 
     reminders = ReminderSerializer(many=True)
 
+
+@extend_schema_serializer(exclude_fields=('comments',))
 class GeneratedEventSerializer(EventSerializer):
     """
     An event generated on the fly rather than stored, which owns none of the relations a
@@ -80,6 +87,10 @@ class GeneratedEventSerializer(EventSerializer):
     attachments = serializers.SerializerMethodField()
     reminders = serializers.SerializerMethodField()
     notes = serializers.SerializerMethodField()
+    comments = serializers.CharField(read_only=True)
+
+    class Meta(EventSerializer.Meta):
+        fields = EventSerializer.Meta.fields + ('comments',)
 
     def get_attachments(self, obj) -> list:
         return []

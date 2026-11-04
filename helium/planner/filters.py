@@ -5,7 +5,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from helium.common.utils.commonutils import split_csv
-from helium.planner.models import CourseGroup, Course, CourseSchedule, Event, Homework, Reminder, Category, Material, MaterialGroup, Attachment, Note
+from helium.planner.models import CourseGroup, Course, CourseSchedule, Event, Homework, Reminder, Category, Resource, ResourceGroup, Attachment, Note
 
 logger = logging.getLogger(__name__)
 
@@ -123,9 +123,6 @@ class CategoryFilter(django_filters.FilterSet):
 
 
 class ReminderFilter(django_filters.FilterSet):
-    #: Legacy parameter, can be removed once all clients are reporting >= 3.9.0.
-    title = django_filters.CharFilter(field_name='message', lookup_expr='exact')
-
     class Meta:
         model = Reminder
         fields = {
@@ -141,9 +138,9 @@ class ReminderFilter(django_filters.FilterSet):
         }
 
 
-class MaterialGroupFilter(django_filters.FilterSet):
+class ResourceGroupFilter(django_filters.FilterSet):
     class Meta:
-        model = MaterialGroup
+        model = ResourceGroup
         fields = {
             'id': ['exact'],
             'shown_on_calendar': ['exact'],
@@ -152,14 +149,14 @@ class MaterialGroupFilter(django_filters.FilterSet):
         }
 
 
-class MaterialFilter(django_filters.FilterSet):
+class ResourceFilter(django_filters.FilterSet):
     shown_on_calendar = django_filters.BooleanFilter(
         method='filter_shown_on_calendar',
         help_text="Restrict to resources whose parent resource group is visible on the user's calendar.",
     )
 
     class Meta:
-        model = Material
+        model = Resource
         fields = {
             'id': ['exact'],
             'title': ['exact'],
@@ -167,7 +164,7 @@ class MaterialFilter(django_filters.FilterSet):
         }
 
     def filter_shown_on_calendar(self, queryset, name, value):
-        return queryset.filter(material_group__shown_on_calendar=value)
+        return queryset.filter(resource_group__shown_on_calendar=value)
 
 
 class CourseScheduleFilter(django_filters.FilterSet):
@@ -220,6 +217,10 @@ class NoteFilter(django_filters.FilterSet):
                                         help_text='Filter to the note linked to this event ID.')
     resource = django_filters.NumberFilter(field_name='resources__id',
                                            help_text='Filter to the note linked to this resource ID.')
+    course = django_filters.NumberFilter(
+        method='filter_course',
+        help_text='Filter to notes linked to this course ID\'s homework or resources.',
+    )
 
     class Meta:
         model = Note
@@ -256,9 +257,12 @@ class NoteFilter(django_filters.FilterSet):
             resources__isnull=True
         )
 
+    def filter_course(self, queryset, name, value):
+        return queryset.filter(Q(homework__course__id=value) | Q(resources__courses__id=value)).distinct()
+
     def filter_shown_on_calendar(self, queryset, name, value):
         has_matching_homework = Q(homework__course__course_group__shown_on_calendar=value)
-        has_matching_resource = Q(resources__material_group__shown_on_calendar=value)
+        has_matching_resource = Q(resources__resource_group__shown_on_calendar=value)
         no_group = Q(homework__isnull=True, resources__isnull=True)
 
         return queryset.filter(has_matching_homework | has_matching_resource | no_group).distinct()

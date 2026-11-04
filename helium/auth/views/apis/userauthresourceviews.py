@@ -12,8 +12,7 @@ from helium.auth.serializers.userserializer import UserSerializer, UserCreateSer
     UserForgotConfirmSerializer
 from helium.auth.serializers.usersettingsserializer import UserSettingsSerializer
 from helium.auth.services import authservice
-from helium.common.throttles import ForgotPasswordEmailThrottle, ResendVerificationEmailThrottle
-from helium.common.utils.versionutils import client_version_gte
+from helium.common.throttles import AccountThrottle, AccountTotalThrottle, AnonThrottle, EmailThrottle
 from helium.common.views.base import HeliumAPIView
 
 logger = logging.getLogger(__name__)
@@ -24,6 +23,7 @@ logger = logging.getLogger(__name__)
 )
 class UserRegisterResourceView(GenericViewSet, HeliumAPIView, CreateModelMixin):
     serializer_class = UserSerializer
+    throttle_classes = [AnonThrottle, EmailThrottle]
 
     @extend_schema(
         operation_id='register',
@@ -40,8 +40,7 @@ class UserRegisterResourceView(GenericViewSet, HeliumAPIView, CreateModelMixin):
         Register a new user. The account starts with `settings.setup_state` pending and no example
         schedule; the Helium app calls `POST /auth/user/setup/` while provisioning the new user after
         registration. An integration that registers accounts itself can call that endpoint, or skip it
-        to leave the account empty. Until legacy clients are retired, a request without an
-        `X-Client-Version` header has setup started for it at registration.
+        to leave the account empty.
         """
         response = self.create(request, *args, **kwargs)
 
@@ -53,10 +52,6 @@ class UserRegisterResourceView(GenericViewSet, HeliumAPIView, CreateModelMixin):
 
             response.data['settings'] = serializer.data
 
-        #: Legacy behavior, can be removed once all clients are reporting >= 3.9.5.
-        if not client_version_gte(request, '3.9.5'):
-            authservice.start_setup(get_user_model().objects.get(pk=response.data['id']))
-
         logger.info(f"User {response.data['id']} created")
 
         return response
@@ -67,6 +62,7 @@ class UserRegisterResourceView(GenericViewSet, HeliumAPIView, CreateModelMixin):
 )
 class UserVerifyResourceView(ViewSet, HeliumAPIView):
     serializer_class = TokenResponseFieldsMixin
+    throttle_classes = [AnonThrottle, AccountThrottle, AccountTotalThrottle]
 
     @extend_schema(
         operation_id='verify_email',
@@ -96,7 +92,7 @@ class UserVerifyResourceView(ViewSet, HeliumAPIView):
 )
 class UserResendVerificationResourceView(ViewSet, HeliumAPIView):
     serializer_class = UserSerializer
-    throttle_classes = [ResendVerificationEmailThrottle]
+    throttle_classes = [AnonThrottle, EmailThrottle]
 
     @extend_schema(
         operation_id='resend_verification_email',
@@ -126,7 +122,7 @@ class UserResendVerificationResourceView(ViewSet, HeliumAPIView):
 @extend_schema(tags=['auth.password-reset'])
 class UserForgotResourceView(ViewSet, HeliumAPIView):
     serializer_class = UserSerializer
-    throttle_classes = [ForgotPasswordEmailThrottle]
+    throttle_classes = [AnonThrottle, EmailThrottle]
 
     @extend_schema(
         operation_id='forgot_password',

@@ -61,7 +61,6 @@ class TestCaseEventViews(APITestCase):
             'start': '2014-05-08T12:00:00Z',
             'end': '2014-05-08T14:00:00Z',
             'priority': 75,
-            'comments': 'some comment',
             'owner_id': '12345',
             # Read-only fields, unused in the POST but used in the validation of this dict afterward
             'user': user.pk
@@ -80,8 +79,7 @@ class TestCaseEventViews(APITestCase):
     def test_clone_event_copies_fields_and_reminders(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
-        source = eventhelper.given_event_exists(user, title='Lunch with Pat',
-                                                comments='Brought up the syllabus')
+        source = eventhelper.given_event_exists(user, title='Lunch with Pat')
         reminderhelper.given_reminder_exists(user, message='30 min before', offset=30,
                                              offset_type=enums.MINUTES, type=enums.PUSH, event=source)
 
@@ -99,7 +97,6 @@ class TestCaseEventViews(APITestCase):
         self.assertEqual(clone.start, source.start)
         self.assertEqual(clone.end, source.end)
         self.assertEqual(clone.user_id, user.pk)
-        self.assertEqual(clone.comments, '')
 
         cloned_reminder = clone.reminders.get()
         self.assertEqual(cloned_reminder.offset, 30)
@@ -151,7 +148,6 @@ class TestCaseEventViews(APITestCase):
             'start': '2014-05-08T12:00:00-0500',
             'end': '2014-05-08T14:00:00-0500',
             'priority': 75,
-            'comments': 'some comment',
             # Read-only fields, unused in the POST but used in the validation of this dict afterward
             'user': user.pk
         }
@@ -178,7 +174,6 @@ class TestCaseEventViews(APITestCase):
             'start': '2014-05-08 12:00:00',
             'end': '2014-05-08 14:00:00',
             'priority': 75,
-            'comments': 'some comment',
         }
         response = self.client.post(reverse('planner_events_list'),
                                     json.dumps(data),
@@ -217,7 +212,6 @@ class TestCaseEventViews(APITestCase):
             'start': '2016-05-08T12:00:00Z',
             'end': '2016-05-08T14:00:00Z',
             'priority': 12,
-            'comments': 'some comment',
             'owner_id': '54321'
         }
         response = self.client.put(reverse('planner_events_detail',
@@ -482,6 +476,132 @@ class TestCaseEventViews(APITestCase):
             self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, msg=rule)
             self.assertIn('recurrence_rule', response.data)
 
+    def test_create_event_monthly_ordinal_byday_normalized_to_bysetpos(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        data = {
+            'title': 'Club meeting',
+            'all_day': False,
+            'show_end_time': True,
+            'start': '2026-10-13T16:00:00Z',
+            'end': '2026-10-13T17:00:00Z',
+            'priority': 50,
+            'recurrence_rule': 'FREQ=MONTHLY;BYDAY=2TU',
+        }
+        response = self.client.post(reverse('planner_events_list'),
+                                    json.dumps(data), content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['recurrence_rule'], 'FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2')
+        event = Event.objects.get(pk=response.data['id'])
+        self.assertEqual(event.recurrence_rule, 'FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2')
+
+    def test_create_event_yearly_rule_infers_month_and_day_in_user_zone(self):
+        for zone_name, expected in (('Europe/Amsterdam', 'FREQ=YEARLY;BYMONTH=10;BYMONTHDAY=14'),
+                                    ('America/Los_Angeles', 'FREQ=YEARLY;BYMONTH=10;BYMONTHDAY=13')):
+            with self.subTest(zone=zone_name):
+                # GIVEN
+                userhelper.given_a_user_exists_and_is_authenticated(
+                    self.client, username=f'user_{zone_name}', email=f'{zone_name}@test.com', time_zone=zone_name)
+
+                # WHEN
+                data = {
+                    'title': 'Anniversary',
+                    'all_day': False,
+                    'show_end_time': True,
+                    'start': '2026-10-13T23:30:00Z',
+                    'end': '2026-10-14T00:30:00Z',
+                    'priority': 50,
+                    'recurrence_rule': 'FREQ=YEARLY',
+                }
+                response = self.client.post(reverse('planner_events_list'),
+                                            json.dumps(data), content_type='application/json')
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+                self.assertEqual(response.data['recurrence_rule'], expected,
+                                 'the day is the start\'s local date in the user\'s zone, where the client expands it')
+
+    def test_create_event_weekly_rrule_without_byday_inferred_in_user_zone(self):
+        for zone_name, expected in (('Europe/Amsterdam', 'FREQ=WEEKLY;BYDAY=WE'),
+                                    ('America/Los_Angeles', 'FREQ=WEEKLY;BYDAY=TU')):
+            with self.subTest(zone=zone_name):
+                # GIVEN
+                userhelper.given_a_user_exists_and_is_authenticated(
+                    self.client, username=f'user_{zone_name}', email=f'{zone_name}@test.com', time_zone=zone_name)
+
+                # WHEN
+                data = {
+                    'title': 'Late study group',
+                    'all_day': False,
+                    'show_end_time': True,
+                    'start': '2026-10-13T23:30:00Z',
+                    'end': '2026-10-14T00:30:00Z',
+                    'priority': 50,
+                    'recurrence_rule': 'FREQ=WEEKLY',
+                }
+                response = self.client.post(reverse('planner_events_list'),
+                                            json.dumps(data), content_type='application/json')
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+                self.assertEqual(response.data['recurrence_rule'], expected,
+                                 'the weekday is the start\'s local weekday in the user\'s zone, not its UTC weekday')
+
+    def test_patch_event_rule_normalized_against_stored_start(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
+        start = datetime.datetime(2026, 10, 13, 23, 30, tzinfo=datetime.timezone.utc)
+        event = eventhelper.given_event_exists(user, start=start, end=start + datetime.timedelta(hours=1))
+
+        # WHEN
+        response = self.client.patch(
+            reverse('planner_events_detail', kwargs={'pk': event.pk}),
+            json.dumps({'recurrence_rule': 'FREQ=MONTHLY'}),
+            content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        event.refresh_from_db()
+        self.assertEqual(event.recurrence_rule, 'FREQ=MONTHLY;BYMONTHDAY=14')
+
+    def test_patch_event_without_rule_leaves_stored_rule_unchanged(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        event = eventhelper.given_event_exists(user, recurrence_rule='FREQ=MONTHLY;BYMONTHDAY=8')
+
+        # WHEN
+        response = self.client.patch(
+            reverse('planner_events_detail', kwargs={'pk': event.pk}),
+            json.dumps({'title': 'Renamed'}),
+            content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        event.refresh_from_db()
+        self.assertEqual(event.recurrence_rule, 'FREQ=MONTHLY;BYMONTHDAY=8')
+
+    def test_create_event_rejects_monthly_and_yearly_rules_sfcalendar_cannot_expand(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        base = {'title': 'Bad', 'all_day': False, 'show_end_time': True,
+                'start': '2026-10-13T16:00:00Z', 'end': '2026-10-13T17:00:00Z', 'priority': 50}
+
+        for rule in ('FREQ=MONTHLY;BYDAY=TU', 'FREQ=MONTHLY;BYDAY=MO,WE', 'FREQ=MONTHLY;BYDAY=5FR',
+                     'FREQ=YEARLY;BYMONTHDAY=15', 'FREQ=YEARLY;BYMONTH=11;BYDAY=TH'):
+            with self.subTest(rule=rule):
+                # WHEN
+                response = self.client.post(reverse('planner_events_list'),
+                                            json.dumps({**base, 'recurrence_rule': rule}),
+                                            content_type='application/json')
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn('recurrence_rule', response.data)
+
     def test_create_event_rejects_non_list_exception_dates(self):
         # GIVEN
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -615,19 +735,6 @@ class TestCaseEventViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
-
-    def test_search_query_does_not_match_legacy_comments(self):
-        # GIVEN
-        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
-        match = eventhelper.given_event_exists(user, title='Library study', comments='<p>Dorm lounge</p>')
-        eventhelper.given_event_exists(user, title='Study group', comments='<p>Library, 3rd floor</p>')
-
-        # WHEN
-        response = self.client.get(reverse('planner_events_list') + '?search=library')
-
-        # THEN
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual([event['id'] for event in response.data], [match.pk])
 
     def test_title_search_query(self):
         # GIVEN

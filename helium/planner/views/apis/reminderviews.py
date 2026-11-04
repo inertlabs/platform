@@ -1,7 +1,7 @@
 import logging
 
 from django.conf import settings
-from drf_spectacular.utils import extend_schema, OpenApiParameter
+from drf_spectacular.utils import extend_schema
 from rest_framework.mixins import RetrieveModelMixin, DestroyModelMixin, CreateModelMixin, \
     UpdateModelMixin, ListModelMixin
 from rest_framework.permissions import IsAuthenticated
@@ -24,8 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 @extend_schema(
-    tags=['planner.reminder'],
-    parameters=[OpenApiParameter(name='title', exclude=True)]
+    tags=['planner.reminder']
 )
 class RemindersApiListView(HeliumAPIView, CreateModelMixin, ListModelMixin):
     serializer_class = ReminderSerializer
@@ -36,25 +35,21 @@ class RemindersApiListView(HeliumAPIView, CreateModelMixin, ListModelMixin):
         if self.has_request_user():
             user = self.request.user
             queryset = user.reminders.all().select_related(
-                'homework__category',
-                'homework__course',
+                'homework__category__course',
+                'homework__course__course_group__user__settings',
                 'event__user',
-                'course',
+                'course__course_group__user__settings',
             ).prefetch_related(
                 'homework__attachments',
                 'homework__reminders',
-                'homework__materials',
+                'homework__resources',
+                'homework__notes_set',
+                'homework__course__schedules',
                 'event__attachments',
                 'event__reminders',
+                'event__notes_set',
                 'course__schedules',
             )
-
-            # Frontend clients prior to 3.5.0 don't send X-Client-Version, and also have a bug
-            # where they'll crash on /notifications if course-based reminders are returned, so
-            # exclude them; this guard (and the one below) can be removed once all users are
-            # on 3.5.0 and higher
-            if not self.request.headers.get('X-Client-Version'):
-                queryset = queryset.exclude(homework=None, event=None, course__isnull=False)
 
             return queryset
         else:
@@ -118,24 +113,21 @@ class RemindersApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin
         if self.has_request_user():
             user = self.request.user
             queryset = user.reminders.all().select_related(
-                'homework__category',
-                'homework__course',
+                'homework__category__course',
+                'homework__course__course_group__user__settings',
                 'event__user',
-                'course',
+                'course__course_group__user__settings',
             ).prefetch_related(
                 'homework__attachments',
                 'homework__reminders',
-                'homework__materials',
+                'homework__resources',
+                'homework__notes_set',
+                'homework__course__schedules',
                 'event__attachments',
-                'event__reminders'
+                'event__reminders',
+                'event__notes_set',
+                'course__schedules',
             )
-
-            # Frontend clients prior to 3.5.0 don't send X-Client-Version, and also have a bug
-            # where they'll crash on /notifications if course-based reminders are returned, so
-            # exclude them; this guard (and the one above) can be removed once all users are
-            # on 3.5.0 and higher
-            if not self.request.headers.get('X-Client-Version'):
-                queryset = queryset.exclude(homework=None, event=None, course__isnull=False)
 
             return queryset
         else:

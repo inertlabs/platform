@@ -1,13 +1,15 @@
 import logging
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from celery.schedules import crontab
 from django.conf import settings
 from django.contrib.auth import get_user_model
 
-from django.db import DatabaseError, IntegrityError, OperationalError
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db import DatabaseError, IntegrityError, OperationalError, transaction
+from django.db.models import Count, Exists, F, OuterRef, Q
 from firebase_admin import auth as firebase_auth
+from oauth2_provider.models import clear_expired
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -16,13 +18,13 @@ from conf.celery import app
 from helium.auth.models import UserClientActivity, UserPushToken, UserSettings
 from helium.auth.utils.userutils import is_staff_user, rollup_power_users
 from helium.common.periodic import register_periodic
-from helium.common.services import analyticsservice
+from helium.common.services import analyticsservice, cumulativeuserservice, metricsampleservice
 from helium.common.utils import commonutils, metricutils, redisutils, taskutils
 from helium.common.utils.commonutils import clear_ses_suppression_if_exists, redact_email
 from helium.feed.models import ExternalCalendar
 from helium.planner.handlers.signals import suppress_cascade_recalculation
 from helium.planner.models import Attachment, Category, Course, CourseGroup, CourseSchedule, Event, Homework, \
-    Material, Note, Reminder
+    Resource, Note, Reminder
 
 logger = logging.getLogger(__name__)
 
@@ -168,7 +170,8 @@ def delete_user(self, user_id):
     Attachment.objects.filter(user=user).delete()
     Reminder.objects.filter(user=user).delete()
 
-    with suppress_cascade_recalculation():
+    with suppress_cascade_recalculation(), transaction.atomic():
+        cumulativeuserservice.record_deleted_user(user)
         user.delete()
 
     for token in outstanding_tokens + blacklisted_tokens:
@@ -202,6 +205,16 @@ def purge_refresh_tokens(self):
         expires_at__lte=datetime.now().replace(tzinfo=timezone.utc)).delete()
 
     metricutils.task_stop(metrics, value=num_deleted)
+
+
+@app.task(bind=True)
+def purge_oauth_tokens(self):
+    published_at_ms = metricutils.get_published_at_ms(self)
+    metrics = metricutils.task_start("token.oauth.purge", priority="low", published_at_ms=published_at_ms)
+
+    clear_expired()
+
+    metricutils.task_stop(metrics)
 
 
 @app.task(bind=True)
@@ -246,19 +259,21 @@ def sweep_dangling_users(self):
             taskutils.safe_apply_async(delete_user, args=(user.pk,), priority=settings.CELERY_PRIORITY_LOW)
             logger.info(f'Re-queued delete_user for stuck user {user.pk}')
 
-    metricutils.gauge('users.pending_delete.stuck', len(stuck_users))
+    metricsampleservice.record_gauge('users.pending_delete.stuck', len(stuck_users))
     metricutils.task_stop(metrics, value=num_purged)
 
 
 @app.task(bind=True)
 def emit_queue_depth(self):
     published_at_ms = metricutils.get_published_at_ms(self)
-    metrics = metricutils.task_start("metrics.queue-depth", priority="low", published_at_ms=published_at_ms)
+    metrics = metricutils.task_start("metrics.queue-depth", priority="high", published_at_ms=published_at_ms)
 
     try:
-        queue_depth = redisutils.get_redis_client().llen('celery')
-        metricutils.gauge('celery.queue.depth', queue_depth)
-        logger.debug(f"Emitted queue depth: {queue_depth}")
+        queue_depths = redisutils.get_celery_queue_depths()
+        for priority, depth in queue_depths.items():
+            metricutils.gauge('celery.queue.depth', depth, extra_tags=[f'priority:{priority}'])
+        metricutils.cloudwatch_gauge('CeleryHighPriorityQueueDepth', queue_depths['high'])
+        logger.debug(f"Emitted queue depths: {queue_depths}")
     except Exception as e:
         logger.warning(f"Failed to get queue depth: {e}")
         raise
@@ -284,8 +299,21 @@ def _emit_per_entity_distribution(metric, qs, group_field, all_entity_ids, tags)
     counts = dict(
         qs.values(group_field).annotate(c=Count('pk')).values_list(group_field, 'c')
     )
-    for entity_id in all_entity_ids:
-        metricutils.distribution(metric, counts.get(entity_id, 0), extra_tags=tags)
+    metricsampleservice.record_distribution(metric, [counts.get(entity_id, 0) for entity_id in all_entity_ids],
+                                            extra_tags=tags)
+
+
+def _changed_since_example_import(user_path):
+    imported_at = f'{user_path}__example_schedule_imported_at'
+    return Q(**{f'{imported_at}__isnull': True}) | Q(updated_at__gt=F(imported_at))
+
+
+def _reminder_item_changed_since_example_import():
+    imported_at = F('user__example_schedule_imported_at')
+    return (Q(user__example_schedule_imported_at__isnull=True) |
+            Q(homework__updated_at__gt=imported_at) |
+            Q(event__updated_at__gt=imported_at) |
+            Q(course__updated_at__gt=imported_at))
 
 
 def _count_distinct_feed_slugs(days, staff_tag, end_date):
@@ -321,10 +349,18 @@ def emit_nightly_metrics(self):
             )
             for staff_tag, select_cohort in staff_cohorts:
                 count = select_cohort(base_qs).count()
-                metricutils.gauge('users.active', count, extra_tags=[f'window:{window_tag}', f'staff:{staff_tag}'])
+                metricsampleservice.record_gauge('users.active', count,
+                                                 extra_tags=[f'window:{window_tag}', f'staff:{staff_tag}'])
             logger.debug(f"Emitted active users ({window_tag})")
     except Exception as e:
         logger.error(f"Failed to emit nightly metrics: {e}", exc_info=True)
+        raise
+
+    try:
+        cumulativeuserservice.record_cumulative_users()
+        logger.debug("Emitted cumulative users")
+    except Exception as e:
+        logger.error(f"Failed to emit cumulative user metrics: {e}", exc_info=True)
         raise
 
     try:
@@ -346,16 +382,19 @@ def emit_nightly_metrics(self):
                 course_qs = Course.objects.filter(
                     course_group__user__in=user_ids,
                     course_group__example_schedule=False,
-                )
+                ).filter(_changed_since_example_import('course_group__user'))
                 course_ids = list(course_qs.values_list('pk', flat=True))
 
-                cg_qs = CourseGroup.objects.filter(user__in=user_ids, example_schedule=False)
+                cg_qs = CourseGroup.objects.filter(
+                    user__in=user_ids,
+                    example_schedule=False,
+                ).filter(_changed_since_example_import('user'))
                 cg_ids = list(cg_qs.values_list('pk', flat=True))
 
                 hw_qs = Homework.objects.filter(
-                    course__in=course_qs,
+                    course__course_group__user__in=user_ids,
                     course__course_group__example_schedule=False,
-                )
+                ).filter(_changed_since_example_import('course__course_group__user'))
 
                 _emit_per_entity_distribution('users.data.homework_per_course',
                                               hw_qs, 'course_id', course_ids, window_staff_tags)
@@ -371,20 +410,20 @@ def emit_nightly_metrics(self):
                                               Event.objects.filter(
                                                   user__in=user_ids,
                                                   example_schedule=False,
-                                              ),
+                                              ).filter(_changed_since_example_import('user')),
                                               'user_id', user_ids, window_staff_tags)
 
                 _emit_per_entity_distribution('users.data.external_calendars_per_user',
                                               ExternalCalendar.objects.filter(
                                                   user__in=user_ids,
                                                   example_schedule=False,
-                                              ),
+                                              ).filter(_changed_since_example_import('user')),
                                               'user_id', user_ids, window_staff_tags)
 
                 schedule_qs = CourseSchedule.objects.filter(
                     course__course_group__user__in=user_ids,
                     course__course_group__example_schedule=False,
-                ).meeting()
+                ).filter(_changed_since_example_import('course__course_group__user')).meeting()
                 _emit_per_entity_distribution('users.data.schedules_per_user',
                                               schedule_qs, 'course__course_group__user_id', user_ids,
                                               window_staff_tags)
@@ -401,12 +440,12 @@ def emit_nightly_metrics(self):
                 note_qs = Note.objects.filter(
                     user__in=user_ids,
                     example_schedule=False,
-                )
+                ).filter(_changed_since_example_import('user'))
                 _emit_per_entity_distribution('users.data.notes_per_user',
                                               note_qs, 'user_id', user_ids, window_staff_tags)
                 has_homework = Exists(Homework.objects.filter(notes_set=OuterRef('pk')))
                 has_event = Exists(Event.objects.filter(notes_set=OuterRef('pk')))
-                has_resource = Exists(Material.objects.filter(notes_set=OuterRef('pk')))
+                has_resource = Exists(Resource.objects.filter(notes_set=OuterRef('pk')))
                 for entity_tag, entity_filter in [
                     ('homework', has_homework),
                     ('event', ~has_homework & has_event),
@@ -422,7 +461,7 @@ def emit_nightly_metrics(self):
                     Q(homework__course__course_group__example_schedule=True) |
                     Q(event__example_schedule=True) |
                     Q(course__course_group__example_schedule=True)
-                )
+                ).filter(_reminder_item_changed_since_example_import())
                 _emit_per_entity_distribution('users.data.reminders_per_user',
                                               reminder_qs, 'user_id', user_ids, window_staff_tags)
                 for entity_tag, entity_filter in [
@@ -436,7 +475,7 @@ def emit_nightly_metrics(self):
                                                   window_staff_tags + [f'entity:{entity_tag}'])
 
                 _emit_per_entity_distribution('users.data.graded_homework_per_course',
-                                              hw_qs.exclude(current_grade=''), 'course_id',
+                                              hw_qs.graded(), 'course_id',
                                               course_ids, window_staff_tags)
 
                 attachment_qs = Attachment.objects.filter(user__in=user_ids).exclude(
@@ -458,11 +497,11 @@ def emit_nightly_metrics(self):
                                                   window_staff_tags + [f'entity:{entity_tag}'])
 
                 _emit_per_entity_distribution('users.data.resources_per_user',
-                                              Material.objects.filter(
-                                                  material_group__user__in=user_ids,
-                                                  material_group__example_schedule=False,
-                                              ),
-                                              'material_group__user_id', user_ids,
+                                              Resource.objects.filter(
+                                                  resource_group__user__in=user_ids,
+                                                  resource_group__example_schedule=False,
+                                              ).filter(_changed_since_example_import('resource_group__user')),
+                                              'resource_group__user_id', user_ids,
                                               window_staff_tags)
 
                 adopter_counts = {}
@@ -470,27 +509,27 @@ def emit_nightly_metrics(self):
                     ('class_schedules', Exists(CourseSchedule.objects.filter(
                         course__course_group__user=OuterRef('pk'),
                         course__course_group__example_schedule=False,
-                    ).meeting())),
+                    ).filter(_changed_since_example_import('course__course_group__user')).meeting())),
                     ('rotating_schedules', Exists(CourseSchedule.objects.filter(
                         course__course_group__user=OuterRef('pk'),
                         course__course_group__example_schedule=False,
-                    ).rotating())),
+                    ).filter(_changed_since_example_import('course__course_group__user')).rotating())),
                     ('grade_tracking', Exists(Category.objects.filter(
                         course__course_group__user=OuterRef('pk'),
                         course__course_group__example_schedule=False,
-                    ))),
+                    ).filter(_changed_since_example_import('course__course_group__user')))),
                     ('external_calendars', Exists(ExternalCalendar.objects.filter(
                         user=OuterRef('pk'),
                         example_schedule=False,
-                    ))),
+                    ).filter(_changed_since_example_import('user')))),
                     ('notebook', Exists(Note.objects.filter(
                         user=OuterRef('pk'),
                         example_schedule=False,
-                    ))),
-                    ('resources', Exists(Material.objects.filter(
-                        material_group__user=OuterRef('pk'),
-                        material_group__example_schedule=False,
-                    ))),
+                    ).filter(_changed_since_example_import('user')))),
+                    ('resources', Exists(Resource.objects.filter(
+                        resource_group__user=OuterRef('pk'),
+                        resource_group__example_schedule=False,
+                    ).filter(_changed_since_example_import('resource_group__user')))),
                     ('reminders', Exists(Reminder.objects.filter(
                         user=OuterRef('pk'),
                         sent=False,
@@ -498,7 +537,7 @@ def emit_nightly_metrics(self):
                         Q(homework__course__course_group__example_schedule=True) |
                         Q(event__example_schedule=True) |
                         Q(course__course_group__example_schedule=True)
-                    ))),
+                    ).filter(_reminder_item_changed_since_example_import()))),
                     ('attachments', Exists(Attachment.objects.filter(
                         user=OuterRef('pk'),
                     ).exclude(
@@ -509,20 +548,20 @@ def emit_nightly_metrics(self):
                 ]:
                     adopters = active_qs.filter(adoption_filter).count()
                     adopter_counts[adoption_metric] = adopters
-                    metricutils.gauge(f'users.adoption.{adoption_metric}.pct',
-                                      adopters / total_users * 100,
-                                      extra_tags=window_staff_tags)
+                    metricsampleservice.record_gauge(f'users.adoption.{adoption_metric}.pct',
+                                                     adopters / total_users * 100,
+                                                     extra_tags=window_staff_tags)
 
                 scheduled_users = adopter_counts['class_schedules']
                 if scheduled_users:
-                    metricutils.gauge('users.adoption.rotating_schedules.of_scheduled.pct',
-                                      adopter_counts['rotating_schedules'] / scheduled_users * 100,
-                                      extra_tags=window_staff_tags)
+                    metricsampleservice.record_gauge('users.adoption.rotating_schedules.of_scheduled.pct',
+                                                     adopter_counts['rotating_schedules'] / scheduled_users * 100,
+                                                     extra_tags=window_staff_tags)
 
                 feed_adopters = _count_distinct_feed_slugs(days, staff_tag, now_utc.date())
-                metricutils.gauge('users.adoption.feeds.pct',
-                                  feed_adopters / total_users * 100,
-                                  extra_tags=window_staff_tags)
+                metricsampleservice.record_gauge('users.adoption.feeds.pct',
+                                                 feed_adopters / total_users * 100,
+                                                 extra_tags=window_staff_tags)
 
             logger.debug(f"Emitted data richness and adoption metrics ({window_tag})")
     except Exception as e:
@@ -546,21 +585,17 @@ def emit_nightly_metrics(self):
             if total_users == 0:
                 continue
 
-            course_qs = Course.objects.filter(
-                course_group__user__in=user_ids,
-                course_group__example_schedule=False,
-            )
             hw_qs = Homework.objects.filter(
-                course__in=course_qs,
+                course__course_group__user__in=user_ids,
                 course__course_group__example_schedule=False,
-            )
+            ).filter(_changed_since_example_import('course__course_group__user'))
 
             _emit_per_entity_distribution('users.engagement.completions_per_user',
                                           hw_qs.filter(completed=True, completed_at__gte=cutoff_14d),
                                           'course__course_group__user_id', user_ids, staff_tags)
 
             _emit_per_entity_distribution('users.engagement.graded_homework_per_user',
-                                          hw_qs.exclude(current_grade=''),
+                                          hw_qs.graded(),
                                           'course__course_group__user_id', user_ids, staff_tags)
 
             active_course_adopters = active_qs.filter(
@@ -569,11 +604,11 @@ def emit_nightly_metrics(self):
                     course_group__example_schedule=False,
                     course_group__start_date__lte=today,
                     course_group__end_date__gte=today,
-                ))
+                ).filter(_changed_since_example_import('course_group__user')))
             ).count()
-            metricutils.gauge('users.engagement.has_active_courses.pct',
-                              active_course_adopters / total_users * 100,
-                              extra_tags=staff_tags)
+            metricsampleservice.record_gauge('users.engagement.has_active_courses.pct',
+                                             active_course_adopters / total_users * 100,
+                                             extra_tags=staff_tags)
 
         logger.debug("Emitted engagement quality metrics")
     except Exception as e:
@@ -613,7 +648,8 @@ def rollup_client_activity(self):
 
         users_with_activity = list(
             UserClientActivity.objects
-            .filter(date__gte=cutoff_90d)
+            .filter(date__gte=cutoff_90d,
+                    client__in=(UserClientActivity.CLIENT_WEB, UserClientActivity.CLIENT_MOBILE_APP))
             .values_list('user_id', flat=True)
             .distinct()
         )
@@ -628,6 +664,7 @@ def rollup_client_activity(self):
         }
 
         to_update = []
+        percents_by_cohort = defaultdict(list)
         for user in UserModel.objects.filter(pk__in=users_with_activity):
             staff_tag = 'true' if is_staff_user(user) else 'false'
             mobile_days = mobile_days_by_user.get(user.pk, {})
@@ -636,6 +673,7 @@ def rollup_client_activity(self):
                 percent = mobile_days.get(f'days_{days}', 0) / days * 100
                 metricutils.gauge('users.mobile_app_usage_percent', percent,
                                   extra_tags=[f'window:{window_tag}', f'staff:{staff_tag}', f'user:{user.pk}'])
+                percents_by_cohort[(window_tag, staff_tag)].append(percent)
 
                 if window_tag == '30d':
                     user.mobile_app_usage_percent_30d = percent
@@ -644,6 +682,10 @@ def rollup_client_activity(self):
 
         if to_update:
             UserModel.objects.bulk_update(to_update, ['mobile_app_usage_percent_30d'])
+
+        for (window_tag, staff_tag), percents in percents_by_cohort.items():
+            metricsampleservice.store_summary('users.mobile_app_usage_percent', percents,
+                                              extra_tags=[f'window:{window_tag}', f'staff:{staff_tag}'])
 
         metricutils.task_stop(metrics, value=len(to_update))
         logger.info(f'Client activity rollup complete: {len(to_update)} user(s) updated')
@@ -743,8 +785,8 @@ def send_dormant_user_warning_email(self, user_id):
                 'dormancy_years': settings.DORMANT_USER_THRESHOLD_YEARS,
                 'is_final_warning': is_final_warning,
                 'login_url': f"{settings.PROJECT_APP_HOST}/signin",
-                'export_url': f'{settings.SUPPORT_URL}/import-export-and-backup/using-exports-to-backup-data-move-between-accounts',
-                'delete_account_url': f'{settings.SUPPORT_URL}/account/deleting-your-account-and-data',
+                'export_url': f'{settings.SUPPORT_URL}import-export-and-backup/importing-and-exporting-your-data/',
+                'delete_account_url': f'{settings.SUPPORT_URL}account/deleting-your-account-and-data/',
                 'support_url': settings.SUPPORT_URL,
             },
             subject,
@@ -833,11 +875,14 @@ def process_dormant_users(self):
 register_periodic(purge_refresh_tokens, settings.REFRESH_TOKEN_PURGE_FREQUENCY_SEC,
                   priority=settings.CELERY_PRIORITY_LOW,
                   description="Purge expired refresh tokens")
+register_periodic(purge_oauth_tokens, settings.REFRESH_TOKEN_PURGE_FREQUENCY_SEC,
+                  priority=settings.CELERY_PRIORITY_LOW,
+                  description="Purge expired OAuth tokens")
 register_periodic(purge_push_tokens, settings.REFRESH_TOKEN_PURGE_FREQUENCY_SEC,
                   priority=settings.CELERY_PRIORITY_LOW,
                   description="Purge stale push tokens")
 register_periodic(emit_queue_depth, 60,
-                  priority=settings.CELERY_PRIORITY_LOW,
+                  priority=settings.CELERY_PRIORITY_HIGH,
                   manually_triggerable=False)
 register_periodic(emit_online_users, 60,
                   priority=settings.CELERY_PRIORITY_LOW,

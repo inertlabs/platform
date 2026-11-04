@@ -7,24 +7,28 @@ from django.contrib import messages
 from django.contrib.admin import SimpleListFilter
 from django.contrib.auth import admin, password_validation
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import UserChangeForm, UserCreationForm
+from django.contrib.auth.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core import exceptions
-from django.db.models import Count, OuterRef, Subquery
+from django.db.models import Count, Exists, OuterRef, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django_otp.plugins.otp_totp.models import TOTPDevice
+from knox.models import AuthToken
+from oauth2_provider.admin import access_token_admin_class, access_token_model, application_admin_class, \
+    application_model, grant_admin_class, grant_model, refresh_token_admin_class, refresh_token_model
 from rest_framework_simplejwt.token_blacklist.admin import OutstandingTokenAdmin, BlacklistedTokenAdmin
-from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
 
 from helium.auth.models import UserSettings
 from helium.auth.models.tokenproxy import BlacklistedTokenProxy, OutstandingTokenProxy
 from helium.auth.models.userclientactivity import UserClientActivity
 from helium.auth.models.useroauthprovider import UserOAuthProvider
 from helium.auth.models.userpushtoken import UserPushToken
+from helium.auth.services import oauthservice
 from helium.auth.services.pushtokenservice import revoke_push_tokens
+from helium.auth.services.tokenservice import blacklist_refresh_tokens, revoke_auth_tokens
 from helium.auth.tasks import send_password_reset_email, send_dormant_user_warning_email
 from helium.auth.utils.userutils import admin_allowed_email_error, generate_unique_username_from_email, \
     is_admin_allowed_email
@@ -96,6 +100,17 @@ class AdminUserCreationForm(UserCreationForm):
         return self.instance
 
 
+class AdminUserPasswordChangeForm(AdminPasswordChangeForm):
+    def save(self, commit=True):
+        user = super().save(commit)
+
+        if commit:
+            revoke_auth_tokens(user)
+            revoke_push_tokens([user])
+
+        return user
+
+
 class OAuthProviderFilter(SimpleListFilter):
     title = 'OAuth provider'
     parameter_name = 'oauth_provider'
@@ -165,6 +180,44 @@ class PendingDeletionFilter(SimpleListFilter):
     def queryset(self, request, queryset):
         if self.value() == 'pending':
             return queryset.filter(deletion_requested_at__isnull=False)
+        return queryset
+
+
+class HasApiTokenFilter(SimpleListFilter):
+    title = 'has API token'
+    parameter_name = 'has_api_token'
+
+    def lookups(self, request, model_admin):
+        return (
+            ('yes', 'Yes'),
+            ('no', 'No'),
+        )
+
+    def queryset(self, request, queryset):
+        has_api_token = Exists(AuthToken.objects.filter(user=OuterRef('pk')))
+        if self.value() == 'yes':
+            return queryset.filter(has_api_token)
+        elif self.value() == 'no':
+            return queryset.exclude(has_api_token)
+        return queryset
+
+
+class HasConnectedAppFilter(SimpleListFilter):
+    title = 'has connected apps'
+    parameter_name = 'has_connected_apps'
+
+    def lookups(self, request, model_admin):
+        return (
+            ('yes', 'Yes'),
+            ('no', 'No'),
+        )
+
+    def queryset(self, request, queryset):
+        has_connected_app = oauthservice.has_connected_app_filter(OuterRef('pk'))
+        if self.value() == 'yes':
+            return queryset.filter(has_connected_app)
+        elif self.value() == 'no':
+            return queryset.exclude(has_connected_app)
         return queryset
 
 
@@ -299,9 +352,7 @@ def force_review_prompt(modeladmin, request, queryset):
 @logged_action
 @django_admin.action(description='Force logout selected users (invalidates next token refresh)')
 def force_logout(modeladmin, request, queryset):
-    tokens = OutstandingToken.objects.filter(user__in=queryset)
-    for token in tokens:
-        BlacklistedToken.objects.get_or_create(token=token)
+    blacklist_refresh_tokens(queryset)
     revoke_push_tokens(queryset)
     modeladmin.message_user(request, f'Logged out {queryset.count()} user(s).')
 
@@ -318,9 +369,7 @@ def force_review_prompt_for_activities(modeladmin, request, queryset):
 @django_admin.action(description='Force logout users of selected activities (invalidates next token refresh)')
 def force_logout_for_activities(modeladmin, request, queryset):
     user_ids = list(queryset.values_list('user_id', flat=True).distinct())
-    tokens = OutstandingToken.objects.filter(user_id__in=user_ids)
-    for token in tokens:
-        BlacklistedToken.objects.get_or_create(token=token)
+    blacklist_refresh_tokens(user_ids)
     revoke_push_tokens(user_ids)
     modeladmin.message_user(request, f'Logged out {len(user_ids)} user(s).')
 
@@ -347,6 +396,7 @@ def remove_from_ses_suppression(modeladmin, request, queryset):
 class UserAdmin(ObjectActionsMixin, admin.UserAdmin, BaseModelAdmin):
     form = AdminUserChangeForm
     add_form = AdminUserCreationForm
+    change_password_form = AdminUserPasswordChangeForm
 
     list_display = ('email', 'last_activity', 'get_auth_type',
                     'num_notes', 'num_courses', 'num_homework', 'num_events',
@@ -358,7 +408,7 @@ class UserAdmin(ObjectActionsMixin, admin.UserAdmin, BaseModelAdmin):
                    'settings__default_view', 'settings__remember_filter_state',
                    'settings__calendar_event_limit', 'settings__default_reminder_type',
                    'settings__color_scheme_theme', 'settings__calendar_use_category_colors',
-                   OAuthProviderFilter, ClientFilter,
+                   OAuthProviderFilter, ClientFilter, HasApiTokenFilter, HasConnectedAppFilter,
                    has_weighted_grading_filter('course_groups__courses__categories__weight'),
                    has_credits_filter('course_groups__courses__credits'),
                    has_course_schedule_filter('course_groups__courses__schedules'),
@@ -656,3 +706,7 @@ admin_site.register(UserOAuthProvider, UserOAuthProviderAdmin)
 admin_site.register(UserClientActivity, UserClientActivityAdmin)
 admin_site.register(OutstandingTokenProxy, HeliumOutstandingTokenAdmin)
 admin_site.register(BlacklistedTokenProxy, HeliumBlacklistedTokenAdmin)
+admin_site.register(application_model, application_admin_class)
+admin_site.register(access_token_model, access_token_admin_class)
+admin_site.register(refresh_token_model, refresh_token_admin_class)
+admin_site.register(grant_model, grant_admin_class)

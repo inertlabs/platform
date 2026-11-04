@@ -9,6 +9,10 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 from datadog import initialize, statsd
+from knox.auth import TokenAuthentication
+from oauth2_provider.contrib.rest_framework import OAuth2Authentication
+from rest_framework.exceptions import APIException
+from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from helium.auth.utils.userutils import is_staff_user
 from helium.common.utils import redisutils
@@ -18,12 +22,23 @@ initialize(statsd_host=settings.DATADOG_STATSD_HOST)
 
 _BASE_TAGS = [f"env:{settings.ENVIRONMENT}"]
 
+_AUTH_METHODS = (
+    (JWTAuthentication, "session"),
+    (TokenAuthentication, "api_token"),
+    (OAuth2Authentication, "connected_app"),
+)
+
+_cloudwatch_client = None
+
 
 def _normalize_user_agent_tag(user_agent):
     if not user_agent:
         return "unknown"
 
     ua = user_agent.lower()
+
+    if "helium-connector" in ua:
+        return "connector"
 
     if any(bot in ua for bot in ["bot", "spider", "crawler", "slurp", "curl", "wget", "postman"]):
         return "bot"
@@ -61,6 +76,8 @@ def _client_tags(request):
         client, client_os = "web", settings.UA_CLIENT_OS.get(normalized_ua, "other")
     elif normalized_ua == "mobile_app_flutter":
         client, client_os = "app", "other"
+    elif normalized_ua == "connector":
+        client, client_os = "connector", "other"
     elif normalized_ua == "bot":
         client, client_os = "bot", "other"
     elif normalized_ua in settings.UA_CLIENT_OS:
@@ -69,6 +86,24 @@ def _client_tags(request):
         client, client_os = "other", "other"
 
     return [f"user_agent:{normalized_ua}", f"client:{client}", f"client_os:{client_os}"]
+
+
+def _auth_tag(request):
+    """
+    Tag how the request authenticated: a signed-in app or browser (`session`), an API token (`api_token`), or a
+    connected app (`connected_app`); `none` when anonymous. Matched by the library classes Helium's authenticators
+    extend."""
+    try:
+        authenticator = request.successful_authenticator
+    except APIException:
+        authenticator = None
+
+    if authenticator is None:
+        return "auth:none"
+
+    method = next((name for cls, name in _AUTH_METHODS if isinstance(authenticator, cls)), "other")
+
+    return f"auth:{method}"
 
 
 def _user_tags(user):
@@ -147,6 +182,35 @@ def gauge(metric, value, user=None, extra_tags=None):
         logger.error("An error occurred while emitting metrics", exc_info=True)
 
 
+def cloudwatch_gauge(metric, value):
+    """
+    Publish a gauge to CloudWatch, for consumers that cannot read Datadog (e.g. ECS autoscaling alarms). A
+    no-op unless `CLOUDWATCH_METRICS_ENABLED`.
+
+    :param metric: The CloudWatch metric name, published under `CLOUDWATCH_METRICS_NAMESPACE`
+    :param value: The gauge value
+    """
+    if not settings.CLOUDWATCH_METRICS_ENABLED:
+        return
+
+    try:
+        _get_cloudwatch_client().put_metric_data(
+            Namespace=settings.CLOUDWATCH_METRICS_NAMESPACE,
+            MetricData=[{'MetricName': metric, 'Value': value, 'Unit': 'Count'}],
+        )
+        logger.debug(f"CloudWatch metric: {metric} gauge set to {value}")
+    except Exception:
+        logger.error("An error occurred while emitting CloudWatch metrics", exc_info=True)
+
+
+def _get_cloudwatch_client():
+    global _cloudwatch_client
+    if _cloudwatch_client is None:
+        import boto3
+        _cloudwatch_client = boto3.client('cloudwatch', region_name=settings.AWS_REGION)
+    return _cloudwatch_client
+
+
 def distribution(metric, value, user=None, extra_tags=None):
     try:
         tags = _BASE_TAGS.copy() + (extra_tags if extra_tags else [])
@@ -196,7 +260,7 @@ def request_stop(metrics, request, response, searchable=False):
         if searchable:
             searching = bool((request.GET.get('search') or '').strip())
             request_tags.append(f"search:{str(searching).lower()}")
-        increment('request', request=request, response=response, extra_tags=request_tags)
+        increment('request', request=request, response=response, extra_tags=request_tags + [_auth_tag(request)])
         timing('request.timing', metrics['Request-Metric-Millis'], extra_tags=request_tags)
 
         increment('platform_version', extra_tags=[_platform_version_tag()])
@@ -295,9 +359,9 @@ def get_published_at_ms(celery_task):
         return None
 
 
-ONLINE_WINDOW_MINUTES = 15
+_ONLINE_WINDOW_MINUTES = 15
 
-_PRESENCE_BUCKET_TTL_SECONDS = (ONLINE_WINDOW_MINUTES + 1) * 60
+_PRESENCE_BUCKET_TTL_SECONDS = (_ONLINE_WINDOW_MINUTES + 1) * 60
 
 
 def _presence_bucket_key(staff_tag, minute):
@@ -327,12 +391,12 @@ def record_presence(user):
 def count_online_users(staff_tag):
     """
     The number of distinct users in the ``staff_tag`` cohort with a request in the last
-    ``ONLINE_WINDOW_MINUTES``, including the current (partial) minute.
+    ``_ONLINE_WINDOW_MINUTES``, including the current (partial) minute.
     """
     try:
         now = _current_minute()
         keys = [_presence_bucket_key(staff_tag, now - timedelta(minutes=offset))
-                for offset in range(ONLINE_WINDOW_MINUTES)]
+                for offset in range(_ONLINE_WINDOW_MINUTES)]
         return len(redisutils.get_redis_client().sunion(keys))
     except Exception:
         logger.warning("Failed to count online users", exc_info=True)

@@ -12,13 +12,13 @@ from helium.planner.views.apis.courseviews import CourseGroupCoursesApiDetailVie
     UserCoursesApiListView
 from helium.planner.views.apis.eventviews import EventsApiListView, EventsApiDetailView, EventsApiDeleteResourceView, \
     EventsApiCloneView
-from helium.planner.views.apis.graderesourceviews import GradesApiResourceView
+from helium.planner.views.apis.graderesourceviews import GradesApiResourceView, NeededGradeApiResourceView
 from helium.planner.views.apis.homeworkviews import UserHomeworkApiListView, CourseGroupCourseHomeworkApiListView, \
     CourseGroupCourseHomeworkApiDetailView, CourseGroupCourseHomeworkApiCloneView
-from helium.planner.views.apis.materialgroupviews import MaterialGroupsApiDetailView
-from helium.planner.views.apis.materialgroupviews import MaterialGroupsApiListView
-from helium.planner.views.apis.materialviews import MaterialGroupMaterialsApiDetailView, UserMaterialsApiListView, \
-    MaterialGroupMaterialsApiListView
+from helium.planner.views.apis.resourcegroupviews import ResourceGroupsApiDetailView
+from helium.planner.views.apis.resourcegroupviews import ResourceGroupsApiListView
+from helium.planner.views.apis.resourceviews import ResourceGroupResourcesApiDetailView, UserResourcesApiListView, \
+    ResourceGroupResourcesApiListView
 from helium.planner.views.apis.noteviews import NotesApiListView, NotesApiDetailView
 from helium.planner.views.apis.reminderviews import RemindersApiListView, RemindersApiDetailView, \
     RemindersApiDismissAllView
@@ -29,6 +29,7 @@ urlpatterns = [
     ##############################
     # Resource shortcuts
     path('planner/grades/', GradesApiResourceView.as_view(), name='planner_resource_grades'),
+    path('planner/grades/needed/', NeededGradeApiResourceView.as_view(), name='planner_resource_grades_needed'),
 
     # CourseGroup
     path('planner/coursegroups/', CourseGroupsApiListView.as_view(), name='planner_coursegroups_list'),
@@ -69,30 +70,18 @@ urlpatterns = [
          name='planner_attachments_detail'),
 
     # ResourceGroup
-    path('planner/resourcegroups/', MaterialGroupsApiListView.as_view(), name='planner_resourcegroups_list'),
-    path('planner/resourcegroups/<int:pk>/', MaterialGroupsApiDetailView.as_view(),
+    path('planner/resourcegroups/', ResourceGroupsApiListView.as_view(), name='planner_resourcegroups_list'),
+    path('planner/resourcegroups/<int:pk>/', ResourceGroupsApiDetailView.as_view(),
          name='planner_resourcegroups_detail'),
 
     # Resource
-    path('planner/resources/', UserMaterialsApiListView.as_view(), name='planner_resources_list'),
+    path('planner/resources/', UserResourcesApiListView.as_view(), name='planner_resources_list'),
     path('planner/resourcegroups/<int:resource_group>/resources/',
-         MaterialGroupMaterialsApiListView.as_view(),
+         ResourceGroupResourcesApiListView.as_view(),
          name='planner_resourcegroups_resources_list'),
     path('planner/resourcegroups/<int:resource_group>/resources/<int:pk>/',
-         MaterialGroupMaterialsApiDetailView.as_view(),
+         ResourceGroupResourcesApiDetailView.as_view(),
          name='planner_resourcegroups_resources_detail'),
-
-    # Legacy route, can be removed once all clients are reporting >= 3.9.4.
-    path('planner/materialgroups/', MaterialGroupsApiListView.as_view(), name='planner_materialgroups_list'),
-    path('planner/materialgroups/<int:pk>/', MaterialGroupsApiDetailView.as_view(),
-         name='planner_materialgroups_detail'),
-    path('planner/materials/', UserMaterialsApiListView.as_view(), name='planner_materials_list'),
-    path('planner/materialgroups/<int:material_group>/materials/',
-         MaterialGroupMaterialsApiListView.as_view(),
-         name='planner_materialgroups_materials_list'),
-    path('planner/materialgroups/<int:material_group>/materials/<int:pk>/',
-         MaterialGroupMaterialsApiDetailView.as_view(),
-         name='planner_materialgroups_materials_detail'),
 
     # Event
     path('planner/events/', EventsApiListView.as_view(), name='planner_events_list'),

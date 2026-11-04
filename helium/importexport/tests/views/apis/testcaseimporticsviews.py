@@ -7,7 +7,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
-from helium.planner.models import Category, Course, Event, Homework
+from helium.planner.models import Category, Course, Event, Homework, Note
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper
 
 
@@ -48,7 +48,7 @@ class TestCaseImportICSViews(APITestCase):
         self.assertNotIn('Read Chapter 1 (duplicate UID)', titles)
         self.assertEqual({'Read Chapter 1', 'Project Due', 'Lab Session'}, titles)
 
-    def test_import_ics_preserves_all_day_and_description(self):
+    def test_import_ics_preserves_all_day_and_keeps_description_as_a_linked_note(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
@@ -61,7 +61,9 @@ class TestCaseImportICSViews(APITestCase):
         self.assertTrue(all_day.all_day)
         timed = Event.objects.for_user(user.pk).get(title='Read Chapter 1')
         self.assertFalse(timed.all_day)
-        self.assertEqual('Pages 1-20', timed.comments)
+        self.assertEqual({'ops': [{'insert': 'Pages 1-20\n'}]}, timed.notes_set.get().content)
+        self.assertFalse(all_day.notes_set.exists())
+        self.assertEqual(1, Note.objects.for_user(user.pk).count())
 
     def test_import_ics_into_existing_course(self):
         # GIVEN
@@ -80,6 +82,9 @@ class TestCaseImportICSViews(APITestCase):
         homework = Homework.objects.for_user(user.pk)
         self.assertEqual(3, len(homework))
         self.assertTrue(all(h.course_id == course.pk for h in homework))
+        described = homework.get(title='Read Chapter 1')
+        self.assertEqual({'ops': [{'insert': 'Pages 1-20\n'}]}, described.notes_set.get().content)
+        self.assertEqual(1, Note.objects.for_user(user.pk).count())
 
     def test_import_ics_creates_new_course_in_group(self):
         # GIVEN
@@ -192,6 +197,37 @@ class TestCaseImportICSViews(APITestCase):
         # EDT = -0400 per the file's VTIMEZONE, so 09:00 local is 13:00 UTC
         self.assertEqual(datetime.datetime(2026, 7, 1, 13, 0, tzinfo=datetime.timezone.utc), event.start)
         self.assertEqual(datetime.datetime(2026, 7, 1, 14, 0, tzinfo=datetime.timezone.utc), event.end)
+
+    def test_import_ics_dry_run_saves_nothing(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        path = os.path.join(os.path.dirname(__file__), '../../resources', 'import_generic.ics')
+
+        # WHEN
+        with open(path, 'rb') as fp:
+            response = self.client.post(f"{reverse('importexport_import_ics')}?dry_run=true",
+                                        {'file[]': [fp], 'target_type': 'course', 'course': course.pk})
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(3, response.data['homework'])
+        self.assertFalse(Homework.objects.filter(course=course).exists())
+
+    def test_import_ics_dry_run_reports_the_same_errors(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        path = os.path.join(os.path.dirname(__file__), '../../resources', 'import_generic.ics')
+
+        # WHEN
+        with open(path, 'rb') as fp:
+            response = self.client.post(f"{reverse('importexport_import_ics')}?dry_run=true",
+                                        {'file[]': [fp], 'target_type': 'course', 'course': 9999})
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('course', response.data)
 
     def test_import_ics_rejects_multiple_files(self):
         # GIVEN
