@@ -1,4 +1,4 @@
-.PHONY: all env docker-env venv install install-dev nopyc clean build-dev build-docs build-migrations migrate-dev refresh-timezones sync-assets test run-devserver build-docker run-docker stop-docker restart-docker smoke-test-docker publish promote start-frontend stop-frontend test-with-frontend
+.PHONY: all env docker-env venv install install-dev nopyc clean build-dev build-docs build-messages build-migrations migrate-dev refresh-timezones sync-shared-constants sync-assets check test run-devserver build-docker run-docker stop-docker restart-docker smoke-test-docker publish promote start-frontend stop-frontend test-with-frontend
 
 SHELL := /usr/bin/env bash
 PYTHON_BIN := python
@@ -6,9 +6,10 @@ PLATFORM_VENV ?= venv
 TAG_VERSION ?= latest
 PLATFORM ?= arm64
 
-ANALYTICS_ENABLED ?=
-
 FRONTEND_IMAGE ?= public.ecr.aws/heliumedu/helium/frontend-web:$(PLATFORM)-latest
+
+MAKEMESSAGES_ARGS := -l en --add-location file --no-obsolete --ignore 'auth/backends.py' \
+	--ignore '*/templates/admin' --ignore '*/templates/two_factor' --ignore 'tests'
 
 all: build-docker run-docker
 
@@ -61,7 +62,16 @@ build-docs: install-dev
 			--config redocly.yaml \
 			--output helium/common/templates/redoc-static.html \
 			--template helium/common/templates/redoc-static.hbs; \
-		ANALYTICS_ENABLED="$(ANALYTICS_ENABLED)" python bin/inject-analytics.py helium/common/templates/redoc-static.html; \
+		python bin/inject-analytics.py helium/common/templates/redoc-static.html; \
+	)
+
+build-messages: install-dev
+	@( \
+		set -e; \
+		source $(PLATFORM_VENV)/bin/activate; \
+		cd helium; \
+		ENVIRONMENT=local python ../manage.py makemessages $(MAKEMESSAGES_ARGS); \
+		ENVIRONMENT=local python ../manage.py compilemessages; \
 	)
 
 build-migrations: install-dev
@@ -70,11 +80,18 @@ build-migrations: install-dev
 		ENVIRONMENT=local python manage.py makemigrations; \
 	)
 
+sync-shared-constants: install-dev
+	@( \
+		set -e; \
+		source $(PLATFORM_VENV)/bin/activate; \
+		python bin/sync-shared-constants.py; \
+	)
+
 refresh-timezones: install-dev
 	@( \
 		set -e; \
 		source $(PLATFORM_VENV)/bin/activate; \
-		python bin/refresh-timezones.py $(REFRESH_TIMEZONES_ARGS); \
+		python bin/refresh-timezones.py; \
 		ENVIRONMENT=local python manage.py makemigrations; \
 	)
 
@@ -85,6 +102,21 @@ migrate-dev: install-dev
 	@( \
 		source $(PLATFORM_VENV)/bin/activate; \
 		ENVIRONMENT=local python manage.py migrate; \
+	)
+
+check: install-dev
+	@( \
+		set -e; \
+		source $(PLATFORM_VENV)/bin/activate; \
+		ENVIRONMENT=local python manage.py checkmigrations; \
+		cd helium; \
+		catalog=locale/en/LC_MESSAGES/django.po; \
+		saved="$$(mktemp)"; \
+		cp "$$catalog" "$$saved"; \
+		trap 'mv "$$saved" "$$catalog"' EXIT; \
+		ENVIRONMENT=local python ../manage.py makemessages $(MAKEMESSAGES_ARGS); \
+		diff -I '^"POT-Creation-Date: ' "$$saved" "$$catalog" || \
+			{ echo "helium/locale is out of date: run make build-messages"; exit 1; }; \
 	)
 
 test: install-dev build-docs
@@ -111,12 +143,12 @@ start-frontend:
 	@if curl -s http://localhost:8080 > /dev/null 2>&1; then \
 		echo "Frontend already running"; \
 	else \
-		curl -fsSL "https://raw.githubusercontent.com/HeliumEdu/frontend/main/bin/start-frontend.sh?$$(date +%s)" | \
+		curl -fsSL "https://raw.githubusercontent.com/inertlabs/frontend/main/bin/start-frontend.sh?$$(date +%s)" | \
 			FRONTEND_IMAGE=$(FRONTEND_IMAGE) PLATFORM=$(PLATFORM) bash; \
 	fi
 
 stop-frontend:
-	@curl -fsSL "https://raw.githubusercontent.com/HeliumEdu/frontend/main/bin/stop-frontend.sh?$$(date +%s)" | bash
+	@curl -fsSL "https://raw.githubusercontent.com/inertlabs/frontend/main/bin/stop-frontend.sh?$$(date +%s)" | bash
 
 test-with-frontend: run-docker start-frontend
 	@echo "Platform and frontend are running"

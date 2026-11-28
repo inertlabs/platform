@@ -3,8 +3,10 @@ import logging
 import os
 
 import icalendar
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
+from django.utils.translation import gettext
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiParameter
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
@@ -14,10 +16,13 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ViewSet
 
 from helium.auth.models import UserSettings
+from helium.common import enums, errorcodes
+from helium.common.handlers.exceptions import error_body
 from helium.common.services import uploadfileservice
-from helium.common.views.base import HeliumAPIView
+from helium.common.views.base import HeliumAPIView, is_dry_run
 from helium.importexport.serializers.importerializer import ImportCreateSerializer, \
     ICSImportCreateSerializer, ImportSerializer
+from helium.importexport.services import examplescheduleimportservice
 from helium.importexport.services import importservice
 from helium.importexport.services import icsimportservice
 from helium.planner.services import reminderservice
@@ -52,7 +57,7 @@ class ImportResourceView(ViewSet, HeliumAPIView):
             OpenApiExample(
                 'bulk_syllabus_import',
                 media_type='multipart/form-data',
-                summary='Export-shaped JSON for a single-term import (one file per request)',
+                summary='Export-shaped JSON for a single course group import (one file per request)',
                 description=(
                     'The body of the `file[]` multipart field. Exactly one file must be uploaded '
                     'per request; submitting zero or more than one file returns `400`. Matches the '
@@ -156,7 +161,7 @@ class ImportResourceView(ViewSet, HeliumAPIView):
                             'start': '2026-09-14T23:59:00-07:00',
                             'end': '2026-09-14T23:59:00-07:00',
                             'priority': 50,
-                            'current_grade': '-1/100',
+                            'current_grade': enums.UNGRADED,
                             'completed': False,
                             'category': 200,
                             'resources': [],
@@ -170,7 +175,7 @@ class ImportResourceView(ViewSet, HeliumAPIView):
                             'start': '2026-10-14T10:00:00-07:00',
                             'end': '2026-10-14T11:30:00-07:00',
                             'priority': 80,
-                            'current_grade': '-1/100',
+                            'current_grade': enums.UNGRADED,
                             'completed': False,
                             'category': 201,
                             'resources': [],
@@ -184,7 +189,7 @@ class ImportResourceView(ViewSet, HeliumAPIView):
                             'start': '2026-09-17T23:59:00-07:00',
                             'end': '2026-09-17T23:59:00-07:00',
                             'priority': 50,
-                            'current_grade': '-1/100',
+                            'current_grade': enums.UNGRADED,
                             'completed': False,
                             'category': 203,
                             'resources': [],
@@ -208,17 +213,21 @@ class ImportResourceView(ViewSet, HeliumAPIView):
         Each model will be imported in a schema matching that of the documented APIs. The import is all or
         nothing: a rejected import lists every row error in the first section that has any.
 
-        With `course_group`, the file's classes are added to that existing Course Group (a term already in the
+        With `course_group`, the file's courses are added to that existing course group (one already in the
         account) rather than to a new one.
+
+        Send the header `X-Helium-Structured-Errors: 1` to also receive a rejected import's row errors as
+        `row_errors`, a list of `{section, id, field, message}` (`field` is null when the error isn't about one field),
+        next to the usual messages.
         """
-        dry_run = request.query_params.get('dry_run') == 'true'
+        dry_run = is_dry_run(request)
         course_group_id = self._course_group_param(request)
         uploads = request.data.getlist('file[]')
         if len(uploads) != 1:
             logger.warning(f'Rejected import request from user {request.user.pk} with {len(uploads)} files.')
             raise ValidationError({
-                'details': 'Upload exactly one file per request.'
-            })
+                'details': gettext('Upload exactly one file per request.')
+            }, code=errorcodes.UPLOAD_FILE_COUNT)
 
         external_calendar_count = 0
         course_groups_count = 0
@@ -240,14 +249,15 @@ class ImportResourceView(ViewSet, HeliumAPIView):
 
                 if isinstance(data, list):
                     raise ValidationError({
-                        'details': f'Invalid JSON structure: {upload}.'
-                    })
+                        'details': gettext('Invalid JSON structure: %(file)s.') % {'file': upload}
+                    }, code=errorcodes.IMPORT_JSON_STRUCTURE_INVALID)
 
                 ((external_calendar_count_file, course_groups_count_file, courses_count_file,
                   course_schedules_count_file, categories_count_file, resource_groups_count_file, resources_count_file,
                   events_count_file, homework_count_file, reminders_count_file,
-                  notes_count_file), ids) = importservice.import_user(request, data, dry_run=dry_run,
-                                                                      course_group_id=course_group_id)
+                  notes_count_file), imported) = importservice.import_user(request, data, dry_run=dry_run,
+                                                                           course_group_id=course_group_id)
+                ids = imported.ids()
 
                 if not dry_run:
                     reminderservice.process_push_reminders(True)
@@ -263,10 +273,15 @@ class ImportResourceView(ViewSet, HeliumAPIView):
                 homework_count += homework_count_file
                 reminders_count += reminders_count_file
                 notes_count += notes_count_file
+            except importservice.ImportRowValidationError as error:
+                if request.headers.get(settings.STRUCTURED_ERRORS_HEADER) != '1':
+                    raise
+                return Response({**error_body(request, error.detail), 'row_errors': error.row_errors},
+                                status=status.HTTP_400_BAD_REQUEST)
             except ValueError:
                 raise ValidationError({
-                    'details': f'Invalid JSON in file: {upload}.'
-                })
+                    'details': gettext('Invalid JSON in file: %(file)s.') % {'file': upload}
+                }, code=errorcodes.IMPORT_JSON_INVALID)
 
         serializer = ImportSerializer({
             'external_calendars': external_calendar_count,
@@ -293,7 +308,8 @@ class ImportResourceView(ViewSet, HeliumAPIView):
         try:
             return int(course_group)
         except ValueError:
-            raise ValidationError({'course_group': f"Unresolved `course_group` reference `{course_group}`."})
+            raise ValidationError({'course_group': gettext('Unresolved `course_group` reference `%(id)s`.') % {
+                'id': course_group}}, code=errorcodes.UNRESOLVED_REFERENCE)
 
     @extend_schema(
         summary='Import a calendar (.ics) file',
@@ -311,22 +327,23 @@ class ImportResourceView(ViewSet, HeliumAPIView):
     def import_ics_data(self, request, *args, **kwargs):
         """
         Import a single `.ics` file for the authenticated account into one chosen target: an existing
-        class (`target_type=course`), a new class created in a group (`target_type=new_course`), or
+        course (`target_type=course`), a new course created in a group (`target_type=new_course`), or
         standalone Events (`target_type=events`). Exactly one file must be uploaded in the `file[]`
         field; submitting zero or more than one returns `400`.
 
         An `.ics` carries only dates and titles, so imported items are ungraded and uncategorized,
-        and a file spanning several classes is not auto-split. For a full multi-class import with
+        and a file spanning several courses is not auto-split. For a full multi-course import with
         grades, categories, and schedules, use the JSON bulk import (`POST /importexport/import/`);
-        to keep classes separate here, split the file and send one request per target.
+        to keep courses separate here, split the file and send one request per target.
 
         The file may not exceed the `max_upload_size` (bytes) returned by `GET /info/`.
         """
-        dry_run = request.query_params.get('dry_run') == 'true'
+        dry_run = is_dry_run(request)
         uploads = request.data.getlist('file[]')
         if len(uploads) != 1:
             logger.warning(f'Rejected .ics import from user {request.user.pk} with {len(uploads)} files.')
-            raise ValidationError({'details': 'Upload exactly one file per request.'})
+            raise ValidationError({'details': gettext('Upload exactly one file per request.')},
+                                  code=errorcodes.UPLOAD_FILE_COUNT)
 
         serializer = ICSImportCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -336,7 +353,8 @@ class ImportResourceView(ViewSet, HeliumAPIView):
         try:
             calendar = icalendar.Calendar.from_ical(uploadfileservice.read(upload))
         except ValueError:
-            raise ValidationError({'details': f'Invalid iCalendar in file: {upload}.'})
+            raise ValidationError({'details': gettext('Invalid iCalendar in file: %(file)s.') % {'file': upload}},
+                                  code=errorcodes.IMPORT_ICS_INVALID)
 
         courses_count, events_count, homework_count = icsimportservice.import_ics(
             request, calendar,
@@ -369,9 +387,10 @@ class ImportResourceView(ViewSet, HeliumAPIView):
             if not (UserSettings.objects
                     .filter(user=request.user, show_getting_started=False)
                     .update(show_getting_started=True, updated_at=timezone.now())):
-                raise ValidationError('The example schedule has already been imported. Please clear it before '
-                                      'importing it again.')
+                raise ValidationError(gettext('The example schedule has already been imported. Please clear it '
+                                              'before importing it again.'),
+                                      code=errorcodes.EXAMPLE_SCHEDULE_ALREADY_IMPORTED)
 
-            importservice.import_example_schedule(request.user)
+            examplescheduleimportservice.import_example_schedule(request.user)
 
         return Response(status=status.HTTP_204_NO_CONTENT)

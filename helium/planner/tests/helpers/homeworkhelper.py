@@ -1,4 +1,5 @@
 import datetime
+from zoneinfo import ZoneInfo
 
 from dateutil import parser
 
@@ -8,8 +9,9 @@ from helium.planner.models import Homework
 def given_homework_exists(course, title='💻 Test Homework', all_day=False, show_end_time=True,
                           start=datetime.datetime(2017, 5, 8, 16, 0, 0, tzinfo=datetime.timezone.utc),
                           end=datetime.datetime(2017, 5, 8, 18, 0, 0, tzinfo=datetime.timezone.utc),
-                          priority=65, url='', current_grade='-1/100',
-                          completed=False, category=None, resources=None):
+                          priority=65, current_grade='-1/100',
+                          completed=False, category=None, resources=None, recurrence_rule=None,
+                          exception_dates=None):
     if resources is None:
         resources = []
 
@@ -19,16 +21,30 @@ def given_homework_exists(course, title='💻 Test Homework', all_day=False, sho
                                        start=start,
                                        end=end,
                                        priority=priority,
-                                       url=url,
                                        current_grade=current_grade,
                                        completed=completed,
                                        category=category,
-                                       course=course)
+                                       course=course,
+                                       recurrence_rule=recurrence_rule,
+                                       exception_dates=exception_dates)
 
     for resource in resources:
         homework.resources.add(resource)
 
     return homework
+
+
+def given_graded_homework_exists(course, category, grade, start):
+    return given_homework_exists(course, category=category, completed=True, current_grade=f'{grade}/100',
+                                 start=start, end=start + datetime.timedelta(hours=1))
+
+
+def given_weekly_homework_exists(course, start=None, duration=datetime.timedelta(hours=1),
+                                 recurrence_rule='FREQ=WEEKLY;BYDAY=MO', **kwargs):
+    start = start or datetime.datetime(2030, 4, 1, 9, 0,
+                                       tzinfo=ZoneInfo(course.course_group.user.settings.time_zone))
+    return given_homework_exists(course, start=start, end=start + duration, recurrence_rule=recurrence_rule,
+                                 **kwargs)
 
 
 def verify_homework_matches_data(test_case, homework, data):
@@ -38,8 +54,6 @@ def verify_homework_matches_data(test_case, homework, data):
     test_case.assertEqual(homework.start, parser.parse(data['start']))
     test_case.assertEqual(homework.end, parser.parse(data['end']))
     test_case.assertEqual(homework.priority, data['priority'])
-    if 'url' in data:
-        test_case.assertEqual(homework.url, data['url'])
     test_case.assertEqual(homework.current_grade, data['current_grade'])
     test_case.assertEqual(homework.completed, data['completed'])
     if 'calendar_item_type' in data:

@@ -2,6 +2,8 @@
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from helium.common import enums
+from helium.common.errormessages import EXCEPTION_DATES_OUTSIDE_CLASS_MESSAGE
 from helium.common.models import BaseModel
 from helium.common.utils.commonutils import random_color
 from helium.common.utils.validators import validate_and_normalize_date_csv, validate_hex_color
@@ -16,7 +18,8 @@ class Course(BaseModel):
                             max_length=255, blank=True, default='')
 
     credits = models.DecimalField(
-        help_text='A decimal corresponding to credit hours. If unknown or the syllabus doesn\'t specify, use `"0.00"`.',
+        help_text='A decimal corresponding to credit hours, weighting the course in its group\'s `gpa`. If unknown or '
+                  'the syllabus doesn\'t specify, use `"0.00"`.',
         max_digits=4, decimal_places=2,
         validators=[MinValueValidator(0), MaxValueValidator(99)])
 
@@ -30,7 +33,18 @@ class Course(BaseModel):
         help_text='Whether the course is online.',
         default=False)
 
-    current_grade = models.DecimalField(max_digits=7, default=-1, decimal_places=4)
+    current_grade = models.DecimalField(max_digits=7, default=enums.NO_GRADE, decimal_places=4)
+
+    grade_point = models.DecimalField(
+        help_text="The grade point `current_grade` earns on the course's grade scale (`grade_scale_template`, else "
+                  "the group's `grade_scale`), or `-1` when ungraded or the group has no grade scale.",
+        max_digits=5, default=enums.NO_GRADE, decimal_places=2)
+
+    grade_scale_template = models.PositiveSmallIntegerField(
+        help_text="A preset grade scale for this course, when its syllabus grades differently from its group: one whose "
+                  "grades (grade point and label) the group's `grade_scale` also awards. Null to use the group's "
+                  "`grade_scale`.",
+        choices=enums.COURSE_GRADE_SCALE_TEMPLATE_CHOICES, default=None, blank=True, null=True)
 
     trend = models.FloatField(default=None, blank=True, null=True)
 
@@ -61,7 +75,8 @@ class Course(BaseModel):
         super().clean()
         if self.exceptions:
             self.exceptions = validate_and_normalize_date_csv(
-                self.exceptions, self.start_date, self.end_date, range_label='class date range')
+                self.exceptions, self.start_date, self.end_date,
+                out_of_range_message=EXCEPTION_DATES_OUTSIDE_CLASS_MESSAGE)
 
     def __str__(self):  # pragma: no cover
         return str(f'{self.title} ({self.get_user().get_username()})')

@@ -7,6 +7,7 @@ from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
 from helium.common import enums
+from helium.common.tests.helpers import commonhelper
 from helium.planner.models import Course, Category
 from helium.planner.services import categoryservice, gradingservice
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper, notehelper
@@ -31,8 +32,7 @@ class TestCaseCourseViews(APITestCase):
         ]
 
         # THEN
-        for response in responses:
-            self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        commonhelper.verify_all_responses_have_status(self, responses, status.HTTP_401_UNAUTHORIZED)
 
     def test_get_courses(self):
         # GIVEN
@@ -116,14 +116,13 @@ class TestCaseCourseViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         course = Course.objects.get(pk=response.data['id'])
         expected = enums.CATEGORY_TEMPLATES[enums.STANDARD]
-        self.assertEqual(Category.objects.filter(course=course).count(), len(expected))
         self.assertEqual(
             set(Category.objects.filter(course=course).values_list('title', flat=True)),
-            {definition['title'] for definition in expected})
+            {definition['title'] for definition in expected} | {'Uncategorized'})
         # Write-only: the template is not echoed back in the response.
         self.assertNotIn('template', response.data)
 
-    def test_create_course_without_template_seeds_no_categories(self):
+    def test_create_course_without_template_provisions_only_uncategorized(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         course_group = coursegrouphelper.given_course_group_exists(user)
@@ -144,7 +143,8 @@ class TestCaseCourseViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         course = Course.objects.get(pk=response.data['id'])
-        self.assertEqual(Category.objects.filter(course=course).count(), 0)
+        self.assertEqual(list(Category.objects.filter(course=course).values_list('title', flat=True)),
+                         ['Uncategorized'])
 
     def test_create_course_with_invalid_template_rejected(self):
         # GIVEN
@@ -318,7 +318,7 @@ class TestCaseCourseViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('must be before', response.data['non_field_errors'][0])
+        self.assertIn('must be before', response.data['non_field_errors'][0]['message'])
 
     def test_delete_course_by_id(self):
         # GIVEN
@@ -485,13 +485,7 @@ class TestCaseCourseViews(APITestCase):
                                        kwargs={'course_group': '9999', 'pk': course.pk}))
         ]
 
-        for response in responses:
-            if isinstance(response.data, list):
-                self.assertEqual(response.status_code, status.HTTP_200_OK)
-                self.assertEqual(len(response.data), 0)
-            else:
-                self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-                self.assertIn('matches the given query', response.data['detail'].lower())
+        commonhelper.verify_responses_hide_other_users_data(self, responses)
 
     def test_range_query(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)

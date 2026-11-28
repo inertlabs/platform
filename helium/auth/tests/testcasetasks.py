@@ -20,6 +20,8 @@ from helium.auth.tasks import (
     rollup_client_activity
 )
 from helium.auth.tests.helpers import oauthhelper, userhelper
+from helium.common import enums
+from helium.planner.models import Homework
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper
 
 
@@ -206,7 +208,7 @@ class TestCaseTasks(APITestCase):
 
         # THEN
         active_user_calls = [c for c in mock_gauge.call_args_list if c.args[0] == 'users.active']
-        self.assertEqual(len(active_user_calls), 10)
+        self.assertEqual(len(active_user_calls), 12)
 
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_emits_class_schedules_adoption(self, mock_gauge):
@@ -224,6 +226,150 @@ class TestCaseTasks(APITestCase):
                           if c.args[0] == 'users.adoption.class_schedules.pct']
         self.assertTrue(adoption_calls)
         self.assertTrue(any(c.args[1] == 100 for c in adoption_calls))
+
+    @mock.patch('helium.auth.tasks.metricutils.gauge')
+    def test_emit_nightly_metrics_does_not_count_ungraded_assignments_as_grade_tracking(self, mock_gauge):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homeworkhelper.given_homework_exists(course)
+
+        # WHEN
+        emit_nightly_metrics()
+
+        # THEN
+        adoption_calls = [c for c in mock_gauge.call_args_list
+                          if c.args[0] == 'users.adoption.grade_tracking.pct']
+        self.assertTrue(adoption_calls)
+        self.assertTrue(all(c.args[1] == 0 for c in adoption_calls),
+                        'saving an assignment creates an Uncategorized category, which is not grading')
+
+    @mock.patch('helium.auth.tasks.metricutils.gauge')
+    def test_emit_nightly_metrics_counts_an_entered_grade_as_grade_tracking(self, mock_gauge):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homeworkhelper.given_homework_exists(course, completed=True, current_grade='85/100')
+
+        # WHEN
+        emit_nightly_metrics()
+
+        # THEN
+        adoption_calls = [c for c in mock_gauge.call_args_list
+                          if c.args[0] == 'users.adoption.grade_tracking.pct']
+        self.assertTrue(any(c.args[1] == 100 for c in adoption_calls))
+
+    @mock.patch('helium.auth.tasks.metricutils.gauge')
+    def test_emit_nightly_metrics_does_not_count_a_grade_on_an_incomplete_assignment(self, mock_gauge):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homeworkhelper.given_homework_exists(course, completed=False, current_grade='85/100')
+
+        # WHEN
+        emit_nightly_metrics()
+
+        # THEN
+        adoption_calls = [c for c in mock_gauge.call_args_list
+                          if c.args[0] == 'users.adoption.grade_tracking.pct']
+        self.assertTrue(adoption_calls)
+        self.assertTrue(all(c.args[1] == 0 for c in adoption_calls),
+                        'an incomplete assignment is left out of grades, so it is not grade tracking')
+
+    @mock.patch('helium.auth.tasks.metricutils.gauge')
+    def test_emit_nightly_metrics_counts_work_from_before_an_example_schedule_reimport(self, mock_gauge):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        first_imported_at = timezone.now()
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homeworkhelper.given_homework_exists(course, completed=True, current_grade='85/100')
+        userhelper.given_example_schedule_imported(user, first_imported_at, imported_at=timezone.now())
+
+        # WHEN
+        emit_nightly_metrics()
+
+        # THEN
+        adoption_calls = [c for c in mock_gauge.call_args_list
+                          if c.args[0] == 'users.adoption.grade_tracking.pct']
+        self.assertTrue(any(c.args[1] == 100 for c in adoption_calls),
+                      'grading done between the first import and a re-import is still the user\'s own work')
+
+    @mock.patch('helium.auth.tasks.metricutils.gauge')
+    def test_emit_nightly_metrics_counts_an_own_grade_in_a_credited_class_as_gpa(self, mock_gauge):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        coursehelper.given_graded_course_exists(coursegrouphelper.given_course_group_exists(user), 85, credits=3)
+
+        # WHEN
+        emit_nightly_metrics()
+
+        # THEN
+        adoption_calls = [c for c in mock_gauge.call_args_list if c.args[0] == 'users.adoption.gpa.pct']
+        self.assertTrue(any(c.args[1] == 100 for c in adoption_calls))
+
+    @mock.patch('helium.auth.tasks.metricutils.gauge')
+    def test_emit_nightly_metrics_does_not_count_an_edited_adopted_example_term_as_gpa(self, mock_gauge):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        coursehelper.given_graded_course_exists(course_group, 85, credits=3)
+        userhelper.given_example_schedule_imported(user, timezone.now())
+        course_group.title = 'Renamed'
+        course_group.save()
+
+        # WHEN
+        emit_nightly_metrics()
+
+        # THEN
+        adoption_calls = [c for c in mock_gauge.call_args_list if c.args[0] == 'users.adoption.gpa.pct']
+        self.assertTrue(adoption_calls)
+        self.assertTrue(all(c.args[1] == 0 for c in adoption_calls),
+                        'renaming an adopted example term is not using GPA; its grades are seed data')
+
+    @mock.patch('helium.auth.tasks.metricutils.gauge')
+    def test_emit_nightly_metrics_counts_an_own_grade_in_an_adopted_example_term_as_gpa(self, mock_gauge):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_graded_course_exists(course_group, 85, credits=3)
+        userhelper.given_example_schedule_imported(user, timezone.now())
+        homeworkhelper.given_homework_exists(course, completed=True, current_grade='92/100')
+
+        # WHEN
+        emit_nightly_metrics()
+
+        # THEN
+        adoption_calls = [c for c in mock_gauge.call_args_list if c.args[0] == 'users.adoption.gpa.pct']
+        self.assertTrue(any(c.args[1] == 100 for c in adoption_calls))
+
+    @mock.patch('helium.auth.tasks.metricutils.gauge')
+    def test_emit_nightly_metrics_does_not_count_a_class_without_credits_as_gpa(self, mock_gauge):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        coursehelper.given_graded_course_exists(coursegrouphelper.given_course_group_exists(user), 85, credits=0)
+
+        # WHEN
+        emit_nightly_metrics()
+
+        # THEN
+        adoption_calls = [c for c in mock_gauge.call_args_list if c.args[0] == 'users.adoption.gpa.pct']
+        self.assertTrue(adoption_calls)
+        self.assertTrue(all(c.args[1] == 0 for c in adoption_calls))
+
+    @mock.patch('helium.auth.tasks.metricutils.gauge')
+    def test_emit_nightly_metrics_does_not_count_a_term_without_a_grade_scale_as_gpa(self, mock_gauge):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user, grade_scale_template=enums.GRADE_SCALE_NONE)
+        coursehelper.given_graded_course_exists(course_group, 85, credits=3)
+
+        # WHEN
+        emit_nightly_metrics()
+
+        # THEN
+        adoption_calls = [c for c in mock_gauge.call_args_list if c.args[0] == 'users.adoption.gpa.pct']
+        self.assertTrue(adoption_calls)
+        self.assertTrue(all(c.args[1] == 0 for c in adoption_calls))
 
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_excludes_weekly_schedules_from_rotating_adoption(self, mock_gauge):
@@ -476,26 +622,41 @@ class TestCaseTasks(APITestCase):
         mock_delete.assert_not_called()
         self.assertEqual(get_user_model().objects.count(), 1)
 
-    def given_a_user_due_for_a_review_prompt(self, completed_count, completed_at):
-        user = userhelper.given_a_user_exists()
+    def given_a_user_due_for_a_review_prompt(self, completed_count=1, example_schedule=False, uses_mobile_app=True,
+                                             username='test_user', email='user@test.com'):
+        user = userhelper.given_a_user_exists(username=username, email=email)
         user.settings.next_review_prompt_date = timezone.now() - timedelta(days=1)
         user.settings.prompt_for_review = False
         user.settings.review_prompts_requested = 0
         user.settings.save()
 
-        course_group = coursegrouphelper.given_course_group_exists(user)
+        if uses_mobile_app:
+            UserClientActivity.objects.create(user=user, date=timezone.now().date(),
+                                              client=UserClientActivity.CLIENT_MOBILE_APP)
+
+        course_group = coursegrouphelper.given_course_group_exists(user, example_schedule=example_schedule)
         course = coursehelper.given_course_exists(course_group)
         for _ in range(completed_count):
-            homework = homeworkhelper.given_homework_exists(course, completed=True)
-            homework.completed_at = completed_at
-            homework.save()
+            homeworkhelper.given_homework_exists(course, completed=True)
 
         return user
 
-    def test_evaluate_review_prompts_flags_a_qualifying_user(self):
+    def test_evaluate_review_prompts_flags_a_user_with_one_completion(self):
         # GIVEN
-        user = self.given_a_user_due_for_a_review_prompt(
-            settings.REVIEW_PROMPT_HOMEWORK_THRESHOLD, timezone.now() - timedelta(days=1))
+        user = self.given_a_user_due_for_a_review_prompt()
+
+        # WHEN
+        evaluate_review_prompts()
+
+        # THEN
+        user.settings.refresh_from_db()
+        self.assertTrue(user.settings.prompt_for_review)
+
+    def test_evaluate_review_prompts_flags_a_user_whose_completions_are_old(self):
+        # GIVEN
+        user = self.given_a_user_due_for_a_review_prompt()
+        Homework.objects.filter(course__course_group__user=user).update(
+            completed_at=timezone.now() - timedelta(days=365))
 
         # WHEN
         evaluate_review_prompts()
@@ -506,8 +667,7 @@ class TestCaseTasks(APITestCase):
 
     def test_evaluate_review_prompts_skips_a_user_whose_prompt_date_has_not_arrived(self):
         # GIVEN
-        user = self.given_a_user_due_for_a_review_prompt(
-            settings.REVIEW_PROMPT_HOMEWORK_THRESHOLD, timezone.now() - timedelta(days=1))
+        user = self.given_a_user_due_for_a_review_prompt()
         user.settings.next_review_prompt_date = timezone.now() + timedelta(days=1)
         user.settings.save()
 
@@ -518,11 +678,9 @@ class TestCaseTasks(APITestCase):
         user.settings.refresh_from_db()
         self.assertFalse(user.settings.prompt_for_review)
 
-    @override_settings(REVIEW_PROMPT_MAX_REQUESTED=2, REVIEW_PROMPT_HOMEWORK_THRESHOLD=1,
-                       REVIEW_PROMPT_RECENT_HOMEWORK_THRESHOLD=1)
     def test_evaluate_review_prompts_skips_a_user_at_the_request_cap(self):
         # GIVEN
-        user = self.given_a_user_due_for_a_review_prompt(3, timezone.now() - timedelta(days=1))
+        user = self.given_a_user_due_for_a_review_prompt()
         user.settings.review_prompts_requested = settings.REVIEW_PROMPT_MAX_REQUESTED
         user.settings.save()
 
@@ -533,11 +691,9 @@ class TestCaseTasks(APITestCase):
         user.settings.refresh_from_db()
         self.assertFalse(user.settings.prompt_for_review)
 
-    def test_evaluate_review_prompts_skips_a_user_without_recent_completions(self):
+    def test_evaluate_review_prompts_skips_a_user_without_completions(self):
         # GIVEN
-        stale = timezone.now() - timedelta(days=settings.REVIEW_PROMPT_RECENT_WINDOW_DAYS + 1)
-        user = self.given_a_user_due_for_a_review_prompt(
-            settings.REVIEW_PROMPT_HOMEWORK_THRESHOLD, stale)
+        user = self.given_a_user_due_for_a_review_prompt(completed_count=0)
 
         # WHEN
         evaluate_review_prompts()
@@ -545,3 +701,44 @@ class TestCaseTasks(APITestCase):
         # THEN
         user.settings.refresh_from_db()
         self.assertFalse(user.settings.prompt_for_review)
+
+    def test_evaluate_review_prompts_skips_a_user_with_only_example_schedule_completions(self):
+        # GIVEN
+        user = self.given_a_user_due_for_a_review_prompt(example_schedule=True)
+
+        # WHEN
+        evaluate_review_prompts()
+
+        # THEN
+        user.settings.refresh_from_db()
+        self.assertFalse(user.settings.prompt_for_review)
+
+    def test_evaluate_review_prompts_skips_a_user_without_mobile_app_activity(self):
+        # GIVEN
+        user = self.given_a_user_due_for_a_review_prompt(uses_mobile_app=False)
+        UserClientActivity.objects.create(user=user, date=timezone.now().date(), client=UserClientActivity.CLIENT_WEB)
+
+        # WHEN
+        evaluate_review_prompts()
+
+        # THEN
+        user.settings.refresh_from_db()
+        self.assertFalse(user.settings.prompt_for_review)
+
+    @mock.patch('helium.auth.tasks.metricutils.increment')
+    def test_evaluate_review_prompts_counts_flagged_users_by_latest_app_activity_platform(self, mock_increment):
+        # GIVEN
+        switched_to_ios = self.given_a_user_due_for_a_review_prompt()
+        UserClientActivity.objects.filter(user=switched_to_ios).update(platform='ios')
+        UserClientActivity.objects.create(user=switched_to_ios, date=timezone.now().date() - timedelta(days=30),
+                                          client=UserClientActivity.CLIENT_MOBILE_APP, platform='android')
+        self.given_a_user_due_for_a_review_prompt(username='no_platform', email='no-platform@test.com')
+
+        # WHEN
+        evaluate_review_prompts()
+
+        # THEN
+        flagged_counts = {call.kwargs['extra_tags'][0]: call.kwargs['value'] for call in mock_increment.call_args_list
+                          if call.args == ('action.review_prompt.flagged',)}
+        self.assertEqual({'client_os:android': 0, 'client_os:ios': 1, 'client_os:unknown': 1}, flagged_counts)
+

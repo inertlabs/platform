@@ -1,5 +1,6 @@
 import datetime
 from dataclasses import asdict
+from zoneinfo import ZoneInfo
 
 from django.test import TestCase
 
@@ -13,9 +14,7 @@ class TestCaseGradingService(TestCase):
     def test_trend_positive(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category = categoryhelper.given_category_exists(course)
+        course_group, course, category = coursehelper.given_course_with_category_exists(user)
 
         # WHEN
         homeworkhelper.given_homework_exists(course, category=category, completed=True,
@@ -42,9 +41,7 @@ class TestCaseGradingService(TestCase):
     def test_trend_negative(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category = categoryhelper.given_category_exists(course)
+        course_group, course, category = coursehelper.given_course_with_category_exists(user)
 
         # WHEN
         homeworkhelper.given_homework_exists(course, category=category, completed=True,
@@ -71,9 +68,7 @@ class TestCaseGradingService(TestCase):
     def test_unweighted_grade_unchanged(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category = categoryhelper.given_category_exists(course)
+        course_group, course, category = coursehelper.given_course_with_category_exists(user)
 
         # WHEN
         homeworkhelper.given_homework_exists(course, category=category, current_grade='-1/100')
@@ -180,9 +175,7 @@ class TestCaseGradingService(TestCase):
     def test_unweighted_grade_imbalanced(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category1 = categoryhelper.given_category_exists(course)
+        course_group, course, category1 = coursehelper.given_course_with_category_exists(user)
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2')
         category3 = categoryhelper.given_category_exists(course, title='Test Category 3')
 
@@ -212,9 +205,7 @@ class TestCaseGradingService(TestCase):
     def test_unweighted_incomplete_not_graded(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category1 = categoryhelper.given_category_exists(course)
+        course_group, course, category1 = coursehelper.given_course_with_category_exists(user)
         categoryhelper.given_category_exists(course, title='Test Category 2')
 
         # WHEN
@@ -256,9 +247,7 @@ class TestCaseGradingService(TestCase):
     def test_unweighted_course_grade_changes(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category1 = categoryhelper.given_category_exists(course)
+        course_group, course, category1 = coursehelper.given_course_with_category_exists(user)
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2')
 
         # WHEN
@@ -330,9 +319,8 @@ class TestCaseGradingService(TestCase):
     def test_weighted_course_grade_changes(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category1 = categoryhelper.given_category_exists(course, weight=30)
+        course_group, course, category1 = coursehelper.given_course_with_category_exists(
+            user, category_kwargs={'weight': 30})
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2', weight=60)
         category3 = categoryhelper.given_category_exists(course, title='Test Category 3', weight=10)
 
@@ -410,9 +398,8 @@ class TestCaseGradingService(TestCase):
     def test_weighted_course_group_grade_changes(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category1 = categoryhelper.given_category_exists(course, weight=30)
+        course_group, course, category1 = coursehelper.given_course_with_category_exists(
+            user, category_kwargs={'weight': 30})
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2', weight=60)
         category3 = categoryhelper.given_category_exists(course, title='Test Category 3', weight=10)
 
@@ -545,42 +532,42 @@ class TestCaseGradingService(TestCase):
                          {'id': homework1_1_1.pk, 'title': homework1_1_1.title, 'start': homework1_1_1.start,
                           'category_id': category1_1.pk, 'course_id': course1.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 41.6667, 'cumulative_grade': 41.6667,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': -1})
         self.assertEqual(asdict(graded[1]),
                          {'id': homework6_2_1.pk, 'title': homework6_2_1.title, 'start': homework6_2_1.start,
                           'category_id': category2_1.pk, 'course_id': course2.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 41.6667, 'cumulative_grade': 41.6667,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': -1})
         self.assertEqual(asdict(graded[2]),
                          {'id': homework7_2_2.pk, 'title': homework7_2_2.title, 'start': homework7_2_2.start,
                           'category_id': category2_2.pk, 'course_id': course2.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 93.75, 'cumulative_grade': 59.8958,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': -1})
         self.assertEqual(asdict(graded[3]),
                          {'id': homework2_1_2.pk, 'title': homework2_1_2.title, 'start': homework2_1_2.start,
                           'category_id': category1_2.pk, 'course_id': course1.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 93.75, 'cumulative_grade': 76.1719,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': -1})
         self.assertEqual(asdict(graded[4]),
                          {'id': homework8_2_1.pk, 'title': homework8_2_1.title, 'start': homework8_2_1.start,
                           'category_id': category2_1.pk, 'course_id': course2.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 41.6667, 'cumulative_grade': 76.1719,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': -1})
         self.assertEqual(asdict(graded[5]),
                          {'id': homework3_1_3.pk, 'title': homework3_1_3.title, 'start': homework3_1_3.start,
                           'category_id': category1_3.pk, 'course_id': course1.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 41.6667, 'cumulative_grade': 72.9167,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': -1})
         self.assertEqual(asdict(graded[6]),
                          {'id': homework4_1_1.pk, 'title': homework4_1_1.title, 'start': homework4_1_1.start,
                           'category_id': category1_1.pk, 'course_id': course1.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 75, 'cumulative_grade': 75.7738,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': -1})
         self.assertEqual(asdict(graded[7]),
                          {'id': homework5_1_3.pk, 'title': homework5_1_3.title, 'start': homework5_1_3.start,
                           'category_id': category1_3.pk, 'course_id': course1.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 84.6154, 'cumulative_grade': 78.0071,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': -1})
 
         # Final graded item should also equal the overall calculated grade
         self.assertEqual(graded[7].cumulative_grade, float(course_group.overall_grade))
@@ -588,9 +575,7 @@ class TestCaseGradingService(TestCase):
     def test_unweighted_course_homework_series(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category1 = categoryhelper.given_category_exists(course)
+        course_group, course, category1 = coursehelper.given_course_with_category_exists(user)
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2')
         category3 = categoryhelper.given_category_exists(course, title='Test Category 3')
         homework1 = homeworkhelper.given_homework_exists(course, category=category1, completed=True,
@@ -632,31 +617,31 @@ class TestCaseGradingService(TestCase):
                          {'id': homework1.pk, 'title': homework1.title, 'start': homework1.start,
                           'category_id': category1.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 25, 'cumulative_grade': 25,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
         # (25 + 75) / 2
         self.assertEqual(asdict(graded[1]),
                          {'id': homework2.pk, 'title': homework2.title, 'start': homework2.start,
                           'category_id': category2.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 75, 'cumulative_grade': 50,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
         # (25 + 75 + 50) / 3
         self.assertEqual(asdict(graded[2]),
                          {'id': homework3.pk, 'title': homework3.title, 'start': homework3.start,
                           'category_id': category3.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 50, 'cumulative_grade': 50,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
         # (25 + 75 + 50 + (60/80)) / 4
         self.assertEqual(asdict(graded[3]),
                          {'id': homework4.pk, 'title': homework4.title, 'start': homework4.start,
                           'category_id': category1.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 75, 'cumulative_grade': 55.2632,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
         # (25 + 75 + 50 + (60/80) + (4/5)) / 5
         self.assertEqual(asdict(graded[4]),
                          {'id': homework5.pk, 'title': homework5.title, 'start': homework5.start,
                           'category_id': category3.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 80, 'cumulative_grade': 55.5844,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
 
         # Final graded item should also equal the overall calculated grade
         self.assertEqual(graded[4].cumulative_grade, float(course.current_grade))
@@ -668,9 +653,8 @@ class TestCaseGradingService(TestCase):
     def test_weighted_course_homework_series_1(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category1 = categoryhelper.given_category_exists(course, weight=30)
+        course_group, course, category1 = coursehelper.given_course_with_category_exists(
+            user, category_kwargs={'weight': 30})
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2', weight=50)
         category3 = categoryhelper.given_category_exists(course, title='Test Category 3', weight=20)
         homework1 = homeworkhelper.given_homework_exists(course, category=category1, completed=True,
@@ -699,19 +683,19 @@ class TestCaseGradingService(TestCase):
                          {'id': homework1.pk, 'title': homework1.title, 'start': homework1.start,
                           'category_id': category1.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 80, 'cumulative_grade': 80,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
         # ((80 * 30) + (90 * 50)) / 80
         self.assertEqual(asdict(graded[1]),
                          {'id': homework2.pk, 'title': homework2.title, 'start': homework2.start,
                           'category_id': category2.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 90, 'cumulative_grade': 86.25,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
         # ((80 * 30) + (90 * 50) + (72 * 20)) / 100
         self.assertEqual(asdict(graded[2]),
                          {'id': homework3.pk, 'title': homework3.title, 'start': homework3.start,
                           'category_id': category3.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 72, 'cumulative_grade': 83.4,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
 
         # Final graded item should also equal the overall calculated grade
         self.assertEqual(graded[2].cumulative_grade, float(course.current_grade))
@@ -719,9 +703,8 @@ class TestCaseGradingService(TestCase):
     def test_weighted_course_homework_series_2(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category1 = categoryhelper.given_category_exists(course, weight=30)
+        course_group, course, category1 = coursehelper.given_course_with_category_exists(
+            user, category_kwargs={'weight': 30})
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2', weight=50)
         category3 = categoryhelper.given_category_exists(course, title='Test Category 3', weight=20)
         homework1 = homeworkhelper.given_homework_exists(course, category=category1, completed=True,
@@ -763,31 +746,31 @@ class TestCaseGradingService(TestCase):
                          {'id': homework1.pk, 'title': homework1.title, 'start': homework1.start,
                           'category_id': category1.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 25, 'cumulative_grade': 25,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
         # ((25 * 30) + (75 * 50)) / 80
         self.assertEqual(asdict(graded[1]),
                          {'id': homework2.pk, 'title': homework2.title, 'start': homework2.start,
                           'category_id': category2.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 75, 'cumulative_grade': 56.25,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
         # ((25 * 30) + (75 * 50) + (50 * 20)) / 100
         self.assertEqual(asdict(graded[2]),
                          {'id': homework3.pk, 'title': homework3.title, 'start': homework3.start,
                           'category_id': category3.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 50, 'cumulative_grade': 55,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
         # ((85/180 * 30) + (75/100 * 50) + (50/100 * 20)) / 100
         self.assertEqual(asdict(graded[3]),
                          {'id': homework4.pk, 'title': homework4.title, 'start': homework4.start,
                           'category_id': category1.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 75, 'cumulative_grade': 61.6667,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
         # ((85/180 * 30) + (75/100 * 50) + (54/105 * 20)) / 100
         self.assertEqual(asdict(graded[4]),
                          {'id': homework5.pk, 'title': homework5.title, 'start': homework5.start,
                           'category_id': category3.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 80, 'cumulative_grade': 61.9524,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
 
         # Final graded item should also equal the overall calculated grade
         self.assertEqual(graded[4].cumulative_grade, float(course.current_grade))
@@ -799,9 +782,8 @@ class TestCaseGradingService(TestCase):
     def test_weighted_course_homework_series_total_not_100(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category1 = categoryhelper.given_category_exists(course, weight=30)
+        course_group, course, category1 = coursehelper.given_course_with_category_exists(
+            user, category_kwargs={'weight': 30})
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2', weight=50)
         homework1 = homeworkhelper.given_homework_exists(course, category=category1, completed=True,
                                                          start=datetime.datetime(2017, 4, 8, 20, 0, tzinfo=datetime.timezone.utc),
@@ -825,13 +807,13 @@ class TestCaseGradingService(TestCase):
                          {'id': homework1.pk, 'title': homework1.title, 'start': homework1.start,
                           'category_id': category1.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 80, 'cumulative_grade': 80,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
         # ((80 * 30) + (90 * 50)) / 80
         self.assertEqual(asdict(graded[1]),
                          {'id': homework2.pk, 'title': homework2.title, 'start': homework2.start,
                           'category_id': category2.pk, 'course_id': course.pk, 'points_possible': None,
                           'graded': True, 'homework_grade': 90, 'cumulative_grade': 86.25,
-                          'impact_score': None})
+                          'impact_score': None, 'gpa': None})
 
         # Final graded item should also equal the overall calculated grade
         self.assertEqual(graded[1].cumulative_grade, float(course.current_grade))
@@ -839,9 +821,8 @@ class TestCaseGradingService(TestCase):
     def test_category_changed_deleted_weighted_grade_changes(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category1 = categoryhelper.given_category_exists(course, weight=30)
+        course_group, course, category1 = coursehelper.given_course_with_category_exists(
+            user, category_kwargs={'weight': 30})
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2', weight=50)
         category3 = categoryhelper.given_category_exists(course, title='Test Category 3', weight=20)
         homeworkhelper.given_homework_exists(course, category=category1, completed=True,
@@ -924,9 +905,8 @@ class TestCaseGradingService(TestCase):
                 # GIVEN
                 user = userhelper.given_a_user_exists(username=lose_last_graded_homework.__name__,
                                                       email=f'{lose_last_graded_homework.__name__}@test.com')
-                course_group = coursegrouphelper.given_course_group_exists(user)
-                course = coursehelper.given_course_exists(course_group)
-                category1 = categoryhelper.given_category_exists(course, weight=40)
+                course_group, course, category1 = coursehelper.given_course_with_category_exists(
+                    user, category_kwargs={'weight': 40})
                 category2 = categoryhelper.given_category_exists(course, title='Test Category 2', weight=60)
                 homeworkhelper.given_homework_exists(course, category=category1, completed=True,
                                                      current_grade='50/100')
@@ -947,9 +927,8 @@ class TestCaseGradingService(TestCase):
     def test_weighted_course_grade_weights_categories_not_assignments(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        homework_category = categoryhelper.given_category_exists(course, weight=20)
+        course_group, course, homework_category = coursehelper.given_course_with_category_exists(
+            user, category_kwargs={'weight': 20})
         exams_category = categoryhelper.given_category_exists(course, title='Exams', weight=80)
 
         # WHEN
@@ -971,9 +950,8 @@ class TestCaseGradingService(TestCase):
     def test_pending_impact_uses_category_points_model(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        homework_category = categoryhelper.given_category_exists(course, weight=20)
+        course_group, course, homework_category = coursehelper.given_course_with_category_exists(
+            user, category_kwargs={'weight': 20})
         exams_category = categoryhelper.given_category_exists(course, title='Exams', weight=60)
         for _ in range(10):
             homeworkhelper.given_homework_exists(course, category=homework_category, completed=True,
@@ -1027,9 +1005,8 @@ class TestCaseGradingService(TestCase):
     def test_grade_data_exposes_category_point_totals(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        graded_category = categoryhelper.given_category_exists(course, weight=60)
+        course_group, course, graded_category = coursehelper.given_course_with_category_exists(
+            user, category_kwargs={'weight': 60})
         homeworkhelper.given_homework_exists(course, category=graded_category, completed=True, current_grade='40/50')
         homeworkhelper.given_homework_exists(course, category=graded_category, completed=True, current_grade='5/0')
         homeworkhelper.given_homework_exists(course, category=graded_category, completed=False,
@@ -1167,9 +1144,7 @@ class TestCaseGradingService(TestCase):
     def test_poisoned_zero_denominator_skipped(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        category = categoryhelper.given_category_exists(course)
+        course_group, course, category = coursehelper.given_course_with_category_exists(user)
         homeworkhelper.given_homework_exists(course, category=category, completed=True, current_grade='80/100')
         poisoned = homeworkhelper.given_homework_exists(course, category=category, completed=True,
                                                        current_grade='50/100')
@@ -1187,6 +1162,36 @@ class TestCaseGradingService(TestCase):
         self.assertEqual(float(category.average_grade), 80)
         self.assertEqual(float(course.current_grade), 80)
         self.assertEqual(float(course_group.overall_grade), 80)
+
+    def test_grade_data_counts_each_remaining_occurrence_of_a_repeating_homework(self):
+        # GIVEN
+        tz = ZoneInfo('Europe/Amsterdam')
+        user = userhelper.given_a_user_exists(time_zone='Europe/Amsterdam')
+        course_group, course, category = coursehelper.given_course_with_category_exists(user)
+        first = datetime.datetime(2030, 5, 6, 9, 0, tzinfo=tz)
+        series = homeworkhelper.given_weekly_homework_exists(
+            course, category=category, start=first, recurrence_rule='FREQ=WEEKLY;BYDAY=MO;COUNT=4',
+            exception_dates=['2030-05-13T07:00:00Z'])
+        broken_out = homeworkhelper.given_homework_exists(
+            course, category=category, completed=True, current_grade='80/100',
+            start=first + datetime.timedelta(weeks=1), end=first + datetime.timedelta(weeks=1, hours=1))
+
+        # WHEN
+        grade_data = gradingservice.get_grade_data(user.pk)
+
+        # THEN
+        course_group_data = grade_data['course_groups'][0]
+        course_data = course_group_data['courses'][0]
+        category_data = course_data['categories'][0]
+        for holder in (course_data, category_data):
+            self.assertEqual((holder['num_homework'], holder['num_homework_completed'], holder['num_homework_graded']),
+                             (4, 1, 1))
+        self.assertEqual(course_group_data['num_homework'], 4)
+        self.assertEqual([(item.id, item.start, item.graded) for item in course_data['homework_series']],
+                         [(series.pk, first, False),
+                          (broken_out.pk, broken_out.start, True),
+                          (series.pk, first + datetime.timedelta(weeks=2), False),
+                          (series.pk, first + datetime.timedelta(weeks=3), False)])
 
     def test_build_ungraded_series_items_empty(self):
         # GIVEN / WHEN

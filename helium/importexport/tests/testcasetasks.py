@@ -5,8 +5,8 @@ from rest_framework.test import APITestCase
 
 from helium.common import enums
 from helium.auth.tests.helpers import userhelper
-from helium.importexport.services.importservice import _adjust_schedule_relative_to, \
-    _ImportedExampleSchedule
+from helium.importexport.services.importservice import ImportedSchedule
+from helium.importexport.services.scheduleshiftservice import shift_schedule_to_month
 from helium.importexport.tasks import import_example_schedule
 from helium.planner.models import Course, CourseGroup, Event, Homework
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, homeworkhelper
@@ -17,7 +17,7 @@ class TestCaseImportExportTasks(APITestCase):
         def identity_remap(queryset):
             return {pk: pk for pk in queryset.values_list('pk', flat=True)}
 
-        return _ImportedExampleSchedule(
+        return ImportedSchedule(
             course_group_remap=identity_remap(CourseGroup.objects.for_user(user.pk)
                                               .filter(example_schedule=True)),
             course_remap=identity_remap(Course.objects.for_user(user.pk)
@@ -84,7 +84,7 @@ class TestCaseImportExportTasks(APITestCase):
             end=datetime.datetime(2026, 2, 9, 17, 30, 0, tzinfo=datetime.timezone.utc),
         )
 
-        # A single example-schedule Event is required by _adjust_schedule_relative_to
+        # A single example-schedule Event is required by shift_schedule_to_month
         # to compute the events_delta; give it a start time of 17:00 UTC as well.
         Event.objects.create(
             title='Test Event',
@@ -104,7 +104,7 @@ class TestCaseImportExportTasks(APITestCase):
 
         # WHEN
         with patch('django.utils.timezone.now', return_value=mock_now):
-            _adjust_schedule_relative_to(user, -1, self.given_example_schedule_rows(user))
+            shift_schedule_to_month(user, -1, self.given_example_schedule_rows(user))
 
         # THEN
         hw_pre_dst.refresh_from_db()
@@ -129,6 +129,67 @@ class TestCaseImportExportTasks(APITestCase):
             hw_post_dst.end,
             datetime.datetime(2026, 3, 9, 16, 30, 0, tzinfo=datetime.timezone.utc),
         )
+
+    def test_adjust_schedule_moves_a_recurring_events_until_and_exceptions_with_it(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists(time_zone='America/Chicago')
+        course_group = coursegrouphelper.given_course_group_exists(
+            user, start_date=datetime.date(2026, 2, 2), end_date=datetime.date(2026, 4, 4))
+        course_group.example_schedule = True
+        course_group.save()
+        coursehelper.given_course_exists(course_group, start_date=datetime.date(2026, 2, 2),
+                                         end_date=datetime.date(2026, 4, 4))
+        event = Event.objects.create(
+            title='Study group', all_day=False, show_end_time=False,
+            start=datetime.datetime(2026, 2, 9, 17, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 9, 18, 0, 0, tzinfo=datetime.timezone.utc),
+            priority=50, example_schedule=True, user=user,
+            recurrence_rule='FREQ=WEEKLY;BYDAY=MO;UNTIL=20260302T170000Z',
+            exception_dates=['2026-02-16T17:00:00Z'])
+        mock_now = datetime.datetime(2026, 4, 6, 12, 0, 0, tzinfo=datetime.timezone.utc)
+
+        # WHEN
+        with patch('django.utils.timezone.now', return_value=mock_now):
+            shift_schedule_to_month(user, -1, self.given_example_schedule_rows(user))
+
+        # THEN
+        event.refresh_from_db()
+        self.assertEqual(event.start, datetime.datetime(2026, 3, 9, 16, 0, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(event.recurrence_rule, 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20260330T170000Z')
+        self.assertEqual(event.exception_dates, ['2026-03-16T16:00:00Z'],
+                         msg='the skipped occurrence keeps its 11 AM local slot across the DST change')
+
+    def test_adjust_schedule_moves_a_repeating_homeworks_until_and_exceptions_with_it(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists(time_zone='America/Chicago')
+        course_group = coursegrouphelper.given_course_group_exists(
+            user, start_date=datetime.date(2026, 2, 2), end_date=datetime.date(2026, 4, 4))
+        course_group.example_schedule = True
+        course_group.save()
+        course = coursehelper.given_course_exists(course_group, start_date=datetime.date(2026, 2, 2),
+                                                  end_date=datetime.date(2026, 4, 4))
+        homework = homeworkhelper.given_homework_exists(
+            course,
+            start=datetime.datetime(2026, 2, 9, 17, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 9, 18, 0, 0, tzinfo=datetime.timezone.utc),
+            recurrence_rule='FREQ=WEEKLY;BYDAY=MO;UNTIL=20260302T170000Z',
+            exception_dates=['2026-02-16T17:00:00Z'])
+        Event.objects.create(
+            title='Test Event', all_day=False, show_end_time=False,
+            start=datetime.datetime(2026, 2, 9, 17, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 2, 9, 17, 30, 0, tzinfo=datetime.timezone.utc),
+            priority=50, example_schedule=True, user=user)
+        mock_now = datetime.datetime(2026, 4, 6, 12, 0, 0, tzinfo=datetime.timezone.utc)
+
+        # WHEN
+        with patch('django.utils.timezone.now', return_value=mock_now):
+            shift_schedule_to_month(user, -1, self.given_example_schedule_rows(user))
+
+        # THEN
+        homework.refresh_from_db()
+        self.assertEqual(homework.start, datetime.datetime(2026, 3, 9, 16, 0, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(homework.recurrence_rule, 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20260330T170000Z')
+        self.assertEqual(homework.exception_dates, ['2026-03-16T16:00:00Z'])
 
     def test_adjust_schedule_shifts_all_items_to_target_month(self):
         # GIVEN
@@ -181,7 +242,7 @@ class TestCaseImportExportTasks(APITestCase):
             end=datetime.datetime(2026, 3, 9, 16, 30, 0, tzinfo=datetime.timezone.utc),
         )
 
-        # Required event for _adjust_schedule_relative_to
+        # Required event for shift_schedule_to_month
         Event.objects.create(
             title='Test Event',
             all_day=False,
@@ -199,7 +260,7 @@ class TestCaseImportExportTasks(APITestCase):
 
         # WHEN
         with patch('django.utils.timezone.now', return_value=mock_now):
-            _adjust_schedule_relative_to(user, -1, self.given_example_schedule_rows(user))
+            shift_schedule_to_month(user, -1, self.given_example_schedule_rows(user))
 
         # THEN
         hw_week1.refresh_from_db()

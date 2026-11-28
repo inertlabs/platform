@@ -1,12 +1,14 @@
 import logging
 
 from django.db.models import Count, Q
+from django.utils.translation import gettext
 from drf_spectacular.utils import extend_schema, OpenApiExample
 from rest_framework.exceptions import ValidationError
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin, \
     CreateModelMixin
 from rest_framework.permissions import IsAuthenticated
 
+from helium.common import enums, errorcodes
 from helium.common.permissions import IsOwner
 from helium.common.views.base import IF_MATCH_PARAMETER, HeliumAPIView, PreconditionMixin
 from helium.planner.filters import CategoryFilter
@@ -31,7 +33,7 @@ class UserCategoriesApiListView(HeliumAPIView, ListModelMixin):
             return Category.objects.for_user(user.pk).select_related('course').annotate(
                 annotated_num_homework=Count('homework'),
                 annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade='-1/100'))
+                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED))
             )
         else:
             return Category.objects.none()
@@ -60,7 +62,7 @@ class CourseGroupCourseCategoriesApiListView(HeliumAPIView, ListModelMixin, Crea
             return Category.objects.for_user(user.pk).for_course(self.kwargs['course']).select_related('course').annotate(
                 annotated_num_homework=Count('homework'),
                 annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade='-1/100'))
+                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED))
             )
         else:
             return Category.objects.none()
@@ -127,7 +129,7 @@ class CourseGroupCourseCategoriesApiDetailView(PreconditionMixin, HeliumAPIView,
             return Category.objects.for_user(user.pk).for_course(self.kwargs['course']).select_related('course').annotate(
                 annotated_num_homework=Count('homework'),
                 annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade='-1/100'))
+                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED))
             )
         else:
             return Category.objects.none()
@@ -144,7 +146,7 @@ class CourseGroupCourseCategoriesApiDetailView(PreconditionMixin, HeliumAPIView,
     @extend_schema(summary='Update a Category', parameters=[IF_MATCH_PARAMETER])
     def put(self, request, *args, **kwargs):
         """
-        Update the given category instance.
+        Update the given category instance. The course's `Uncategorized` category cannot be renamed or given a new weight.
         """
         response = self.update(request, *args, **kwargs)
 
@@ -161,13 +163,13 @@ class CourseGroupCourseCategoriesApiDetailView(PreconditionMixin, HeliumAPIView,
         """
         Delete the given category. The course's `Uncategorized` category cannot itself be deleted.
 
-        Any homework previously linked to this category is reassigned to the course's `Uncategorized` category,
-        which is created on the fly if it doesn't already exist.
+        Any homework previously linked to this category is reassigned to the course's `Uncategorized` category.
         """
         category = self.get_object()
 
         if category.title == 'Uncategorized':
-            raise ValidationError("The 'Uncategorized' category cannot be deleted")
+            raise ValidationError(gettext("The 'Uncategorized' category cannot be deleted"),
+                                  code=errorcodes.UNCATEGORIZED_NOT_DELETABLE)
 
         homework = list(category.homework.all())
 

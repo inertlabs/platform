@@ -1,10 +1,12 @@
 import json
+from contextlib import contextmanager
 
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from knox.models import AuthToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from helium.auth.models import UserSettings
 from helium.auth.models.userpushtoken import UserPushToken
 
 
@@ -28,6 +30,11 @@ def given_a_user_exists(username='test_user', email='user@test.com', password='t
         user.settings.save()
 
     return user
+
+
+def given_example_schedule_imported(user, first_imported_at, imported_at=None):
+    get_user_model().objects.filter(pk=user.pk).update(example_schedule_first_imported_at=first_imported_at,
+                                                       example_schedule_imported_at=imported_at or first_imported_at)
 
 
 def given_users_exist(count, domain='school.edu'):
@@ -90,3 +97,14 @@ def verify_push_token_matches(test_case, push_token, data):
     test_case.assertEqual(push_token.device_id, data['device_id'])
     test_case.assertEqual(push_token.token, data['token'])
     test_case.assertEqual(push_token.user.pk, data['user'])
+
+
+@contextmanager
+def given_languages_supported(*languages):
+    field = UserSettings._meta.get_field('language')
+    choices = field.choices
+    field.choices = [(language, language) for language in languages]
+    try:
+        yield
+    finally:
+        field.choices = choices

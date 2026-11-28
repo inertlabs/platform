@@ -22,10 +22,10 @@ class User(AbstractBaseUser, BaseModel):
                                                                       '30 characters consisting of letters, numbers, '
                                                                       'or these symbols: +-_.',
                                                                       'invalid'), ],
-                                error_messages={'unique': "Sorry, that username is already in use."})
+                                error_messages={'unique': "That username is already in use."})
 
     email = models.EmailField(help_text='A unique and valid email address.',
-                              unique=True, error_messages={'unique': "Sorry, that email is already in use."})
+                              unique=True, error_messages={'unique': "That email is already in use."})
 
     email_changing = models.EmailField(blank=True, null=True)
 
@@ -66,6 +66,11 @@ class User(AbstractBaseUser, BaseModel):
         blank=True, null=True,
         help_text='When the example schedule last finished importing. Anything in it created or changed after '
                   'this is the user\'s own work.')
+
+    example_schedule_first_imported_at = models.DateTimeField(
+        blank=True, null=True,
+        help_text='When the example schedule first finished importing. Write-once: set by the first import and '
+                  'never updated by a re-import, unlike `example_schedule_imported_at`.')
 
     deletion_requested_at = models.DateTimeField(
         blank=True, null=True, db_index=True,

@@ -6,6 +6,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
+from helium.common.tests.helpers import commonhelper
 from helium.planner.models import Attachment
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, attachmenthelper, eventhelper, homeworkhelper, \
     resourcegrouphelper, resourcehelper
@@ -31,8 +32,7 @@ class TestCaseAttachmentViews(APITestCase):
         ]
 
         # THEN
-        for response in responses:
-            self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        commonhelper.verify_all_responses_have_status(self, responses, status.HTTP_401_UNAUTHORIZED)
 
     def test_get_attachments(self):
         # GIVEN
@@ -231,7 +231,7 @@ class TestCaseAttachmentViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('Only one of', response.data[0]['non_field_errors'][0])
+        self.assertIn('Only one of', response.data[0]['non_field_errors'][0]['message'])
         self.assertEqual(Attachment.objects.count(), 0)
 
     def test_resource_owned_by_another_user_forbidden(self):
@@ -298,7 +298,7 @@ class TestCaseAttachmentViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('One of', response.data[0]['non_field_errors'][0])
+        self.assertIn('One of', response.data[0]['non_field_errors'][0]['message'])
 
     def test_get_attachment_by_id(self):
         # GIVEN
@@ -394,7 +394,7 @@ class TestCaseAttachmentViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('error occurred', response.data['details'])
+        self.assertIn('error occurred', response.data['details']['message'])
         self.assertEqual(Attachment.objects.count(), 0)
 
     def test_not_found(self):
@@ -416,13 +416,7 @@ class TestCaseAttachmentViews(APITestCase):
             ]
 
         # THEN
-        for response in responses:
-            if isinstance(response.data, list):
-                self.assertEqual(response.status_code, status.HTTP_200_OK)
-                self.assertEqual(len(response.data), 0)
-            else:
-                self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-                self.assertIn('matches the given query', response.data['detail'].lower())
+        commonhelper.verify_responses_hide_other_users_data(self, responses)
 
     def test_updated_at_filter(self):
         # GIVEN

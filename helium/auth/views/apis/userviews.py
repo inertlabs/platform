@@ -3,17 +3,20 @@ import logging
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from django.utils.translation import gettext
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated, NotFound, ValidationError
+from rest_framework.fields import Field
 from rest_framework.mixins import RetrieveModelMixin
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from helium.auth.backends import JWTAuthentication
 from helium.auth.serializers.userserializer import UserSerializer
-from helium.auth.services.tokenservice import issue_session_tokens, revoke_auth_tokens
+from helium.auth.services.tokenservice import issue_session_tokens, revoke_auth_tokens, revoke_oauth_tokens
 from helium.auth.tasks import delete_user
+from helium.common import errorcodes
 from helium.common.permissions import IsOwner
 from helium.common.utils import taskutils
 from helium.common.throttles import AccountThrottle, AccountTotalThrottle, AnonThrottle
@@ -27,6 +30,7 @@ def _reserve_pending_delete(user):
     user.save(update_fields=['deletion_requested_at'])
 
     revoke_auth_tokens(user)
+    revoke_oauth_tokens(user)
 
 
 class UserApiDetailView(HeliumAPIView, RetrieveModelMixin):
@@ -110,10 +114,11 @@ class UserDeleteResourceView(HeliumAPIView):
         # Only require password verification if user has a usable password
         if user.has_usable_password():
             if 'password' not in request.data:
-                raise ValidationError({'password': ['This field is required.']})
+                raise ValidationError({'password': [Field.default_error_messages['required']]}, code=errorcodes.REQUIRED)
 
             if not user.check_password(request.data['password']):
-                raise ValidationError({'password': ['The password is incorrect.']})
+                raise ValidationError({'password': [gettext('The password is incorrect.')]},
+                                      code=errorcodes.PASSWORD_INCORRECT)
 
         logger.info(f'User {user.pk} will be deleted')
 
@@ -144,19 +149,19 @@ class UserDeleteInactiveResourceView(HeliumAPIView):
         can only be used to delete users that never finished setting up their account.
         """
         if 'email' not in request.data:
-            raise ValidationError({'email': ['This field is required.']})
+            raise ValidationError({'email': [Field.default_error_messages['required']]}, code=errorcodes.REQUIRED)
 
         if 'password' not in request.data:
-            raise ValidationError({'password': ['This field is required.']})
+            raise ValidationError({'password': [Field.default_error_messages['required']]}, code=errorcodes.REQUIRED)
 
         user = self.get_object()
 
         if user.is_active:
             raise ValidationError({'non_field_errors': ['This endpoint can only be used to clean up user accounts that '
-                                                  'were never activated.']})
+                                                  'were never activated.']}, code=errorcodes.USER_ALREADY_ACTIVE)
 
         if not user.check_password(request.data['password']):
-            raise AuthenticationFailed({'password': ['The password is incorrect.']})
+            raise AuthenticationFailed({'password': ['The password is incorrect.']}, code=errorcodes.PASSWORD_INCORRECT)
 
         logger.info(f'User {user.pk} will be deleted')
 

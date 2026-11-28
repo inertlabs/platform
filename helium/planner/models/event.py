@@ -13,19 +13,6 @@ class Event(BaseCalendar):
     example_schedule = models.BooleanField(help_text='Whether it is part of the example schedule.',
                                            default=False)
 
-    recurrence_rule = models.CharField(
-        help_text=(
-            'iCal RRULE string (e.g. `FREQ=WEEKLY;BYDAY=MO,WE,FR`) that turns this event '
-            'into a recurring series anchored on `start`.'
-        ),
-        max_length=500, blank=True, null=True)
-
-    exception_dates = models.JSONField(
-        help_text=(
-            'List of ISO-8601 datetimes to skip when expanding `recurrence_rule` (iCal EXDATE).'
-        ),
-        blank=True, null=True)
-
     user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='events', on_delete=models.CASCADE)
 
     objects = EventManager()
@@ -36,6 +23,9 @@ class Event(BaseCalendar):
     def __init__(self, *args, **kwargs):
         self.__calendar_item_type = enums.EVENT if 'calendar_item_type' not in kwargs else kwargs['calendar_item_type']
         self.__comments = kwargs.pop('comments', '')
+        self.__url = kwargs.pop('url', None)
+        self.__location = kwargs.pop('location', None)
+        self.__color = kwargs.pop('color', None)
 
         kwargs.pop('calendar_item_type', None)
         super().__init__(*args, **kwargs)
@@ -51,6 +41,21 @@ class Event(BaseCalendar):
     def comments(self) -> str:
         """Display text carried by synthesised events (course schedule, external calendar); never persisted."""
         return self.__comments
+
+    @property
+    def url(self) -> str | None:
+        """The link carried by synthesised events (course schedule, external calendar); never persisted."""
+        return self.__url
+
+    @property
+    def location(self) -> str | None:
+        """The location carried by synthesised external calendar events; never persisted."""
+        return self.__location
+
+    @property
+    def color(self) -> str | None:
+        """The color carried by synthesised events (course schedule, external calendar); never persisted."""
+        return self.__color
 
     @property
     def num_reminders(self) -> int:

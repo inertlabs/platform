@@ -1,7 +1,7 @@
 import uuid
 
 from django.conf import settings
-from django.core.validators import MaxValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from helium.common import enums
@@ -14,7 +14,7 @@ from helium.common.utils.validators import validate_hex_color
 class UserSettings(BaseModel):
     time_zone = models.CharField(help_text='The user\'s IANA time zone, used for rendering and recurring '
                                            'schedule calculations.',
-                                 default='America/Los_Angeles', max_length=255, choices=enums.TIME_ZONE_CHOICES)
+                                 default='UTC', max_length=255, choices=enums.TIME_ZONE_CHOICES)
 
     default_view = models.PositiveIntegerField(help_text='The view shown by default when opening the Planner.',
                                                choices=enums.VIEW_CHOICES, default=enums.MONTH)
@@ -54,7 +54,7 @@ class UserSettings(BaseModel):
         default=False)
 
     calendar_use_category_colors = models.BooleanField(
-        help_text='Whether calendar items for classes should be shown in category colors instead of class colors.',
+        help_text='Whether calendar items for courses should be shown in category colors instead of course colors.',
         default=False)
 
     show_planner_tooltips = models.BooleanField(
@@ -98,6 +98,16 @@ class UserSettings(BaseModel):
         help_text='The percentage tolerance within which a course grade is considered on track.',
         default=10, validators=[MaxValueValidator(100)])
 
+    prior_credits = models.DecimalField(
+        help_text='Credits earned before the user\'s course groups in Helium. They count toward `cumulative_gpa` in the '
+                  'grades API, at `prior_gpa`, once a course group outside the example schedule has a grade scale.',
+        max_digits=5, decimal_places=2, default=0, validators=[MinValueValidator(0)])
+
+    prior_gpa = models.DecimalField(
+        help_text='The GPA earned over `prior_credits`, on the same grade scale as `cumulative_gpa`. Required when '
+                  '`prior_credits` is above 0.',
+        max_digits=7, decimal_places=4, default=0, validators=[MinValueValidator(0), MaxValueValidator(100)])
+
     show_week_numbers = models.BooleanField(
         help_text='Whether week numbers should be shown on the calendar.',
         default=True)
@@ -107,6 +117,9 @@ class UserSettings(BaseModel):
 
     time_format = models.PositiveIntegerField(help_text='The clock on which times are shown.',
                                               choices=enums.TIME_FORMAT_CHOICES, default=enums.TWELVE_HOUR)
+
+    language = models.CharField(help_text='The user\'s language code, used for rendering text.',
+                                default='en', db_default='en', max_length=16, choices=settings.LANGUAGES)
 
     number_format = models.PositiveIntegerField(help_text='The decimal separator shown in grades and other numbers.',
                                                 choices=enums.NUMBER_FORMAT_CHOICES, default=enums.POINT)

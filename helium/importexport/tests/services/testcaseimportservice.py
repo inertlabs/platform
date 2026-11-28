@@ -1,6 +1,8 @@
 import datetime
 import json
 import os
+import shutil
+import tempfile
 from unittest.mock import PropertyMock, patch
 
 from django.db import connection
@@ -8,18 +10,14 @@ from django.test import TestCase
 
 from helium.auth.tests.helpers import userhelper
 from helium.common import enums
-from helium.importexport.services import importservice
-from helium.importexport.services.importservice import import_example_schedule
+from helium.importexport.services import examplescheduleimportservice, importservice, scheduleshiftservice
+from helium.importexport.services.examplescheduleimportservice import import_example_schedule
 from helium.planner.models import CourseGroup, CourseSchedule, Homework
 from helium.planner.tests.helpers import categoryhelper, coursegrouphelper, coursehelper, courseschedulehelper, \
     reminderhelper
 
 
 class TestCaseImportService(TestCase):
-    def _create_user_with_timezone(self, tz_name):
-        user = userhelper.given_a_user_exists(time_zone=tz_name)
-        return user
-
     def test_import_homework_with_category_from_another_course_lands_in_uncategorized(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
@@ -29,10 +27,10 @@ class TestCaseImportService(TestCase):
         other_category = categoryhelper.given_category_exists(other_course)
         homework = [{'id': 1, 'title': 'Imported', 'all_day': False, 'show_end_time': True,
                      'start': '2026-09-08T14:00:00Z', 'end': '2026-09-08T15:00:00Z', 'priority': 50,
-                     'url': '', 'current_grade': '-1/100', 'completed': False, 'course': 10, 'category': 20}]
+                     'current_grade': '-1/100', 'completed': False, 'course': 10, 'category': 20}]
 
         # WHEN
-        importservice._import_homework(homework, {10: course.pk}, {20: other_category.pk}, {}, user, False)
+        importservice._import_homework(homework, {10: course.pk}, {20: other_category.pk}, {}, user)
 
         # THEN
         imported = Homework.objects.get(course=course)
@@ -64,11 +62,67 @@ class TestCaseImportService(TestCase):
         self.assertTrue(all(h.category.course_id == h.course_id
                             for h in Homework.objects.for_user(user.pk).select_related('category')))
 
+    def test_example_schedule_path_falls_back_to_english(self):
+        # WHEN
+        path = examplescheduleimportservice.example_schedule_path('fr')
+
+        # THEN
+        self.assertEqual(os.path.basename(path), 'example_schedule.json')
+
+    def test_example_schedule_for_the_default_language_is_english(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+
+        # WHEN
+        path = examplescheduleimportservice.example_schedule_path(user.settings.language)
+
+        # THEN
+        self.assertEqual(user.settings.language, 'en')
+        self.assertEqual(os.path.basename(path), 'example_schedule.json')
+
+    def test_import_example_schedule_uses_the_users_language(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        user.settings.language = 'es'
+        user.settings.save()
+        english = examplescheduleimportservice.example_schedule_path('en')
+        with open(english, encoding='utf-8') as f:
+            data = json.load(f)
+        data['course_groups'][0]['title'] = 'Semestre de otoño'
+        resources = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, resources)
+        shutil.copy(english, resources)
+        with open(os.path.join(resources, 'example_schedule.es.json'), 'w', encoding='utf-8') as f:
+            json.dump(data, f)
+
+        # WHEN
+        with patch.object(examplescheduleimportservice, '_RESOURCES', resources):
+            import_example_schedule(user)
+
+        # THEN
+        self.assertEqual(list(CourseGroup.objects.for_user(user.pk).values_list('title', flat=True)),
+                         ['Semestre de otoño'])
+
+    def test_bulk_import_example_schedule_keeps_schedule_exceptions(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        with open(os.path.join(os.path.dirname(importservice.__file__), '..', 'resources',
+                               'example_schedule.json'), 'rb') as f:
+            data = json.loads(f.read().decode('utf-8'))
+        data['course_schedules'][0]['exceptions'] = '20260304'
+
+        # WHEN
+        examplescheduleimportservice._bulk_import_example_schedule(data, user)
+
+        # THEN
+        self.assertEqual(list(CourseSchedule.objects.for_user(user.pk).exclude(exceptions='')
+                              .values_list('exceptions', flat=True)), ['20260304'])
+
     @patch('django.utils.timezone.now')
     def test_adjust_schedule_uses_user_timezone_when_behind_utc_at_month_boundary(self, mock_now):
         # GIVEN
         mock_now.return_value = datetime.datetime(2026, 4, 1, 0, 30, 0, tzinfo=datetime.timezone.utc)
-        user = self._create_user_with_timezone('America/New_York')
+        user = userhelper.given_a_user_exists(time_zone='America/New_York')
 
         # WHEN
         import_example_schedule(user)
@@ -83,7 +137,7 @@ class TestCaseImportService(TestCase):
     def test_adjust_schedule_uses_utc_month_when_user_timezone_is_utc(self, mock_now):
         # GIVEN
         mock_now.return_value = datetime.datetime(2026, 4, 1, 0, 30, 0, tzinfo=datetime.timezone.utc)
-        user = self._create_user_with_timezone('UTC')
+        user = userhelper.given_a_user_exists(time_zone='UTC')
 
         # WHEN
         import_example_schedule(user)
@@ -98,7 +152,7 @@ class TestCaseImportService(TestCase):
     def test_adjust_schedule_day_before_utc_month_boundary(self, mock_now):
         # GIVEN
         mock_now.return_value = datetime.datetime(2026, 3, 31, 23, 30, 0, tzinfo=datetime.timezone.utc)
-        user = self._create_user_with_timezone('America/New_York')
+        user = userhelper.given_a_user_exists(time_zone='America/New_York')
 
         # WHEN
         import_example_schedule(user)
@@ -137,7 +191,7 @@ class TestCaseImportService(TestCase):
 
         # WHEN
         with patch.object(type(course.schedules), 'all', return_value=[earlier_schedule, later_schedule]):
-            result = importservice._get_most_recent_course_occurrence_start(reminder)
+            result = scheduleshiftservice._get_most_recent_course_occurrence_start(reminder)
 
         # THEN
         expected = datetime.datetime.combine(target_day, datetime.time(14, 0, 0), tzinfo=datetime.timezone.utc)

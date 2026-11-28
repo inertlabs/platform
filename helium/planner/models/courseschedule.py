@@ -13,8 +13,7 @@ from helium.planner.managers.courseschedulemanager import CourseScheduleManager
 class CourseSchedule(BaseModel):
     days_of_week = models.CharField(help_text='Seven booleans (0 or 1) indicating which days of the week the course is '
                                               'on (week starts on Sunday). Authoritative — a `0` short-circuits event '
-                                              'generation regardless of the per-day time fields. See "Common pitfalls" '
-                                              'in the API description for the `00:00:00` off-day convention.',
+                                              'generation regardless of the per-day time fields.',
                                     max_length=7, default='0000000', validators=[
             validators.RegexValidator(r'^[0-1]+$',
                                       'Seven booleans (0 or 1) indicating which days of the week the course is on '
@@ -89,13 +88,17 @@ class CourseSchedule(BaseModel):
         help_text='The template this schedule was created from.',
         choices=enums.SCHEDULE_TEMPLATE_CHOICES, blank=True, null=True)
 
+    exceptions = models.TextField(
+        help_text='Comma-separated dates (YYYYMMDD) when this schedule does not meet.',
+        blank=True, default='')
+
     objects = CourseScheduleManager()
 
     class Meta:
         verbose_name = 'Class schedule'
         constraints = [
             models.CheckConstraint(
-                check=~(Q(cycle_length__isnull=False) & Q(is_week_based=True)),
+                condition=~(Q(cycle_length__isnull=False) & Q(is_week_based=True)),
                 name='courseschedule_single_rotation_type',
             ),
         ]

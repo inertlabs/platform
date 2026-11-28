@@ -1,21 +1,20 @@
-import datetime
 import logging
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import DatabaseError, IntegrityError, OperationalError
-from django.utils import timezone
+from django.utils import timezone, translation
 
 from conf.celery import app
 from helium.common import enums
 from helium.common.periodic import register_periodic
-from helium.common.utils import commonutils, datetimeutils, metricutils, taskutils
-from helium.common.utils.course_exception_helpers import get_course_exceptions
+from helium.common.utils import commonutils, datetimeutils, gradeutils, metricutils, taskutils
+from helium.common.utils.course_exception_helpers import get_course_exceptions, get_course_group_exceptions
 from helium.planner.models import Course, Category, Event, Homework
 from helium.planner.models import Reminder
 from helium.planner.services import coursescheduleservice, gradingservice
-from helium.planner.utils import noteutils
+from helium.planner.utils import deeplinkutils, noteutils
 from helium.planner.services import reminderservice
 
 logger = logging.getLogger(__name__)
@@ -39,17 +38,37 @@ def recalculate_course_group_grade(self, course_group_id, retries=0):
 
 
 @app.task(bind=True)
+def recalculate_course_group_gpa(self, course_group_id, retries=0):
+    published_at_ms = metricutils.get_published_at_ms(self)
+    metrics = metricutils.task_start("grade.recalculate.course-group-gpa", priority="low",
+                                     published_at_ms=published_at_ms)
+
+    try:
+        gradingservice.recalculate_course_group_gpa(course_group_id)
+
+        metricutils.task_stop(metrics, value=1)
+    except (IntegrityError, OperationalError) as ex:  # pragma: no cover
+        taskutils.retry_on_db_error(ex, metrics,
+                           recalculate_course_group_gpa, (course_group_id, retries + 1), retries)
+    except ObjectDoesNotExist:
+        logger.info(f"CourseGroup {course_group_id}, or an associated resource, does not exist. Nothing to do.")
+        metricutils.task_stop(metrics, value=0)
+
+
+@app.task(bind=True)
 def recalculate_course_grade(self, course_id, retries=0, recalculate_group=True):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("grade.recalculate.course", priority="low", published_at_ms=published_at_ms)
 
     try:
-        course_group_id = Course.objects.select_related('course_group').get(pk=course_id).course_group.id
+        course = Course.objects.select_related('course_group').get(pk=course_id)
+        course_group = course.course_group
 
-        gradingservice.recalculate_course_grade(course_id)
+        gradingservice.recalculate_course_grade(
+            course_id, gradeutils.effective_grade_scale(course.grade_scale_template, course_group.grade_scale))
 
         if recalculate_group:
-            recalculate_course_group_grade(course_group_id)
+            recalculate_course_group_grade(course_group.id)
 
         metricutils.task_stop(metrics, value=1)
     except (IntegrityError, OperationalError) as ex:  # pragma: no cover
@@ -149,6 +168,11 @@ def adjust_reminder_times(self, calendar_item_id, calendar_item_type, retries=0)
                 reminderservice.clear_delivered_push(reminder)
 
             count += 1
+
+        if calendar_item_type == enums.HOMEWORK:
+            reminderservice.heal_repeating_item_reminders(homework_id=calendar_item_id)
+        elif calendar_item_type == enums.EVENT:
+            reminderservice.heal_repeating_item_reminders(event_id=calendar_item_id)
 
         metricutils.task_stop(metrics, value=count)
     except (IntegrityError, OperationalError) as ex:  # pragma: no cover
@@ -271,49 +295,60 @@ def send_email_reminder(self, email, subject, reminder_id, calendar_item_id, cal
     timezone.activate(ZoneInfo(user_settings.time_zone))
 
     try:
-        if calendar_item_type == enums.COURSE:
-            class_start = reminder.start_of_range + datetimeutils.offset_to_timedelta(reminder.offset, reminder.offset_type)
-            local_start = timezone.localtime(class_start)
-            start_str = datetimeutils.format_date_time(local_start, user_settings)
+        with translation.override(user_settings.language):
+            if calendar_item_type == enums.COURSE:
+                class_start = reminder.start_of_range + datetimeutils.offset_to_timedelta(reminder.offset,
+                                                                                          reminder.offset_type)
+                local_start = timezone.localtime(class_start)
 
-            exceptions = get_course_exceptions(calendar_item)
-            end_time = next(
-                (slot_end for course_schedule in calendar_item.schedules.all()
-                 for slot_start, slot_end in coursescheduleservice.schedule_meeting_times_for_day(
-                     course_schedule, local_start.date(), exceptions)
-                 if slot_start == local_start.time()),
-                None,
-            )
-            if end_time is not None:
-                end_str = datetimeutils.format_time(
-                    local_start.replace(hour=end_time.hour, minute=end_time.minute, second=0, microsecond=0),
-                    user_settings)
-                normalized_datetime = f'{start_str} to {end_str}'
+                exceptions = get_course_exceptions(calendar_item)
+                group_exceptions = get_course_group_exceptions(calendar_item)
+                end_time = next(
+                    (slot_end for course_schedule in calendar_item.schedules.all()
+                     for slot_start, slot_end in coursescheduleservice.schedule_meeting_times_for_day(
+                         course_schedule, local_start.date(), exceptions, group_exceptions)
+                     if slot_start == local_start.time()),
+                    None,
+                )
+                if end_time is not None:
+                    normalized_datetime = datetimeutils.format_date_time_range(
+                        local_start,
+                        local_start.replace(hour=end_time.hour, minute=end_time.minute, second=0, microsecond=0),
+                        user_settings)
+                else:
+                    normalized_datetime = datetimeutils.format_date_time(local_start, user_settings)
+
+                open_url = deeplinkutils.class_url(calendar_item)
+                attachments_url = ''
             else:
-                normalized_datetime = start_str
+                occurrence_start, occurrence_end = reminder.occurrence_bounds()
+                local_start = timezone.localtime(occurrence_start)
+                if calendar_item.show_end_time:
+                    normalized_datetime = datetimeutils.format_date_time_range(
+                        local_start, timezone.localtime(occurrence_end), user_settings, all_day=calendar_item.all_day)
+                elif calendar_item.all_day:
+                    normalized_datetime = datetimeutils.format_date(local_start, user_settings)
+                else:
+                    normalized_datetime = datetimeutils.format_date_time(local_start, user_settings)
+                if calendar_item_type == enums.HOMEWORK:
+                    open_url = deeplinkutils.assignment_url(calendar_item)
+                    attachments_url = deeplinkutils.assignment_url(calendar_item, step='attachments')
+                else:
+                    open_url = deeplinkutils.event_url(calendar_item)
+                    attachments_url = deeplinkutils.event_url(calendar_item, step='attachments')
 
-            note_url = ''
-        else:
-            format_when = datetimeutils.format_date if calendar_item.all_day else datetimeutils.format_date_time
-            start = format_when(timezone.localtime(calendar_item.start), user_settings)
-            local_end = timezone.localtime(calendar_item.end)
-            if calendar_item.all_day:
-                local_end -= datetime.timedelta(days=1)
-            end = format_when(local_end, user_settings)
-            normalized_datetime = f'{start} to {end}' if calendar_item.show_end_time else start
-            note_url = noteutils.note_url(calendar_item.notes_set)
-
-        commonutils.send_multipart_email('email/reminder',
-                                         {
-                                             'subject': subject,
-                                             'reminder': reminder,
-                                             'calendar_item': calendar_item,
-                                             'normalized_datetime': normalized_datetime,
-                                             'note_url': note_url,
-                                             'notifications_url': f"{settings.PROJECT_APP_HOST}/notifications",
-                                         },
-                                         subject, [email],
-                                         email_type='reminder')
+            commonutils.send_multipart_email('email/reminder',
+                                             {
+                                                 'subject': subject,
+                                                 'reminder': reminder,
+                                                 'calendar_item': calendar_item,
+                                                 'normalized_datetime': normalized_datetime,
+                                                 'note_url': noteutils.note_url(calendar_item.notes_set),
+                                                 'open_url': open_url,
+                                                 'attachments_url': attachments_url,
+                                             },
+                                             subject, [email],
+                                             email_type='reminder')
 
         metricutils.task_stop(metrics, user=reminder.user)
     except Exception:

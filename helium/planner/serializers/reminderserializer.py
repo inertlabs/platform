@@ -1,7 +1,9 @@
 import logging
 
+from django.utils.translation import gettext
 from rest_framework import serializers
 
+from helium.common import errorcodes
 from helium.common.utils import datetimeutils
 from helium.planner.models import Reminder, Homework, Event, Course
 
@@ -42,11 +44,13 @@ class ReminderSerializer(serializers.ModelSerializer):
 
         # For new instances, require exactly one parent
         if not self.instance and request_set_count == 0:
-            raise serializers.ValidationError("One of `event`, `homework`, or `course` must be given.")
+            raise serializers.ValidationError(gettext('One of `event`, `homework`, or `course` must be given.'),
+                                              code=errorcodes.REMINDER_PARENT_REQUIRED)
 
         # Don't allow multiple parents to be set in the same request
         if request_set_count > 1:
-            raise serializers.ValidationError("Only one of `event`, `homework`, or `course` may be given.")
+            raise serializers.ValidationError(gettext('Only one of `event`, `homework`, or `course` may be given.'),
+                                              code=errorcodes.REMINDER_PARENT_MULTIPLE)
 
         # Capture original parent refs before nulling them out below, for the sent-reset check.
         orig_homework = self.instance.homework if self.instance else None
@@ -100,7 +104,7 @@ class ReminderSerializer(serializers.ModelSerializer):
                     attrs['dismissed'] = False
 
         self._validate_dismissed_requires_sent(attrs)
-        self._validate_one_active_per_course_series(attrs)
+        self._validate_one_active_per_series(attrs)
 
         return attrs
 
@@ -110,11 +114,23 @@ class ReminderSerializer(serializers.ModelSerializer):
 
         if dismissed and not sent:
             raise serializers.ValidationError(
-                "A reminder cannot be `dismissed` unless it has been `sent`.")
+                gettext('A reminder cannot be `dismissed` unless it has been `sent`.'),
+                code=errorcodes.REMINDER_DISMISSED_BEFORE_SENT)
 
-    def _validate_one_active_per_course_series(self, attrs):
+    def _validate_one_active_per_series(self, attrs):
         course = attrs.get('course', getattr(self.instance, 'course', None))
-        if not course:
+        homework = attrs.get('homework', getattr(self.instance, 'homework', None))
+        event = attrs.get('event', getattr(self.instance, 'event', None))
+        if course:
+            parent = {'course': course}
+            message = gettext('This class already has the same reminder.')
+        elif homework and homework.recurrence_rule:
+            parent = {'homework': homework}
+            message = gettext('This repeating assignment already has the same reminder.')
+        elif event and event.recurrence_rule:
+            parent = {'event': event}
+            message = gettext('This repeating event already has the same reminder.')
+        else:
             return
 
         sent = attrs.get('sent', getattr(self.instance, 'sent', False))
@@ -123,18 +139,16 @@ class ReminderSerializer(serializers.ModelSerializer):
             return
 
         series = Reminder.objects.active().filter(
-            course=course,
             type=attrs.get('type', getattr(self.instance, 'type', None)),
             offset=attrs.get('offset', getattr(self.instance, 'offset', None)),
             offset_type=attrs.get('offset_type', getattr(self.instance, 'offset_type', None)),
+            **parent,
         )
         if self.instance:
             series = series.exclude(pk=self.instance.pk)
 
         if series.exists():
-            raise serializers.ValidationError(
-                "An active reminder already exists for this `course`, `type`, `offset` and "
-                "`offset_type`.")
+            raise serializers.ValidationError(message, code=errorcodes.REMINDER_DUPLICATE)
 
 
 class ReminderExtendedSerializer(ReminderSerializer):

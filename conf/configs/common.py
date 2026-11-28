@@ -2,7 +2,7 @@
 Settings common to all deployment methods.
 """
 
-__version__ = "2.8.3"
+__version__ = "2.9.25"
 
 import json
 import os
@@ -114,6 +114,7 @@ MIDDLEWARE = (
     'helium.common.middleware.muppets.MuppetsMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.locale.LocaleMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -150,26 +151,30 @@ SERVE_LOCAL = False
 REFRESH_TOKEN_PURGE_FREQUENCY_SEC = 60 * 60
 
 REMINDER_WATCHDOG_FREQUENCY_SEC = 60 * 60
+REMINDER_REPEATING_HEAL_LOOKBACK = timedelta(days=400)
 
 EXAMPLE_SCHEDULE_ADOPTION_AGE = timedelta(days=21)
 GETTING_STARTED_DAILY_WINDOW = timedelta(days=7)
 GETTING_STARTED_DAILY_GAP = timedelta(hours=20)
 GETTING_STARTED_WEEKLY_GAP = timedelta(days=7)
 
-FEED_MAX_CACHEABLE_SIZE = 3000000
+GENERATED_EVENTS_MAX_CACHEABLE_SIZE = 3000000
 
-FEED_CACHE_TTL_SECONDS = 60 * 60 * 3
+GENERATED_EVENTS_CACHE_TTL_SECONDS = 60 * 60 * 3
 # Refresh cache before it expires
-FEED_CACHE_REFRESH_TTL_SECONDS = FEED_CACHE_TTL_SECONDS - (60 * 10)
-REINDEX_FEED_FREQUENCY_SEC = 300
-FEED_CONSECUTIVE_FAILURE_THRESHOLD = 10
+EXTERNAL_CALENDAR_CACHE_REFRESH_TTL_SECONDS = GENERATED_EVENTS_CACHE_TTL_SECONDS - (60 * 10)
+EXTERNAL_CALENDAR_REINDEX_FREQUENCY_SEC = 300
+EXTERNAL_CALENDAR_CONSECUTIVE_FAILURE_THRESHOLD = 10
 
-# How long calendar clients may cache ICS feeds before revalidating (15 minutes).
+# How long calendar clients may cache Feeds before revalidating (15 minutes).
 # ETags still ensure correctness on revalidation; this only reduces server-side
 # aggregation query load from high-frequency pollers (e.g. iOS Calendar).
 FEED_ICS_MAX_AGE_SECONDS = 60 * 15
 
-# How long each day's set of fetched private feeds is kept for usage metrics (about six months)
+# Bump when a change alters what Feeds contain, so calendar apps download them again
+FEEDS_VERSION = 1
+
+# How long each day's set of fetched Feeds is kept for usage metrics (about six months)
 FEED_FETCH_SET_TTL_SECONDS = 86400 * 181
 
 DB_INTEGRITY_RETRIES = 2
@@ -206,13 +211,10 @@ USER_TENURE_MILESTONE_DAYS = (7, 30, 90)
 REVIEW_PROMPT_INITIAL_DELAY_DAYS = 21
 REVIEW_PROMPT_COOLDOWN_DAYS = 120
 REVIEW_PROMPT_MAX_REQUESTED = 3
-REVIEW_PROMPT_HOMEWORK_THRESHOLD = 7
-REVIEW_PROMPT_RECENT_HOMEWORK_THRESHOLD = 4
-REVIEW_PROMPT_RECENT_WINDOW_DAYS = 7
 
 EMAIL_SEND_RATE_PER_SEC = 7
 
-BLACKLIST_REFRESH_TOKEN_DELAY_SECS = 30
+REFRESH_TOKEN_GRACE_PERIOD_SECONDS = 30
 
 # Application definition
 
@@ -279,6 +281,9 @@ REFRESH_TOKEN_TTL_DAYS = 14
 # Terraform code (never here) when it needs to be changed.
 MINIMUM_SUPPORTED_VERSION = config('PLATFORM_MINIMUM_SUPPORTED_VERSION', '0.0.0')
 
+# Deprecated: Remove once all clients and MINIMUM_SUPPORTED_VERSION are at or above 3.16.14
+LEGACY_ERROR_FORMAT_BEFORE_VERSION = '3.16.14'
+
 if ACCESS_TOKEN_TTL_MINUTES < 3:
     raise ImproperlyConfigured("ACCESS_TOKEN_TTL_MINUTES cannot be less than 3")
 
@@ -308,17 +313,17 @@ OAUTH_CONNECTOR_RESOURCES = (f'{PROJECT_CONNECTOR_HOST}/mcp',)
 # How long a consent screen stays tied to the user it was shown to; only that user can approve it meanwhile
 OAUTH_CONSENT_TTL_SECONDS = 60 * 60
 
+# Scopes the user opts in to on the consent screen; a client that requests one gets it only if the user approves it
+OAUTH_OPTIONAL_SCOPES = (enums.PLANNER_NOTES_READ,)
+
 OAUTH2_PROVIDER = {
-    'SCOPES': {
-        'planner:read': 'Read your assignments, events, notes, classes, resources, and grades',
-        'planner:import': 'Import new terms and classes with their assignments, events, and class schedules',
-    },
-    'DEFAULT_SCOPES': ['planner:read'],
+    'SCOPES': dict(enums.OAUTH_SCOPE_CHOICES),
+    'DEFAULT_SCOPES': [enums.PLANNER_READ],
     'AUTHORIZATION_CODE_EXPIRE_SECONDS': 60,
     'ACCESS_TOKEN_EXPIRE_SECONDS': 60 * 60,
     'REFRESH_TOKEN_EXPIRE_SECONDS': 60 * 60 * 24 * 90,
     'ROTATE_REFRESH_TOKEN': True,
-    'REFRESH_TOKEN_GRACE_PERIOD_SECONDS': BLACKLIST_REFRESH_TOKEN_DELAY_SECS,
+    'REFRESH_TOKEN_GRACE_PERIOD_SECONDS': REFRESH_TOKEN_GRACE_PERIOD_SECONDS,
     'REFRESH_TOKEN_REUSE_PROTECTION': True,
     'PKCE_REQUIRED': True,
     'ALLOW_LOCALHOST_LOOPBACK': True,
@@ -347,21 +352,18 @@ SPECTACULAR_SETTINGS = {
         "The API exposes all entities in the app: class groups "
         "(terms), classes, recurring class schedules, weighted grading categories, "
         "assignments, events, reminders, notes, file attachments, resources, external "
-        "calendar feeds (Google Calendar, Apple Calendar, Outlook, etc.), private iCal "
-        "subscription feeds, and full account import/export.\n\n"
+        "calendars (Google Calendar, Apple Calendar, Outlook, etc.) shown in Helium, Feeds that publish "
+        "Helium's calendars to other calendar apps, and full account import/export.\n\n"
         "## Authentication\n\n"
         "Three flows are supported:\n\n"
-        "- **API token**: POST `/auth/api-token/` with a JWT to generate a long-lived token "
-        "(plaintext, returned once). Use `Authorization: Token <api_token>`; POST again to "
-        "rotate, `DELETE` to revoke. Changing or resetting the password also revokes it.\n"
         "- **JWT**: POST `{\"email\": \"...\", \"password\": \"...\"}` to `/auth/token/` for an "
-        "`access`/`refresh` pair. Use `Authorization: Bearer <jwt_token>`; rotate via "
-        "`/auth/token/refresh/`. Lifetimes are published by `GET /info/` as "
-        "`access_token_lifetime_minutes` and `refresh_token_lifetime_days`.\n"
-        "- **Connector** (OAuth 2.0, for an MCP server acting for a user): authorization code "
-        "with PKCE `S256`; discover the endpoints at `/.well-known/oauth-authorization-server`. Scope "
-        "`planner:read` reaches the planner reads and `planner:import` the bulk import. Connector requests "
-        "share the user's rate limit.\n\n"
+        "`access`/`refresh` pair. Use `Authorization: Bearer <jwt_token>`; refresh via "
+        "`/auth/token/refresh/`.\n"
+        "- **API token**: with a JWT, POST `/auth/api-token/` for a long-lived token, shown only "
+        "once. Use `Authorization: Token <api_token>`; POST again to rotate, `DELETE` to revoke. "
+        "Changing or resetting the password also revokes it.\n"
+        "- **OAuth 2.0**: authorization code flow, letting an app act for a user who approves its "
+        "access. Scopes: `planner:read`, `planner:notes:read`, and `planner:import`.\n\n"
         "## Rate Limits\n\n"
         "Requests are limited per client:\n\n"
         "| Authentication | Limit |\n"
@@ -369,57 +371,41 @@ SPECTACULAR_SETTINGS = {
         f"| Unauthenticated | {REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['anon']} per IP |\n"
         f"| Authenticated | {REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['user']} per user |\n\n"
         "Exceeding the limit returns `429 Too Many Requests` with a `Retry-After` header "
-        "(in seconds). For large batches, prefer the bulk-import endpoint over fanning out "
-        "individual `POST`s.\n\n"
+        "(in seconds). Sign-in and account endpoints have stricter limits of their own.\n\n"
         "## Pagination\n\n"
-        "List endpoints return a **bare JSON array** by default. To **opt-in** to "
-        "pagination, pass a `page` or `page_size` query param and the response "
-        "switches to the envelope `{\"count\", \"next\", \"previous\", \"results\"}`.\n\n"
+        "List endpoints return a JSON array. Pass `page` or `page_size` to get the paginated "
+        "envelope `{\"count\", \"next\", \"previous\", \"results\"}` instead.\n\n"
         "- `page`: 1-based page number.\n"
         "- `page_size`: items per page (max 100).\n\n"
-        "## Vocabulary (wire format vs. user-facing terms)\n\n"
+        "## Vocabulary\n\n"
         f"The wire format uses some names that differ from what users see in the "
         f"{PROJECT_NAME} App. Each wire name (used in API paths and JSON keys) below "
         f"corresponds to the term displayed in the app.\n\n"
-        '<table>\n'
-        '<thead><tr><th style="white-space: nowrap; width: 1%;">Wire (API)</th><th>User-facing</th><th>Notes</th></tr></thead>\n'
+        '<table class="vocabulary">\n'
+        '<thead><tr><th>Wire (API)</th><th>User-facing</th><th>Notes</th></tr></thead>\n'
         '<tbody>\n'
-        '<tr><td style="white-space: nowrap;"><code>course_group</code></td><td><strong>class group</strong> (semester / quarter / term)</td><td>Container for the classes a user is taking in a given period.</td></tr>\n'
-        '<tr><td style="white-space: nowrap;"><code>course</code></td><td><strong>class</strong></td><td>A single class within a class group. The API uses <code>course</code> to avoid the reserved word <code>class</code>.</td></tr>\n'
-        '<tr><td style="white-space: nowrap;"><code>homework</code></td><td><strong>assignment</strong></td><td>A graded item for a class. The API uses <code>homework</code> to avoid the reserved word <code>assignment</code>.</td></tr>\n'
-        '<tr><td style="white-space: nowrap;"><code>calendar</code></td><td><strong>Planner</strong></td><td>Calendar items (<code>calendar_item_type</code>, <code>shown_on_calendar</code>) are what the app renders on the Planner: a calendar, plus a Todos view of assignments.</td></tr>\n'
+        '<tr><td><code>course_group</code></td><td><strong>class group</strong> (semester / quarter / term)</td><td>Container for the classes a user is taking in a given period.</td></tr>\n'
+        '<tr><td><code>course</code></td><td><strong>class</strong></td><td>A single class within a class group. The API uses <code>course</code> to avoid the reserved word <code>class</code>.</td></tr>\n'
+        '<tr><td><code>homework</code></td><td><strong>assignment</strong></td><td>A graded item for a class.</td></tr>\n'
+        '<tr><td><code>calendar</code></td><td><strong>Planner</strong></td><td>Fields named for the calendar (<code>calendar_item_type</code>, <code>shown_on_calendar</code>) refer to the Planner: its calendar, plus its Todos list of assignments.</td></tr>\n'
         '</tbody>\n'
         '</table>\n\n'
         "Integrations that surface these to end users should use the user-facing terms "
         f"to match the {PROJECT_NAME} App.\n\n"
         "## Importing a schedule from a syllabus\n\n"
-        f"Helium's Support Portal documents an [LLM-assisted workflow for importing a syllabus into a schedule]({SUPPORT_URL}getting-started/where-to-start-with-helium/#use-ai-as-a-scheduling-assistant) using this endpoint.\n\n"
+        f"Helium's Support Portal documents an [LLM-assisted workflow for importing a syllabus into a schedule]({SUPPORT_URL}getting-started/where-to-start-with-helium/#use-ai-as-a-scheduling-assistant) using the bulk import below.\n\n"
         "GET `/auth/user/` first and read `settings.time_zone` (an IANA name like "
         "`America/Los_Angeles`); every `start` / `end` you send needs an offset consistent with "
         "that zone.\n\n"
         "### Bulk import via `/importexport/import/`\n\n"
-        "The bulk-import path lets you import many records in one atomic call rather than N "
-        "individual POSTs — more efficient for large batches, equivalent results otherwise. "
-        "Produce a single JSON file matching the `Export` component schema (the same shape returned by "
-        "`GET /importexport/export/`) and upload it as a multipart form field named `file[]` to "
-        "`POST /importexport/import/`. The benefits:\n\n"
-        "- One atomic call, no token-expiry exposure mid-import.\n"
-        "- Predictable shape — every relationship is expressed as an integer `id` within the same "
-        "file, so there is no GET-then-POST dance.\n"
-        "- `?dry_run=true` checks a file without saving anything; a real import returns the `ids` it "
-        "assigned.\n\n"
-        "The `Export` schema in this document is the canonical bulk-import target — its keys "
-        "(`course_groups`, `courses`, `course_schedules`, `categories`, `homework`, `events`, "
-        "`reminders`, `notes`, `resources`, `resource_groups`, `external_calendars`) and per-row "
-        "fields are exactly what the importer accepts. See the `bulk_syllabus_import` example on "
-        "the `/importexport/import/` operation for a trimmed payload.\n\n"
-        "A separate `POST /importexport/import/ics/` endpoint imports a raw `.ics` calendar (e.g. a "
-        "professor's assignment schedule) into a single class or as Events — no categories, weights, "
-        "schedules, or credits. It complements the syllabus-import path but is **not** it; always "
-        "produce the JSON bulk import above for the term.\n\n"
-        "Each `CourseSchedule` has 14 day-time fields (`sun_start_time`, `sun_end_time`, ... "
-        "`sat_end_time`). Omitted day-times default to `12:00:00`, which may collide with real "
-        "classes. **Send `00:00:00` for off-days** to make the schedule unambiguous.\n\n"
+        "Import a whole course group in one atomic call: upload a single JSON file shaped like the `Export` "
+        "component schema (what `GET /importexport/export/` returns) as the multipart field `file[]` to "
+        "`POST /importexport/import/`. Relationships are integer `id`s within the file. `?dry_run=true` "
+        "checks a file without saving anything; a real import returns the `ids` it assigned. See the "
+        "`bulk_syllabus_import` example on that operation for a trimmed payload.\n\n"
+        "`POST /importexport/import/ics/` adds a `.ics` calendar (e.g. a professor's homework "
+        "schedule) to one course, or as Events. A calendar has no categories, weights, schedules, or "
+        "credits, so build the course group with the JSON import above, then add the calendar to its course.\n\n"
         "A `CourseSchedule` defaults to weekly (`days_of_week` + per-day times), but can be a day-based "
         "cycle (A/B day, N-day: `cycle_length` / `anchor_date` / `cycle_slots`) or a week-based rotation "
         "(Week A/B: `is_week_based` / `week_offset`), and a `template` expands a named preset into those "
@@ -428,54 +414,46 @@ SPECTACULAR_SETTINGS = {
         "parts. See the "
         "[create-schedule endpoint](#tag/planner.courseschedule/operation/planner_coursegroups_courses_courseschedules_create) "
         "for the full field set and templates.\n\n"
+        "Set the course group's grade scale from the syllabus with `grade_scale_template` (a preset) or "
+        "`grade_scale` (custom bands) on the CourseGroup; when both are omitted, a new course group copies the "
+        "scale of the student's most recent course group, or has none if it's their first. A course whose syllabus "
+        "grades differently can set its own `grade_scale_template`, from the presets compatible with its "
+        "course group's scale.\n\n"
         "### Incremental edits via REST\n\n"
         "POST in this order so each create succeeds:\n\n"
-        "1. `POST /planner/coursegroups/` — the term (semester / quarter).\n"
-        "2. `POST /planner/coursegroups/{course_group}/courses/` — each class within the term. "
+        "1. `POST /planner/coursegroups/` — the course group (semester / quarter), with its grade scale and its "
+        "holidays and breaks in `exceptions` (`YYYYMMDD` CSV).\n"
+        "2. `POST /planner/coursegroups/{course_group}/courses/` — each course within the course group. "
         "Use `\"0.00\"` for `credits` when the syllabus is silent, rather than guessing. "
-        "Capture any university holidays or instruction-pattern overrides in `Course.exceptions` "
-        "(`YYYYMMDD` CSV).\n"
+        "Put days only this course doesn't meet in its own `exceptions`; the course group's apply to every course.\n"
         "3. (Optional) `POST /planner/coursegroups/{course_group}/courses/{course}/courseschedules/` — "
-        "recurring meeting times for the class: weekly, a day-based / week-based rotation, or a `template` "
-        "preset (see the schedule overview above). A class may have more than one schedule, e.g. lecture "
-        "plus lab.\n"
+        "the course's meeting times (see the schedule overview above).\n"
         "4. (Optional) `POST /planner/coursegroups/{course_group}/courses/{course}/categories/` — graded "
-        "categories such as Homework, Exams. Sum of `weight` across a class's categories must stay <= 100. "
+        "categories such as Homework, Exams. Sum of `weight` across a course's categories must stay <= 100. "
         "Set `weight=0` on every category for syllabi using total points rather than weighted "
         "percentages; `current_grade` fractions then carry the points and `Course.has_weighted_grading` "
-        "reports `false` in that mode. An `Uncategorized` category is auto-created on demand if you "
-        "create homework without one.\n"
-        "5. `POST /planner/coursegroups/{course_group}/courses/{course}/homework/` — individual assignments. "
+        "reports `false` in that mode. Homework created without a category goes in the course's `Uncategorized` "
+        "category.\n"
+        "5. `POST /planner/coursegroups/{course_group}/courses/{course}/homework/` — individual homework. "
         "Set `current_grade` to `\"-1/100\"` for ungraded items.\n"
-        "6. (Optional) `POST /planner/events/` — non-class calendar items (study sessions, office hours). "
+        "6. (Optional) `POST /planner/events/` — non-course calendar items (study sessions, office hours). "
         "Events have no Course dependency.\n"
         "7. (Optional) `POST /planner/reminders/` — push/email reminders attached to exactly one parent "
         "(`event`, `homework`, or `course`).\n"
-        "8. (Optional) `POST /planner/notes/`, `POST /planner/attachments/` — rich-text notes and file "
-        "uploads linked to a single parent entity each.\n\n"
+        "8. (Optional) `POST /planner/notes/`, `POST /planner/attachments/` — rich-text notes, linked to "
+        "one item or none, and file uploads, linked to exactly one.\n\n"
         "### Common pitfalls\n\n"
-        "A few shapes that return 2xx but produce semantically wrong data:\n\n"
-        "- **Off-day times default to `12:00:00`.** Send `00:00:00` for both `_start_time` and "
-        "`_end_time` on every day a class does NOT meet, so the off-day is unambiguous. Omitted "
-        "day-times default to `12:00:00`, which collides with real classes meeting at noon.\n"
-        "- **No recurrence on Homework.** A weekly problem set across a 15-week term must be 15 separate "
-        "Homework rows. Events support `recurrence_rule`, but recurring events are read-only in the app, so "
-        "prefer one Event per occurrence. Three ways to handle this:\n"
-        "  1. Enumerate the rows up front and POST each one.\n"
-        "  2. Use the bulk-import path — one JSON file, one call (more efficient for large batches).\n"
-        "  3. Create a canonical row and use the clone endpoints "
-        "(`POST /planner/coursegroups/{cg}/courses/{c}/homework/{id}/clone/` or "
-        "`POST /planner/events/{id}/clone/`, both with no body) to duplicate it for incremental "
-        "additions mid-term — clones copy reminders too — then PATCH each clone with its new "
-        "`start` / `end`. This is what the Flutter client does.\n"
-        "- **No multi-part assignment grouping.** A `\"draft + final\"` or `\"post + reply\"` pair is "
+        "A few shapes that are easy to get wrong:\n\n"
+        "- **Send both times for every meeting day.** On a day set to `1` in `days_of_week`, a time "
+        "left out keeps its `12:00:00` default, so the course is saved as starting or ending at noon. "
+        "Days set to `0` can leave their times out or use `00:00:00`; a meeting day can't use `00:00:00`.\n"
+        "- **No multi-part homework grouping.** A `\"draft + final\"` or `\"post + reply\"` pair is "
         "two independent Homework rows with descriptive titles (`\"Essay 1 — Draft\"`, "
-        "`\"Essay 1 — Final\"`). Helium has no parent/child or group concept for assignments.\n"
+        "`\"Essay 1 — Final\"`). Helium has no parent/child or group concept for homework.\n"
         "- **Idempotency.** Helium does not enforce uniqueness on title for CourseGroups or "
-        "Courses — duplicates are valid. Always reference an existing entity by its `id`, never by its "
-        "title alone. GET `/planner/coursegroups/` (and the nested Course list) before a re-import "
-        "and reuse the existing `id` for any entity you intend to keep; titles are display names, "
-        "not identifiers."
+        "Courses — duplicates are valid. Reference an existing entity by its `id`, never its title: "
+        "before a re-import, GET `/planner/coursegroups/` (and the nested Course list) and reuse the "
+        "`id` of anything you intend to keep."
     ),
     'CONTACT': {
         'name': f'{PROJECT_NAME} Support',
@@ -537,8 +515,8 @@ SPECTACULAR_SETTINGS = {
         {
             'name': 'planner.homework',
             'description': (
-                'Graded calendar items — assignments, quizzes, exams. Tied to a class and '
-                'a category; `current_grade` rolls up into class and class-group grades. '
+                'Graded calendar items — assignments, quizzes, exams. Tied to a course and '
+                'a category; `current_grade` rolls up into course and course group grades. '
                 'Ungraded calendar items live under `Event`. See '
                 f'[this article]({SUPPORT_URL}grades-and-progress/setting-up-weighted-grading-assignment-categories/) for more info on grading.'
             ),
@@ -546,7 +524,7 @@ SPECTACULAR_SETTINGS = {
         {
             'name': 'planner.event',
             'description': (
-                'Ungraded calendar items not tied to a class. Anything graded '
+                'Ungraded calendar items not tied to a course. Anything graded '
                 '(assignments, quizzes, exams) lives under `Homework`. See '
                 f'[this article]({SUPPORT_URL}grades-and-progress/how-helium-calculates-your-grades/).'
             ),
@@ -557,6 +535,11 @@ SPECTACULAR_SETTINGS = {
 # Internationalization
 
 LANGUAGE_CODE = 'en-us'
+LANGUAGES = [
+    ('en', 'English'),
+    ('es', 'Spanish'),
+]
+LOCALE_PATHS = [os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', 'helium', 'locale'))]
 TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_THOUSAND_SEPARATOR = True
@@ -631,6 +614,7 @@ SES_CONFIGURATION_SET = f'helium-{ENVIRONMENT}'
 SES_COMPLAINT_SUPPRESS_THRESHOLD = int(config('PLATFORM_SES_COMPLAINT_SUPPRESS_THRESHOLD', '2'))
 
 SES_SNS_TOPIC_ARN = config('PLATFORM_SES_SNS_TOPIC_ARN', '')
+SES_SNS_MESSAGE_MAX_AGE = timedelta(hours=1)
 
 # JSM (Jira Service Management) support intake
 
@@ -778,6 +762,9 @@ CELERY_RESULT_BACKEND_MAX_RETRIES = 20
 CELERY_RESULT_EXTENDED = True
 CELERY_RESULT_EXPIRES = 3600 * 24 * 7
 
+NIGHTLY_METRICS_TASK_SOFT_TIME_LIMIT = 60 * 5
+NIGHTLY_METRICS_TASK_TIME_LIMIT = 60 * 6
+
 # Priority constants for Celery tasks (lower number = higher priority)
 CELERY_PRIORITY_HIGH = 0
 CELERY_PRIORITY_LOW = 9
@@ -802,6 +789,8 @@ CLOUDWATCH_METRICS_ENABLED = False
 CLOUDWATCH_METRICS_NAMESPACE = f'Helium/{ENVIRONMENT}'
 
 CLIENT_PLATFORM_HEADER = 'X-Client-Platform'
+
+STRUCTURED_ERRORS_HEADER = 'X-Helium-Structured-Errors'
 
 CLIENT_PLATFORMS = {'ios', 'android', 'web'}
 

@@ -10,7 +10,7 @@ from rest_framework.test import APITestCase
 from helium.auth.tests.helpers import userhelper
 from helium.common.tests.helpers import commonhelper
 from helium.feed.models import ExternalCalendar
-from helium.feed.tests.helpers import externalcalendarhelper, icalfeedhelper
+from helium.feed.tests.helpers import externalcalendarhelper, externalcalendarfetchhelper
 
 
 class TestCaseExternalCalendarViews(APITestCase):
@@ -28,8 +28,7 @@ class TestCaseExternalCalendarViews(APITestCase):
         ]
 
         # THEN
-        for response in responses:
-            self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        commonhelper.verify_all_responses_have_status(self, responses, status.HTTP_401_UNAUTHORIZED)
 
     def test_get_externalcalendars(self):
         # GIVEN
@@ -136,8 +135,7 @@ class TestCaseExternalCalendarViews(APITestCase):
 
         # THEN
         self.assertTrue(ExternalCalendar.objects.filter(pk=external_calendar.pk, user_id=user1.pk).exists())
-        for response in responses:
-            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        commonhelper.verify_all_responses_have_status(self, responses, status.HTTP_404_NOT_FOUND)
 
     def test_update_read_only_field_does_nothing(self):
         # GIVEN
@@ -200,10 +198,10 @@ class TestCaseExternalCalendarViews(APITestCase):
         self.assertIn('url', response.data)
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
-    def test_create_invalid_ical_returns_400(self, mock_urlopen):
+    def test_create_invalid_icalendar_returns_400(self, mock_urlopen):
         # GIVEN
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
-        icalfeedhelper.given_urlopen_mock_from_file(os.path.join('resources', 'bad.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'bad.ical'), mock_urlopen)
 
         # WHEN
         data = {
@@ -220,11 +218,11 @@ class TestCaseExternalCalendarViews(APITestCase):
         self.assertIn('url', response.data)
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
-    def test_update_invalid_ical_returns_400(self, mock_urlopen):
+    def test_update_invalid_icalendar_returns_400(self, mock_urlopen):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
-        icalfeedhelper.given_urlopen_mock_from_file(os.path.join('resources', 'bad.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'bad.ical'), mock_urlopen)
 
         # WHEN
         data = {
@@ -251,7 +249,7 @@ class TestCaseExternalCalendarViews(APITestCase):
                 self.assertEqual(len(response.data), 0)
             else:
                 self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-                self.assertIn('matches the given query', response.data['detail'].lower())
+                self.assertRegex(response.data['detail'], commonhelper.NOT_FOUND_MESSAGE_PATTERN)
 
     def test_updated_at_filter(self):
         # GIVEN
@@ -286,7 +284,7 @@ class TestCaseExternalCalendarViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
-        icalfeedhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response = self.client.patch(
@@ -298,5 +296,5 @@ class TestCaseExternalCalendarViews(APITestCase):
         external_calendar.refresh_from_db()
         self.assertFalse(external_calendar.shown_on_calendar)
         disabled_calls = [c for c in mock_increment.call_args_list
-                          if c.args and c.args[0] == 'feed.ical.disabled']
+                          if c.args and c.args[0] == 'external_calendar.disabled']
         self.assertEqual(len(disabled_calls), 0)

@@ -12,12 +12,10 @@ from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
 from helium.common import enums
+from helium.common.tests.helpers import commonhelper
+from helium.common.utils import datetimeutils
 from helium.planner.tests.helpers import (coursegrouphelper, coursehelper, eventhelper,
                                           homeworkhelper, reminderhelper)
-
-def _midnight_in_tz_as_utc(date, tz_name):
-    naive = datetime.datetime(date.year, date.month, date.day, 0, 0, 0, 0)
-    return naive.replace(tzinfo=ZoneInfo(tz_name)).astimezone(datetime.timezone.utc)
 
 def _put_time_zone(client, time_zone):
     return client.put(
@@ -38,8 +36,7 @@ class TestCaseUserSettingsViews(APITestCase):
         ]
 
         # THEN
-        for response in responses:
-            self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        commonhelper.verify_all_responses_have_status(self, responses, status.HTTP_401_UNAUTHORIZED)
 
     def test_three_day_view_can_be_set(self):
         # GIVEN
@@ -74,15 +71,13 @@ class TestCaseUserSettingsViews(APITestCase):
 
     def test_time_zone_change_rolls_back_when_rebase_fails(self):
         # GIVEN
-        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
-        self.assertEqual(user.settings.time_zone, 'America/Los_Angeles')
-        original_start = _midnight_in_tz_as_utc(
-            datetime.date(2025, 9, 4), 'America/Los_Angeles')
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Los_Angeles')
+        original_start = datetimeutils.local_midnight_as_utc(datetime.date(2025, 9, 4), ZoneInfo('America/Los_Angeles'))
         event = eventhelper.given_event_exists(
             user,
             all_day=True,
             start=original_start,
-            end=_midnight_in_tz_as_utc(datetime.date(2025, 9, 5), 'America/Los_Angeles'))
+            end=datetimeutils.local_midnight_as_utc(datetime.date(2025, 9, 5), ZoneInfo('America/Los_Angeles')))
 
         # WHEN
         with mock.patch(
@@ -101,7 +96,7 @@ class TestCaseUserSettingsViews(APITestCase):
     def test_put_user_setting(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
-        self.assertEqual(user.settings.time_zone, 'America/Los_Angeles')
+        self.assertEqual(user.settings.time_zone, 'UTC')
         self.assertTrue(user.settings.show_planner_tooltips)
 
         # WHEN
@@ -184,6 +179,55 @@ class TestCaseUserSettingsViews(APITestCase):
         self.assertIn('time_format', response.data)
         self.assertIn('number_format', response.data)
 
+    def test_put_prior_credits_and_gpa(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        data = {
+            'prior_credits': '60.5',
+            'prior_gpa': '3.4',
+        }
+        response = self.client.put(reverse('auth_user_settings_detail'), json.dumps(data),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['prior_credits'], '60.50')
+        self.assertEqual(response.data['prior_gpa'], '3.4000')
+        user.settings.refresh_from_db()
+        self.assertEqual(str(user.settings.prior_credits), '60.50')
+        self.assertEqual(str(user.settings.prior_gpa), '3.4000')
+
+    def test_put_prior_credits_without_prior_gpa_fails(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self.client.put(reverse('auth_user_settings_detail'), json.dumps({'prior_credits': '60'}),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('prior_gpa', response.data)
+
+    def test_put_invalid_prior_credits_and_gpa_fails(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        data = {
+            'prior_credits': '1000',
+            'prior_gpa': '-1',
+        }
+        response = self.client.put(reverse('auth_user_settings_detail'), json.dumps(data),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('prior_credits', response.data)
+        self.assertIn('prior_gpa', response.data)
+
     def test_put_resource_color(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -257,8 +301,8 @@ class TestCaseUserSettingsViews(APITestCase):
             user,
             title='Project 2',
             all_day=True,
-            start=_midnight_in_tz_as_utc(datetime.date(2026, 5, 8), 'America/Chicago'),
-            end=_midnight_in_tz_as_utc(datetime.date(2026, 5, 9), 'America/Chicago'),
+            start=datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 8), ZoneInfo('America/Chicago')),
+            end=datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 9), ZoneInfo('America/Chicago')),
         )
 
         # WHEN
@@ -268,10 +312,10 @@ class TestCaseUserSettingsViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         event.refresh_from_db()
         self.assertEqual(
-            event.start, _midnight_in_tz_as_utc(datetime.date(2026, 5, 8), 'America/Los_Angeles')
+            event.start, datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 8), ZoneInfo('America/Los_Angeles'))
         )
         self.assertEqual(
-            event.end, _midnight_in_tz_as_utc(datetime.date(2026, 5, 9), 'America/Los_Angeles')
+            event.end, datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 9), ZoneInfo('America/Los_Angeles'))
         )
         self.assertEqual(event.start.astimezone(ZoneInfo('America/Los_Angeles')).date(),
                          datetime.date(2026, 5, 8))
@@ -282,8 +326,8 @@ class TestCaseUserSettingsViews(APITestCase):
         event = eventhelper.given_event_exists(
             user,
             all_day=True,
-            start=_midnight_in_tz_as_utc(datetime.date(2026, 5, 8), 'America/Los_Angeles'),
-            end=_midnight_in_tz_as_utc(datetime.date(2026, 5, 9), 'America/Los_Angeles'),
+            start=datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 8), ZoneInfo('America/Los_Angeles')),
+            end=datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 9), ZoneInfo('America/Los_Angeles')),
         )
 
         # WHEN
@@ -304,8 +348,8 @@ class TestCaseUserSettingsViews(APITestCase):
             user,
             title='Parents Weekend',
             all_day=True,
-            start=_midnight_in_tz_as_utc(datetime.date(2025, 10, 31), 'America/Chicago'),
-            end=_midnight_in_tz_as_utc(datetime.date(2025, 11, 3), 'America/Chicago'),
+            start=datetimeutils.local_midnight_as_utc(datetime.date(2025, 10, 31), ZoneInfo('America/Chicago')),
+            end=datetimeutils.local_midnight_as_utc(datetime.date(2025, 11, 3), ZoneInfo('America/Chicago')),
         )
 
         # WHEN
@@ -345,8 +389,8 @@ class TestCaseUserSettingsViews(APITestCase):
         homework = homeworkhelper.given_homework_exists(
             course,
             all_day=True,
-            start=_midnight_in_tz_as_utc(datetime.date(2026, 5, 8), 'America/Chicago'),
-            end=_midnight_in_tz_as_utc(datetime.date(2026, 5, 9), 'America/Chicago'),
+            start=datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 8), ZoneInfo('America/Chicago')),
+            end=datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 9), ZoneInfo('America/Chicago')),
         )
 
         # WHEN
@@ -361,11 +405,11 @@ class TestCaseUserSettingsViews(APITestCase):
     def test_timezone_unchanged_does_not_touch_data(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Chicago')
-        original_start = _midnight_in_tz_as_utc(datetime.date(2026, 5, 8), 'America/Chicago')
+        original_start = datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 8), ZoneInfo('America/Chicago'))
         event = eventhelper.given_event_exists(
             user, all_day=True,
             start=original_start,
-            end=_midnight_in_tz_as_utc(datetime.date(2026, 5, 9), 'America/Chicago'),
+            end=datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 9), ZoneInfo('America/Chicago')),
         )
 
         # WHEN
@@ -382,8 +426,8 @@ class TestCaseUserSettingsViews(APITestCase):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Chicago')
         event = eventhelper.given_event_exists(
             user, all_day=True,
-            start=_midnight_in_tz_as_utc(datetime.date(2026, 5, 8), 'America/Chicago'),
-            end=_midnight_in_tz_as_utc(datetime.date(2026, 5, 9), 'America/Chicago'),
+            start=datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 8), ZoneInfo('America/Chicago')),
+            end=datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 9), ZoneInfo('America/Chicago')),
         )
         reminderhelper.given_reminder_exists(user, event=event)
 
@@ -405,8 +449,8 @@ class TestCaseUserSettingsViews(APITestCase):
         coursehelper.given_course_exists(course_group)
         event = eventhelper.given_event_exists(
             user, all_day=True,
-            start=_midnight_in_tz_as_utc(datetime.date(2026, 5, 8), 'America/Chicago'),
-            end=_midnight_in_tz_as_utc(datetime.date(2026, 5, 9), 'America/Chicago'),
+            start=datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 8), ZoneInfo('America/Chicago')),
+            end=datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 9), ZoneInfo('America/Chicago')),
         )
         reminderhelper.given_reminder_exists(user, event=event)
 
@@ -440,3 +484,77 @@ class TestCaseUserSettingsViews(APITestCase):
             # THEN
             self.assertEqual(response.status_code, status.HTTP_200_OK)
             mock_clear_course_cache.assert_called_once_with(course)
+
+    def test_language_defaults_to_english(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self.client.get(reverse('auth_user_detail'))
+
+        # THEN
+        self.assertEqual(response.data['settings']['language'], 'en')
+
+    def test_put_language(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        user.settings.language = 'es'
+        user.settings.save()
+
+        # WHEN
+        response = self.client.put(reverse('auth_user_settings_detail'), json.dumps({'language': 'en'}),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['language'], 'en')
+        user.settings.refresh_from_db()
+        self.assertEqual(user.settings.language, 'en')
+
+    def test_put_unsupported_or_null_language_fails(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        for language in ('xx', None):
+            with self.subTest(language=language):
+                # WHEN
+                response = self.client.put(reverse('auth_user_settings_detail'), json.dumps({'language': language}),
+                                           content_type='application/json')
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn('language', response.data)
+                user.settings.refresh_from_db()
+                self.assertEqual(user.settings.language, 'en')
+
+    def test_put_without_language_leaves_it_unchanged(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        user.settings.language = 'es'
+        user.settings.save()
+
+        # WHEN
+        response = self.client.put(reverse('auth_user_settings_detail'), json.dumps({'time_zone': 'America/Chicago'}),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        user.settings.refresh_from_db()
+        self.assertEqual(user.settings.language, 'es')
+
+    def test_put_errors_carry_codes(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        responses = [self.client.put(reverse('auth_user_settings_detail'), json.dumps(data),
+                                     content_type='application/json')
+                     for data in ({'language': 'xx'}, {'prior_credits': '12'})]
+
+        # THEN
+        self.assertEqual(responses[0].data,
+                         {'language': [{'message': '"xx" is not a valid choice.', 'code': 'invalid_choice'}]})
+        self.assertEqual(responses[1].data,
+                         {'prior_gpa': [{'message': 'Enter the GPA for your prior credits.',
+                                         'code': 'prior_gpa_required'}]})
+

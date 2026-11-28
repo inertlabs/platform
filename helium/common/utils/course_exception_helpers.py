@@ -51,8 +51,8 @@ def get_course_exceptions(course) -> set:
     Return the set of dates on which ``course`` does not meet — the merge of
     course-level (professor cancellations) and course-group-level (holidays,
     breaks) exceptions. Shared by every call site that needs to skip
-    non-meeting days when walking a course's schedule (reminders, the ICS
-    feed, RRULE generation).
+    non-meeting days when walking a course's schedule (reminders, Feeds,
+    RRULE generation).
 
     :param course: A ``Course`` instance with ``exceptions`` and
                    ``course_group.exceptions`` CSV fields.
@@ -61,3 +61,24 @@ def get_course_exceptions(course) -> set:
         parse_csv_exceptions(course.exceptions),
         parse_csv_exceptions(course.course_group.exceptions),
     ))
+
+
+def get_course_group_exceptions(course) -> set:
+    """
+    Return the set of dates on which ``course``'s group has no classes (Holidays & Breaks). These are the only
+    dates a day cycle skips when counting school days: a class's own cancellations remove its meeting without
+    shifting the rotation.
+
+    :param course: A ``Course`` instance with a ``course_group.exceptions`` CSV field.
+    """
+    return set(parse_csv_exceptions(course.course_group.exceptions))
+
+
+def get_course_schedule_exceptions(course_schedule) -> set:
+    """
+    Return the set of dates on which ``course_schedule`` alone doesn't meet. Like a class's own cancellations, they
+    remove the meeting without shifting a day cycle's rotation.
+
+    :param course_schedule: A ``CourseSchedule`` instance with an ``exceptions`` CSV field.
+    """
+    return set(parse_csv_exceptions(course_schedule.exceptions))
