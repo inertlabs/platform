@@ -117,6 +117,14 @@ check: install-dev
 		ENVIRONMENT=local python ../manage.py makemessages $(MAKEMESSAGES_ARGS); \
 		diff -I '^"POT-Creation-Date: ' "$$saved" "$$catalog" || \
 			{ echo "helium/locale is out of date: run make build-messages"; exit 1; }; \
+		for translation in locale/*/LC_MESSAGES/django.po; do \
+			[ "$$translation" = "$$catalog" ] && continue; \
+			stats="$$(msgfmt --check --statistics -o /dev/null "$$translation" 2>&1)" || \
+				{ echo "$$stats"; echo "$$translation has format errors"; exit 1; }; \
+			echo "$$translation: $$stats"; \
+			case "$$stats" in *untranslated*|*fuzzy*) \
+				echo "$$translation has untranslated or fuzzy messages"; exit 1;; esac; \
+		done; \
 	)
 
 test: install-dev build-docs

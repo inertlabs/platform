@@ -66,6 +66,13 @@
     @media (max-width: 50rem) {
       [data-section-id] > [data-section-id] > div { padding-left: 20px; padding-right: 20px; }
     }
+    /* Sidebar footer: the copyright sits under ReDoc's credit link; ReDoc has no footer option. The footer is
+       fixed over the menu, which ReDoc pads by the credit link's 32px, so the menu's padding grows by the line too. */
+    .menu-content { --sidebar-copyright-height: 30px; }
+    div:has(> a[href^="https://redocly.com/redoc"])::after {
+      content: "\00A9  {% now "Y" %} Inert Labs, LLC"; display: block; box-sizing: border-box;
+      height: var(--sidebar-copyright-height); padding: 4px 0 5px; line-height: 21px; }
+    .menu-content .scrollbar-container > ul { padding-bottom: calc(32px + var(--sidebar-copyright-height)); }
   </style>
 </head>
 <body>
