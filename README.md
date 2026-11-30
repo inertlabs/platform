@@ -115,6 +115,30 @@ make check
 make test
 ```
 
+### Self-Hosting
+
+Settings are read from environment variables in [`conf/configs/common.py`](conf/configs/common.py) and
+[`conf/configs/deploy.py`](conf/configs/deploy.py), with defaults that point at Helium's own domains and services.
+The ones a school running its own `platform` most likely needs:
+
+- `PROJECT_API_HOST`, `PROJECT_FLUTTER_APP_HOST`, `PROJECT_LANDING_HOST`: your own URLs
+- `PLATFORM_EMAIL_DOMAIN` and `PLATFORM_EMAIL_HOST*`: your email domain and SMTP server (email is required to sign up)
+- `PLATFORM_AWS_S3_BUCKET_PREFIX`: your own bucket names, or `PROJECT_SERVE_LOCAL=True` to skip S3
+- `PLATFORM_FIREBASE_*`: optional; without it, only email and password sign-in is offered and reminders are sent by
+  email. `PLATFORM_OAUTH_PROVIDERS` limits sign-in to some of Google, Apple, and Microsoft
+- `ADMIN_ALLOWED_DOMAINS`: email domains allowed into the admin site
+
+Helium's monitoring, analytics, and support integrations (Sentry, Google Analytics, Datadog, CloudWatch, Jira
+Service Management) are configured in the same files, and none is required. Without Jira Service Management, the
+support contact form asks people to email `support@` instead. Emails still link to Helium's support site.
+
+If you deploy your own instance, we'd love to hear about it at [contact@heliumedu.com](mailto:contact@heliumedu.com).
+We can tell you about security fixes and release changes, and route any of your users who reach Helium's support to
+you.
+
+To provision the infrastructure, see [`infra`](https://github.com/inertlabs/infra#self-hosting). To build an
+app against your `platform`, see [the `frontend`'s README](https://github.com/inertlabs/frontend#building-against-your-own-platform).
+
 ### Frontend
 
 The `frontend` is served from a separate repository and can be found [here](https://github.com/inertlabs/frontend#readme).

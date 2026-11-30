@@ -6,6 +6,7 @@ from unittest import mock
 
 import icalendar
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
@@ -237,6 +238,21 @@ class TestCaseImportExportViews(APITestCase):
 
         # THEN
         self._verify_sample_import(user, response1, response2)
+
+    @override_settings(DISABLE_PUSH=True)
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.validate_url')
+    def test_import_push_reminders_saved_as_email_when_push_disabled(self, mock_validate_url):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = importexporthelper.post_import_upload(
+            self.client, SimpleUploadedFile('sample.json', importexporthelper.given_resource_upload('sample.json').read()))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(Reminder.objects.for_user(user.pk).count(), 2)
+        self.assertFalse(Reminder.objects.for_user(user.pk).with_type(enums.PUSH).exists())
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.validate_url')
     def test_import_success_from_zip(self, mock_validate_url):

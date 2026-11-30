@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-27 22:25+0000\n"
+"POT-Creation-Date: 2026-11-30 15:05+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -79,6 +79,10 @@ msgstr ""
 # 'provider' is an API field name; keep it in English.
 #: auth/services/authservice.py
 msgid "'provider' is required"
+msgstr ""
+
+#: auth/services/authservice.py
+msgid "This sign-in method isn't available."
 msgstr ""
 
 # 'provider' is an API field name; keep it in English.

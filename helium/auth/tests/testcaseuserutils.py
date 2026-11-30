@@ -1,7 +1,7 @@
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from helium.auth.tests.helpers import userhelper
-from helium.auth.utils.userutils import generate_unique_username_from_email
+from helium.auth.utils.userutils import generate_unique_username_from_email, is_admin_allowed_email
 
 
 class TestCaseUserUtils(TestCase):
@@ -13,3 +13,14 @@ class TestCaseUserUtils(TestCase):
         userhelper.given_a_user_exists(username='student', email='existing@example.com')
         username = generate_unique_username_from_email('student@example.com')
         self.assertEqual(username, 'student1')
+
+    def test_admin_allowed_email_for_default_domains(self):
+        # THEN
+        self.assertTrue(is_admin_allowed_email('staff@heliumedu.com'))
+        self.assertFalse(is_admin_allowed_email('staff@mycollege.edu'))
+
+    @override_settings(ADMIN_ALLOWED_DOMAINS=['mycollege.edu'])
+    def test_admin_allowed_email_for_configured_domains(self):
+        # THEN
+        self.assertTrue(is_admin_allowed_email('staff@mycollege.edu'))
+        self.assertFalse(is_admin_allowed_email('staff@heliumedu.com'))

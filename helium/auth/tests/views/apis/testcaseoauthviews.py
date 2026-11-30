@@ -2,6 +2,7 @@ import json
 from unittest.mock import patch, MagicMock
 
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone, translation
 from rest_framework import status
@@ -235,6 +236,65 @@ class TestCaseOAuthViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('provider', str(response.data).lower())
+
+    @override_settings(OAUTH_PROVIDERS=['google'])
+    @patch('helium.auth.services.authservice.firebase_auth.verify_id_token')
+    def test_oauth_login_disabled_provider(self, mock_verify_token):
+        # WHEN
+        data = {'id_token': 'valid-token', 'provider': 'microsoft'}
+        response = self.client.post(
+            reverse('auth_token_oauth'),
+            json.dumps(data),
+            content_type='application/json'
+        )
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data[0]['code'], 'oauth_provider_unsupported')
+        self.assertIn('google', response.data[0]['message'])
+        mock_verify_token.assert_not_called()
+
+    @override_settings(OAUTH_PROVIDERS=[])
+    @patch('helium.auth.services.authservice.firebase_auth.verify_id_token')
+    def test_oauth_login_no_providers_enabled(self, mock_verify_token):
+        # WHEN
+        data = {'id_token': 'valid-token', 'provider': 'google'}
+        response = self.client.post(
+            reverse('auth_token_oauth'),
+            json.dumps(data),
+            content_type='application/json'
+        )
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data[0]['code'], 'oauth_provider_unsupported')
+        self.assertEqual(response.data[0]['message'], "This sign-in method isn't available.")
+        mock_verify_token.assert_not_called()
+
+    @override_settings(OAUTH_PROVIDERS=['microsoft'])
+    @patch('helium.auth.services.authservice.import_example_schedule')
+    @patch('helium.auth.services.authservice.firebase_auth.verify_id_token')
+    def test_oauth_login_enabled_provider_in_subset(self, mock_verify_token, mock_import_schedule):
+        # GIVEN
+        mock_verify_token.return_value = {
+            'firebase': {'sign_in_provider': 'microsoft.com'},
+            'uid': 'microsoft-user-123',
+            'email': 'student@mycollege.edu',
+            'email_verified': True
+        }
+        mock_import_schedule.apply_async = MagicMock()
+
+        # WHEN
+        data = {'id_token': 'valid-firebase-id-token', 'provider': 'microsoft'}
+        response = self.client.post(
+            reverse('auth_token_oauth'),
+            json.dumps(data),
+            content_type='application/json'
+        )
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('access', response.data)
 
     @patch('helium.auth.services.authservice.firebase_auth.verify_id_token')
     def test_oauth_login_invalid_token(self, mock_verify_token):

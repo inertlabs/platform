@@ -6,6 +6,7 @@ from rest_framework import serializers
 from helium.common import errorcodes
 from helium.common.utils import datetimeutils
 from helium.planner.models import Reminder, Homework, Event, Course
+from helium.planner.services.reminderservice import delivered_reminder_type
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,14 @@ class ReminderSerializer(serializers.ModelSerializer):
             'offset': {'default': Reminder._meta.get_field('offset').default},
             'offset_type': {'default': Reminder._meta.get_field('offset_type').default},
         }
+
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        representation['type'] = delivered_reminder_type(representation['type'])
+        return representation
+
+    def validate_type(self, value):
+        return delivered_reminder_type(value)
 
     def validate(self, attrs):
         # Check what's being explicitly set in this request

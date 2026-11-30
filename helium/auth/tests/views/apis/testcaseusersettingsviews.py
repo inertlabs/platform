@@ -5,6 +5,7 @@ from unittest import mock
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -133,6 +134,52 @@ class TestCaseUserSettingsViews(APITestCase):
         self.assertFalse(after.data['settings']['getting_started_due'])
         self.assertNotIn('getting_started_last_shown_at', after.data['settings'])
         self.assertTrue(after.data['settings']['show_getting_started'], 'The example schedule is still there')
+
+    def test_put_default_reminder_type_push(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        user.settings.default_reminder_type = enums.EMAIL
+        user.settings.save()
+
+        # WHEN
+        response = self.client.put(reverse('auth_user_settings_detail'),
+                                   json.dumps({'default_reminder_type': enums.PUSH}),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['default_reminder_type'], enums.PUSH)
+        user.settings.refresh_from_db()
+        self.assertEqual(user.settings.default_reminder_type, enums.PUSH)
+
+    @override_settings(DISABLE_PUSH=True)
+    def test_put_default_reminder_type_push_saved_as_email_when_push_disabled(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self.client.put(reverse('auth_user_settings_detail'),
+                                   json.dumps({'default_reminder_type': enums.PUSH}),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['default_reminder_type'], enums.EMAIL)
+        user.settings.refresh_from_db()
+        self.assertEqual(user.settings.default_reminder_type, enums.EMAIL)
+
+    @override_settings(DISABLE_PUSH=True)
+    def test_get_default_reminder_type_push_returned_as_email_when_push_disabled(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        self.assertEqual(user.settings.default_reminder_type, enums.PUSH)
+
+        # WHEN
+        response = self.client.get(reverse('auth_user_detail'))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['settings']['default_reminder_type'], enums.EMAIL)
 
     def test_put_regional_formats(self):
         # GIVEN

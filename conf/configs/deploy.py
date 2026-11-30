@@ -36,6 +36,12 @@ if common.DEBUG:
 
 SERVE_LOCAL = config('PROJECT_SERVE_LOCAL', 'False') == 'True'
 
+# Firebase
+
+DISABLE_PUSH = common.DISABLE_PUSH or not common.FIREBASE_CREDENTIALS
+
+OAUTH_PROVIDERS = common.OAUTH_PROVIDERS if common.FIREBASE_CREDENTIALS else []
+
 # Security
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
@@ -132,7 +138,7 @@ sentry_sdk.init(
 
 SENTRY_ENABLED = True
 
-CLOUDWATCH_METRICS_ENABLED = True
+CLOUDWATCH_METRICS_ENABLED = config('PLATFORM_CLOUDWATCH_METRICS_ENABLED', 'True') == 'True'
 
 if not common.DEBUG:
     ADMINS = (
@@ -254,9 +260,11 @@ else:
         'staticfiles': {'BACKEND': 'conf.storages.S3StaticStorage'},
     }
 
+    AWS_S3_BUCKET_PREFIX = config('PLATFORM_AWS_S3_BUCKET_PREFIX', 'heliumedu')
+
     # Static
 
-    AWS_STORAGE_BUCKET_NAME = f'heliumedu.{ENVIRONMENT}.platform.static'
+    AWS_STORAGE_BUCKET_NAME = f'{AWS_S3_BUCKET_PREFIX}.{ENVIRONMENT}.platform.static'
     AWS_S3_CUSTOM_DOMAIN = f'{S3_ENDPOINT_URL}/{AWS_STORAGE_BUCKET_NAME}'
     if 'local' in ENVIRONMENT:
         AWS_S3_URL_PROTOCOL = "http:"
@@ -266,7 +274,7 @@ else:
 
     # Media
 
-    AWS_MEDIA_STORAGE_BUCKET_NAME = f'heliumedu.{ENVIRONMENT}.media'
+    AWS_MEDIA_STORAGE_BUCKET_NAME = f'{AWS_S3_BUCKET_PREFIX}.{ENVIRONMENT}.media'
     AWS_S3_MEDIA_DOMAIN = None
     MEDIA_URL = None
 

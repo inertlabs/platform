@@ -2,7 +2,7 @@
 Settings common to all deployment methods.
 """
 
-__version__ = "2.9.25"
+__version__ = "2.10.0"
 
 import json
 import os
@@ -65,6 +65,11 @@ FIREBASE_CREDENTIALS = {
     'client_x509_cert_url': config('PLATFORM_FIREBASE_CLIENT_X509_CERT_URL'),
     'universe_domain': 'googleapis.com'
 } if config('PLATFORM_FIREBASE_PROJECT_ID') else None
+
+_oauth_providers = config('PLATFORM_OAUTH_PROVIDERS', None)
+CONFIGURED_OAUTH_PROVIDERS = None if _oauth_providers is None else [provider.strip() for provider in
+                                                                     _oauth_providers.split(',') if provider.strip()]
+OAUTH_PROVIDERS = CONFIGURED_OAUTH_PROVIDERS
 
 #############################
 # Default lists for host-specific configurations
@@ -599,11 +604,13 @@ DISABLE_PUSH = config('PROJECT_DISABLE_PUSH', 'False') == 'True'
 
 REMINDER_SEND_WINDOW_MINUTES = int(config('PROJECT_REMINDER_SEND_WINDOW_MINUTES', '15'))
 
-ADMIN_EMAIL_ADDRESS = f'support@{ENVIRONMENT_PREFIX}heliumedu.com'
+EMAIL_DOMAIN = config('PLATFORM_EMAIL_DOMAIN', f'{ENVIRONMENT_PREFIX}heliumedu.com')
+
+ADMIN_EMAIL_ADDRESS = f'support@{EMAIL_DOMAIN}'
 SERVER_EMAIL = ADMIN_EMAIL_ADDRESS
 EMAIL_USE_TLS = True
 EMAIL_PORT = 587
-EMAIL_ADDRESS = f'contact@{ENVIRONMENT_PREFIX}heliumedu.com'
+EMAIL_ADDRESS = f'contact@{EMAIL_DOMAIN}'
 DEFAULT_FROM_EMAIL = f'{PROJECT_NAME} <{EMAIL_ADDRESS}>'
 EMAIL_HOST = config('PLATFORM_EMAIL_HOST', f'email-smtp.{AWS_REGION}.amazonaws.com')
 

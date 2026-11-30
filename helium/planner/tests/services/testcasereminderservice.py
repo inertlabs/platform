@@ -3,7 +3,7 @@ from unittest import mock
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from kombu.exceptions import OperationalError
 from django.utils import timezone, translation
 from django.utils.translation import ngettext
@@ -1404,3 +1404,27 @@ class TestCaseRecurringHomeworkReminderService(TestCase):
                 reminder.refresh_from_db()
                 self.assertTrue(reminder.sent)
                 self.assertEqual(reminder.start_of_range, next_occurrence - datetime.timedelta(minutes=15))
+
+
+class TestCaseReminderTypes(SimpleTestCase):
+    @override_settings(DISABLE_PUSH=False)
+    def test_available_reminder_types_with_push(self):
+        # THEN
+        self.assertEqual(reminderservice.available_reminder_types(), [enums.EMAIL, enums.PUSH])
+
+    @override_settings(DISABLE_PUSH=True)
+    def test_available_reminder_types_without_push(self):
+        # THEN
+        self.assertEqual(reminderservice.available_reminder_types(), [enums.EMAIL])
+
+    @override_settings(DISABLE_PUSH=False)
+    def test_push_delivered_as_push_with_push(self):
+        # THEN
+        self.assertEqual(reminderservice.delivered_reminder_type(enums.PUSH), enums.PUSH)
+        self.assertEqual(reminderservice.delivered_reminder_type(enums.EMAIL), enums.EMAIL)
+
+    @override_settings(DISABLE_PUSH=True)
+    def test_push_delivered_as_email_without_push(self):
+        # THEN
+        self.assertEqual(reminderservice.delivered_reminder_type(enums.PUSH), enums.EMAIL)
+        self.assertEqual(reminderservice.delivered_reminder_type(enums.EMAIL), enums.EMAIL)

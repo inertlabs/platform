@@ -287,6 +287,14 @@ def _apply_regional_at_risk_threshold(user):
     UserSettings.objects.filter(user=user).update(at_risk_threshold=threshold)
 
 
+def enabled_oauth_providers() -> list[str]:
+    """
+    Return the OAuth providers accepted for sign-in: those in OAUTH_PROVIDERS, or all of them when it's unset.
+    """
+    return [provider for provider, _ in UserOAuthProvider.PROVIDER_CHOICES
+            if settings.OAUTH_PROVIDERS is None or provider in settings.OAUTH_PROVIDERS]
+
+
 def oauth_login(request):
     """
     Authenticate or create a user via OAuth Sign-In using a Firebase ID token.
@@ -304,7 +312,10 @@ def oauth_login(request):
         raise ValidationError(gettext("'provider' is required"), code=errorcodes.REQUIRED)
 
     provider = request.data['provider'].lower()
-    supported_providers = [choice[0] for choice in UserOAuthProvider.PROVIDER_CHOICES]
+    supported_providers = enabled_oauth_providers()
+    if not supported_providers:
+        raise ValidationError(gettext("This sign-in method isn't available."),
+                              code=errorcodes.OAUTH_PROVIDER_UNSUPPORTED)
     if provider not in supported_providers:
         raise ValidationError(gettext("'provider' must be one of: %(providers)s") % {
             'providers': ', '.join(supported_providers)}, code=errorcodes.OAUTH_PROVIDER_UNSUPPORTED)

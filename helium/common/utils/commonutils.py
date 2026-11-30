@@ -66,6 +66,13 @@ def redact_email(email: str) -> str:
         return '***'
 
 
+def sends_with_ses() -> bool:
+    """
+    Return True if emails are sent through Amazon SES, inferred from EMAIL_HOST.
+    """
+    return settings.EMAIL_HOST.endswith('.amazonaws.com')
+
+
 def clear_ses_suppression_if_exists(email: str) -> bool:
     """
     Remove an email from the SES account suppression list if present.
@@ -76,7 +83,7 @@ def clear_ses_suppression_if_exists(email: str) -> bool:
     :param email: The email address to remove from suppression
     :return: True if the email was removed, False if it wasn't suppressed
     """
-    if settings.DISABLE_EMAILS:
+    if settings.DISABLE_EMAILS or not sends_with_ses():
         return False
 
     try:
@@ -105,7 +112,7 @@ def add_to_ses_suppression_list(email: str, reason: str = 'BOUNCE') -> bool:
     :param reason: SES suppression reason — ``'BOUNCE'`` (default) or ``'COMPLAINT'``
     :return: True if the email was added, False on failure
     """
-    if settings.DISABLE_EMAILS:
+    if settings.DISABLE_EMAILS or not sends_with_ses():
         return False
 
     if is_staff_email(email):

@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from unittest import mock
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from knox.auth import TokenAuthentication
 from rest_framework.exceptions import NotAuthenticated
 
@@ -318,3 +318,22 @@ class TestCaseTaskFailureMetrics(SimpleTestCase):
         # THEN
         mock_increment.assert_called_once()
         mock_task_stop.assert_not_called()
+
+
+@mock.patch('helium.common.utils.metricutils._get_cloudwatch_client')
+class TestCaseCloudWatchGauge(SimpleTestCase):
+    @override_settings(CLOUDWATCH_METRICS_ENABLED=True)
+    def test_cloudwatch_gauge_published_when_enabled(self, mock_cloudwatch_client):
+        # WHEN
+        metricutils.cloudwatch_gauge('queue.depth', 4)
+
+        # THEN
+        mock_cloudwatch_client.return_value.put_metric_data.assert_called_once()
+
+    @override_settings(CLOUDWATCH_METRICS_ENABLED=False)
+    def test_cloudwatch_gauge_skipped_when_disabled(self, mock_cloudwatch_client):
+        # WHEN
+        metricutils.cloudwatch_gauge('queue.depth', 4)
+
+        # THEN
+        mock_cloudwatch_client.assert_not_called()

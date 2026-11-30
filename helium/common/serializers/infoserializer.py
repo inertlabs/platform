@@ -22,22 +22,25 @@ class InfoSerializer(serializers.Serializer):
     )
 
     access_token_lifetime_minutes = serializers.IntegerField(
-        help_text='Lifetime, in minutes, of an `access` token issued by `/auth/token/`. '
-                  'Clients should refresh before this expires.'
+        help_text='Lifetime, in minutes, of an `access` token. Clients should refresh before this expires.'
     )
 
 
     refresh_token_lifetime_days = serializers.IntegerField(
-        help_text='Lifetime, in days, of a `refresh` token issued by `/auth/token/`. '
-                  'Once expired, the user must log in again.'
+        help_text='Lifetime, in days, of a `refresh` token. Once expired, the user must log in again.'
     )
 
     oauth_providers = serializers.ListField(
         child=serializers.CharField(),
-        help_text='OAuth providers accepted by `/auth/oauth/login/`.'
+        help_text='OAuth providers accepted for sign-in.'
+    )
+
+    reminder_types = serializers.ListField(
+        child=serializers.IntegerField(),
+        help_text='Reminder `type` values this deployment delivers.'
     )
 
     import_file_types = serializers.ListField(
         child=serializers.CharField(),
-        help_text='File extensions accepted by `/importexport/import/`.'
+        help_text='File extensions accepted for import.'
     )

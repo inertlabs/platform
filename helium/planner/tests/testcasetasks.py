@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core import mail
 from django.db import OperationalError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from helium.auth.tests.helpers import userhelper
@@ -36,6 +36,35 @@ class TestCasePlannerTasks(TestCase):
         # THEN
         queued = [c.kwargs['args'][0] for c in mock_apply.call_args_list]
         self.assertEqual(queued, [reminder.pk])
+
+    @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
+    def test_email_reminders_skips_push_reminders(self, mock_apply):
+        # GIVEN
+        reminderhelper.given_due_reminder_exists(userhelper.given_a_user_exists(), enums.PUSH,
+                                                 end=timezone.now() + datetime.timedelta(minutes=10))
+
+        # WHEN
+        email_reminders()
+
+        # THEN
+        mock_apply.assert_not_called()
+
+    @override_settings(DISABLE_PUSH=True)
+    @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
+    def test_email_reminders_sends_push_reminders_when_push_disabled(self, mock_apply):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        email = reminderhelper.given_due_reminder_exists(user, enums.EMAIL,
+                                                         end=timezone.now() + datetime.timedelta(minutes=10))
+        push = reminderhelper.given_due_reminder_exists(user, enums.PUSH,
+                                                        end=timezone.now() + datetime.timedelta(minutes=10))
+
+        # WHEN
+        email_reminders()
+
+        # THEN
+        queued = [c.kwargs['args'][0] for c in mock_apply.call_args_list]
+        self.assertEqual(sorted(queued), sorted([email.pk, push.pk]))
 
     @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
     def test_push_reminders_queues_a_task_for_each_due_reminder(self, mock_apply):

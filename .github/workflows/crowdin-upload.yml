@@ -1,0 +1,26 @@
+name: "Crowdin Upload"
+
+run-name: "Crowdin Upload"
+
+on:
+  push:
+    branches: [ develop ]
+    paths:
+      - 'helium/locale/*/LC_MESSAGES/django.po'
+      - 'helium/importexport/resources/example_schedule.*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crowdin-upload
+
+jobs:
+  upload:
+    name: Upload
+    uses: inertlabs/.github/.github/workflows/crowdin-upload.yml@main
+    with:
+      crowdin_branch: '[HeliumEdu.platform] develop'
+    secrets:
+      crowdin_api_key: ${{ secrets.CROWDIN_API_KEY }}

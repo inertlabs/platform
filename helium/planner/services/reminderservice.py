@@ -107,6 +107,22 @@ def _create_next_item_reminder(reminder):
         return new_reminder
 
 
+def available_reminder_types() -> list[int]:
+    """
+    Return the reminder types this deployment delivers: push only while push notifications are enabled.
+    """
+    return [reminder_type for reminder_type, _ in enums.REMINDER_TYPE_CHOICES
+            if reminder_type != enums.PUSH or not settings.DISABLE_PUSH]
+
+
+def delivered_reminder_type(reminder_type: int) -> int:
+    """
+    Return the type a reminder of `reminder_type` is delivered as: email in place of push while push notifications
+    are disabled.
+    """
+    return enums.EMAIL if reminder_type == enums.PUSH and settings.DISABLE_PUSH else reminder_type
+
+
 def get_subject(reminder):
     """
     The reminder's subject, in the active language.

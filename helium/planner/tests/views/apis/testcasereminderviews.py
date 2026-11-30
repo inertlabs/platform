@@ -5,6 +5,7 @@ from unittest import mock
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -134,6 +135,45 @@ class TestCaseReminderViews(APITestCase):
         reminderhelper.verify_reminder_matches_data(self, reminder, response.data)
         # `start_of_range` is server-derived from parent + offset.
         self.assertEqual(reminder.start_of_range, event.start - timedelta(hours=1))
+
+    @override_settings(DISABLE_PUSH=True)
+    def test_create_push_reminder_saved_as_email_when_push_disabled(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        event = eventhelper.given_event_exists(user)
+
+        # WHEN
+        data = {
+            'message': 'some message',
+            'offset': 1,
+            'offset_type': enums.HOURS,
+            'type': enums.PUSH,
+            'event': event.pk,
+        }
+        response = self.client.post(reverse('planner_reminders_list'),
+                                    json.dumps(data),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['type'], enums.EMAIL)
+        self.assertEqual(Reminder.objects.get(pk=response.data['id']).type, enums.EMAIL)
+
+    @override_settings(DISABLE_PUSH=True)
+    def test_get_push_reminder_returned_as_email_when_push_disabled(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        event = eventhelper.given_event_exists(user)
+        reminder = reminderhelper.given_reminder_exists(user, event=event, type=enums.PUSH)
+
+        # WHEN
+        response = self.client.get(reverse('planner_reminders_detail', kwargs={'pk': reminder.pk}))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['type'], enums.EMAIL)
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.type, enums.PUSH)
 
     def test_create_homework_reminder(self):
         # GIVEN

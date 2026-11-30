@@ -41,9 +41,11 @@ SERVE_LOCAL = config('PROJECT_SERVE_LOCAL', 'True') == 'True'
 EMAIL_ADDRESS = f'contact@dev-local.heliumedu.com'
 DEFAULT_FROM_EMAIL = f'{PROJECT_NAME} <{EMAIL_ADDRESS}>'
 
-# Push settings
+# Firebase settings
 
 DISABLE_PUSH = common.DISABLE_PUSH or not common.FIREBASE_CREDENTIALS
+
+OAUTH_PROVIDERS = common.OAUTH_PROVIDERS if common.FIREBASE_CREDENTIALS else []
 
 # Security
 

@@ -193,7 +193,9 @@ def email_reminders(self):
         return
 
     rate_per_sec = settings.EMAIL_SEND_RATE_PER_SEC
-    reminder_ids = list(Reminder.objects.with_type(enums.EMAIL).unsent().for_today()
+    email_types = [reminder_type for reminder_type, _ in enums.REMINDER_TYPE_CHOICES
+                   if reminderservice.delivered_reminder_type(reminder_type) == enums.EMAIL]
+    reminder_ids = list(Reminder.objects.filter(type__in=email_types).unsent().for_today()
                         .values_list('pk', flat=True))
 
     for index, reminder_id in enumerate(reminder_ids):

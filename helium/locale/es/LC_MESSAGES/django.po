@@ -82,6 +82,10 @@ msgstr "Se requiere 'id_token'"
 msgid "'provider' is required"
 msgstr "Se requiere 'provider'"
 
+#: auth/services/authservice.py
+msgid "This sign-in method isn't available."
+msgstr "Este método de inicio de sesión no está disponible."
+
 # 'provider' is an API field name; keep it in English.
 #: auth/services/authservice.py
 #, python-format
