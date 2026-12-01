@@ -160,6 +160,11 @@ class TestCaseImportExampleSchedule(APITestCase):
 
 
 class TestCaseImportExampleScheduleViews(APITestCase):
+    def assert_imported_reminder_count(self, reminders):
+        fired_course_reminder = Reminder.objects.get(course__isnull=False, sent=True)
+        has_upcoming_class = fired_course_reminder._get_next_course_occurrence_start() is not None
+        self.assertEqual(reminders.count(), 9 if has_upcoming_class else 8)
+
     def test_user_setup_imports_example_schedule(self):
         # GIVEN
         register_response = self.client.post(reverse('auth_user_resource_register'),
@@ -204,7 +209,7 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         self.assertEqual(ResourceGroup.objects.count(), 3)
         self.assertEqual(Resource.objects.count(), 5)
         self.assertEqual(Homework.objects.count(), 53)
-        self.assertEqual(Reminder.objects.count(), 9)
+        self.assert_imported_reminder_count(Reminder.objects)
         self.assertEqual(Event.objects.count(), 9)
 
         homework1 = Homework.objects.all()[0]
@@ -288,7 +293,7 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         response = exampleschedulehelper.post_import_example_schedule(self.client)
 
         # GIVEN
-        user_tz = ZoneInfo('America/Los_Angeles')
+        user_tz = ZoneInfo(user.settings.time_zone)
         now = timezone.now().astimezone(user_tz)
         adjusted_month = now.month - 1
         adjusted_year = now.year
@@ -316,8 +321,7 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         self.assertEqual(Resource.objects.count(), 5)
         self.assertEqual(Homework.objects.count(), 53)
         self.assertEqual(Event.objects.count(), 9)
-        # 8 from fixture + 1 created by create_next_repeating_reminder for the course reminder
-        self.assertEqual(Reminder.objects.count(), 9)
+        self.assert_imported_reminder_count(Reminder.objects)
         # 1 standalone + 29 linked = 30
         self.assertEqual(Note.objects.count(), 30)
 
@@ -563,7 +567,7 @@ class TestCaseImportExampleScheduleViews(APITestCase):
 
         # --- Reminders ---
         all_reminders = Reminder.objects.all()
-        self.assertEqual(all_reminders.count(), 9)
+        self.assert_imported_reminder_count(all_reminders)
 
         hw_reminders = all_reminders.filter(homework__isnull=False)
         event_reminders = all_reminders.filter(event__isnull=False)

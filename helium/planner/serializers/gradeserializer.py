@@ -122,7 +122,6 @@ class NeededGradeSerializer(serializers.Serializer):
     assignment = NeededGradeAssignmentSerializer(
         allow_null=True,
         help_text='The homework the score is for: the chosen one, or the category\'s last ungraded homework.')
-    total_weight_accounted_for = serializers.FloatField(allow_null=True, help_text='Always null.')
     grade_band = GradeScaleBandSerializer(
         allow_null=True,
         help_text='With `desired_gpa`: the band of the course\'s `grade_scale` whose `min_grade` is the course grade '

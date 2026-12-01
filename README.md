@@ -150,3 +150,10 @@ which is meant to work alongside local Docker development.
 ### Documentation
 
 Auto-generated API documentation is accessible via any environment at /docs.
+
+### Translations
+
+Translations are done on [Crowdin](https://crowdin.com/project/heliumedu); to help, see
+[`TRANSLATING.md`](https://github.com/inertlabs/frontend/blob/develop/TRANSLATING.md). User-facing strings are wrapped
+in `gettext`; after changing them, run `make build-messages` to update `helium/locale/en/LC_MESSAGES/django.po`.
+`make check` fails while the catalog is out of date or any `django.po` translation is incomplete.
