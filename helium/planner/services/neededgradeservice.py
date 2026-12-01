@@ -228,7 +228,6 @@ def _describe(result, weighted, category, assignment, grade_band=None):
         'weighted': weighted,
         'category': {'id': category['id'], 'title': category['title']} if category else None,
         'assignment': None,
-        'total_weight_accounted_for': None,
         'grade_band': grade_band,
     }
     if assignment is not None and result['state'] != TARGET_CATEGORY_HAS_NO_WEIGHT:

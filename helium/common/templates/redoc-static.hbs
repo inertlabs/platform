@@ -66,16 +66,32 @@
     @media (max-width: 50rem) {
       [data-section-id] > [data-section-id] > div { padding-left: 20px; padding-right: 20px; }
     }
-    /* Sidebar footer: the copyright sits under ReDoc's credit link; ReDoc has no footer option. The footer is
-       fixed over the menu, which ReDoc pads by the credit link's 32px, so the menu's padding grows by the line too. */
+    /* Sidebar footer: the copyright sits under ReDoc's credit link; ReDoc has no footer option, so a script adds it
+       after hydration. The footer is fixed over the menu, which ReDoc pads by the credit link's 32px, so the menu's
+       padding grows by the line too. */
     .menu-content { --sidebar-copyright-height: 30px; }
-    div:has(> a[href^="https://redocly.com/redoc"])::after {
-      content: "\00A9  {% now "Y" %} Inert Labs, LLC"; display: block; box-sizing: border-box;
+    .sidebar-copyright { display: block; box-sizing: border-box;
       height: var(--sidebar-copyright-height); padding: 4px 0 5px; line-height: 21px; }
+    .sidebar-copyright a { display: inline; padding: 0; color: inherit; text-decoration: none; }
+    .sidebar-copyright a:hover { text-decoration: underline; }
     .menu-content .scrollbar-container > ul { padding-bottom: calc(32px + var(--sidebar-copyright-height)); }
   </style>
 </head>
 <body>
   {{{redocHTML}}}
+  <script>
+    (function () {
+      function addSidebarCopyright() {
+        var credit = document.querySelector('a[href^="https://redocly.com/redoc"]');
+        if (!credit || credit.parentElement.querySelector('.sidebar-copyright')) return;
+        var line = document.createElement('div');
+        line.className = 'sidebar-copyright';
+        line.innerHTML = '&copy; {% now "Y" %} <a href="https://www.inertlabs.io">Inert Labs, LLC</a>';
+        credit.parentElement.appendChild(line);
+      }
+      new MutationObserver(addSidebarCopyright).observe(document.body, { childList: true, subtree: true });
+      addSidebarCopyright();
+    })();
+  </script>
 </body>
 </html>
