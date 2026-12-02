@@ -57,7 +57,8 @@ class SupportContactView(HeliumAPIView):
             metricutils.increment('action.support_contact.honeypot')
             return Response({'ok': True}, status=status.HTTP_200_OK)
 
-        spam_signals = spamutils.detect_solicitation(data['subject'], data['description'])
+        spam_signals = (spamutils.detect_automated_submission(data['form_token'])
+                        + spamutils.detect_solicitation(data['subject'], data['description'], data['email']))
         if spam_signals:
             logger.info(
                 f'support contact from {redact_email(data["email"])} flagged as suspected spam '
@@ -107,3 +108,16 @@ class SupportContactView(HeliumAPIView):
             logger.warning(f'Quarantine failed for support contact from {redact_email(fields["email"])}, '
                            'falling back to a normal request')
             create_jsm_request(**fields)
+
+
+@extend_schema(exclude=True)
+class SupportFormTokenView(HeliumAPIView):
+    """
+    Issues the token the public support contact form submits with, marking when the form was loaded.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request, *args, **kwargs):
+        return Response({'token': spamutils.issue_form_token()}, status=status.HTTP_200_OK)

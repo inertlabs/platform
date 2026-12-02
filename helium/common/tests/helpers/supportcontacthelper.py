@@ -1,7 +1,12 @@
 import io
 import json
 import urllib.error
+from datetime import timedelta
 from unittest import mock
+
+from django.utils import timezone
+
+from helium.common.utils.spamutils import issue_form_token
 
 SUBMITTER_EMAIL = 'student@example.com'
 
@@ -12,6 +17,7 @@ def given_a_submission(**overrides):
         'email': SUBMITTER_EMAIL,
         'category': 'Bug Report',
         'description': 'Every task shows up one day before its actual date.',
+        'form_token': given_a_form_token(),
     }
     submission.update(overrides)
     return submission
@@ -24,6 +30,12 @@ def given_a_spam_submission(**overrides):
                     'Schedule a call with me: https://calendly.com/example/30min',
         **overrides,
     )
+
+
+def given_a_form_token():
+    with mock.patch('helium.common.utils.spamutils.timezone.now',
+                    return_value=timezone.now() - timedelta(seconds=60)):
+        return issue_form_token()
 
 
 def given_jsm_responds(mock_urlopen, *outcomes):

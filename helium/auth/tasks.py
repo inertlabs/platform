@@ -18,7 +18,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from conf.celery import app
 from helium.auth.models import UserClientActivity, UserPushToken, UserSettings
-from helium.auth.services import nightlymetricsservice
+from helium.auth.services import applesigninservice, nightlymetricsservice
 from helium.auth.utils.userutils import dormant_warning_subject, is_staff_user
 from helium.common.periodic import register_periodic
 from helium.common.services import analyticsservice, cumulativeuserservice, metricsampleservice
@@ -185,6 +185,26 @@ def delete_user(self, user_id):
             logger.info('Skipping, token is already deleted.')
 
     metricutils.task_stop(metrics, user=user, value=1)
+
+
+@app.task(bind=True)
+def store_apple_refresh_token(self, oauth_provider_id, authorization_code):
+    published_at_ms = metricutils.get_published_at_ms(self)
+    metrics = metricutils.task_start("apple.refresh-token.store", priority="high", published_at_ms=published_at_ms)
+
+    stored = applesigninservice.store_refresh_token(oauth_provider_id, authorization_code)
+
+    metricutils.task_stop(metrics, value=int(stored))
+
+
+@app.task(bind=True)
+def revoke_apple_refresh_token(self, encrypted_refresh_token, client_id):
+    published_at_ms = metricutils.get_published_at_ms(self)
+    metrics = metricutils.task_start("apple.refresh-token.revoke", priority="low", published_at_ms=published_at_ms)
+
+    revoked = applesigninservice.revoke_refresh_token(encrypted_refresh_token, client_id)
+
+    metricutils.task_stop(metrics, value=int(revoked))
 
 
 @app.task(bind=True)

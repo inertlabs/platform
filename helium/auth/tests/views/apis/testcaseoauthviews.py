@@ -12,8 +12,9 @@ from firebase_admin import auth as firebase_auth
 from firebase_admin.exceptions import UnavailableError
 
 from helium.auth.models import UserOAuthProvider, UserSettings
-from helium.auth.tests.helpers import userhelper
+from helium.auth.tests.helpers import applehelper, userhelper
 from helium.common import enums
+from helium.common.utils import cryptoutils
 
 
 class TestCaseOAuthViews(APITestCase):
@@ -1039,3 +1040,79 @@ class TestCaseOAuthViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         user.settings.refresh_from_db()
         self.assertEqual(user.settings.time_zone, 'America/Chicago')
+
+    @patch('helium.auth.services.authservice.firebase_auth.verify_id_token')
+    def test_oauth_login_apple_with_authorization_code_stores_refresh_token(self, mock_verify_token):
+        # GIVEN
+        self.enterContext(applehelper.given_apple_sign_in_configured())
+        mock_urlopen = self.enterContext(patch('helium.auth.services.applesigninservice.urlopen_secure'))
+        mock_urlopen.return_value = applehelper.given_apple_responds({'refresh_token': 'apple-refresh-token'})
+        mock_verify_token.return_value = {
+            'firebase': {'sign_in_provider': 'apple.com'},
+            'uid': 'apple-user-123',
+            'email': 'newuser@icloud.com',
+            'email_verified': True
+        }
+
+        # WHEN
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('auth_token_oauth'),
+                                        json.dumps({'id_token': 'valid-firebase-id-token', 'provider': 'apple',
+                                                    'authorization_code': 'one-time-code'}),
+                                        content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        oauth_provider = UserOAuthProvider.objects.get(provider='apple', provider_user_id='apple-user-123')
+        self.assertEqual('apple-refresh-token', cryptoutils.decrypt(oauth_provider.encrypted_refresh_token))
+        [(_, form)] = applehelper.apple_calls(mock_urlopen)
+        self.assertEqual('one-time-code', form['code'])
+
+    @patch('helium.auth.services.authservice.firebase_auth.verify_id_token')
+    def test_oauth_login_apple_code_exchange_refused_still_signs_in(self, mock_verify_token):
+        # GIVEN
+        self.enterContext(applehelper.given_apple_sign_in_configured())
+        mock_urlopen = self.enterContext(patch('helium.auth.services.applesigninservice.urlopen_secure'))
+        mock_urlopen.side_effect = applehelper.given_apple_refuses()
+        mock_verify_token.return_value = {
+            'firebase': {'sign_in_provider': 'apple.com'},
+            'uid': 'apple-user-123',
+            'email': 'newuser@icloud.com',
+            'email_verified': True
+        }
+
+        # WHEN
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('auth_token_oauth'),
+                                        json.dumps({'id_token': 'valid-firebase-id-token', 'provider': 'apple',
+                                                    'authorization_code': 'expired-code'}),
+                                        content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('access', response.data)
+        oauth_provider = UserOAuthProvider.objects.get(provider='apple', provider_user_id='apple-user-123')
+        self.assertIsNone(oauth_provider.encrypted_refresh_token)
+
+    @patch('helium.auth.services.authservice.firebase_auth.verify_id_token')
+    def test_oauth_login_google_ignores_authorization_code(self, mock_verify_token):
+        # GIVEN
+        self.enterContext(applehelper.given_apple_sign_in_configured())
+        mock_urlopen = self.enterContext(patch('helium.auth.services.applesigninservice.urlopen_secure'))
+        mock_verify_token.return_value = {
+            'firebase': {'sign_in_provider': 'google.com'},
+            'uid': 'google-user-123',
+            'email': 'newuser@gmail.com',
+            'email_verified': True
+        }
+
+        # WHEN
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('auth_token_oauth'),
+                                        json.dumps({'id_token': 'valid-firebase-id-token', 'provider': 'google',
+                                                    'authorization_code': 'one-time-code'}),
+                                        content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        mock_urlopen.assert_not_called()

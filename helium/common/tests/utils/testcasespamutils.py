@@ -2,6 +2,8 @@ from django.test import TestCase
 
 from helium.common.utils.spamutils import detect_solicitation, find_signals
 
+STUDENT_EMAIL = 'student@gmail.com'
+
 SPAM = {
     'lead_gen': (
         'Partnership opportunity — Acme Leads',
@@ -19,6 +21,30 @@ SPAM = {
         'Can we promote you on Uneed for 1st rank?',
         'Can we get you 1st rank on your Uneed Launch today just in $40\n\n'
         'Contact us:\nWhatsApp: https://wa.me/15555550100\nWEB: https://rank.example/product/',
+    ),
+}
+
+ORGANIZATION_SENDERS = {
+    'school_role_address': (
+        'support@lincolnhs.org',
+        'Videos not loading',
+        'Sharing a screen recording of the bug https://drive.google.com/file/d/abc. Our bell schedule is at '
+        'https://lincolnhs.org/',
+    ),
+    'family_business': (
+        'info@smithbakery.com',
+        'Login problem',
+        "I use my mom's work email. We'd love to share Helium with my class. Her shop is https://smithbakery.com/",
+    ),
+    'club_founder': (
+        'contact@lincolnrobotics.org',
+        'Club accounts',
+        "I'm the co-founder of the Lincoln Robotics Club. Can members share one term? https://lincolnrobotics.org/",
+    ),
+    'edu_sender': (
+        'jdoe@student.uni.edu',
+        'Canvas feed',
+        'Sharing my Canvas feed (https://canvas.uni.edu/) - it stopped syncing. Is the $4.99 premium package needed?',
     ),
 }
 
@@ -80,7 +106,7 @@ class TestCaseSpamUtils(TestCase):
         for name, (subject, description) in SPAM.items():
             with self.subTest(name):
                 # WHEN
-                signals = detect_solicitation(subject, description)
+                signals = detect_solicitation(subject, description, STUDENT_EMAIL)
 
                 # THEN
                 self.assertIn('booking_link', signals)
@@ -90,7 +116,7 @@ class TestCaseSpamUtils(TestCase):
         for name, (subject, description) in LEGITIMATE.items():
             with self.subTest(name):
                 # WHEN
-                signals = detect_solicitation(subject, description)
+                signals = detect_solicitation(subject, description, STUDENT_EMAIL)
 
                 # THEN
                 self.assertEqual(signals, [])
@@ -99,7 +125,7 @@ class TestCaseSpamUtils(TestCase):
         for description in EVERYDAY_PHRASING:
             with self.subTest(description):
                 # WHEN
-                signals = find_signals('', description)
+                signals = find_signals('', description, STUDENT_EMAIL)
 
                 # THEN
                 self.assertEqual(signals, [])
@@ -108,7 +134,8 @@ class TestCaseSpamUtils(TestCase):
         # WHEN
         signals = detect_solicitation('Grow your user base',
                                       'We help startups like yours with targeted outreach. Results guaranteed. '
-                                      'Grab a quick call with us this week?')
+                                      'Grab a quick call with us this week?',
+                                      STUDENT_EMAIL)
 
         # THEN
         self.assertCountEqual(signals, ['call_to_action', 'vendor_pitch', 'offer_guarantee', 'lead_gen_jargon'])
@@ -117,7 +144,8 @@ class TestCaseSpamUtils(TestCase):
         # WHEN
         signals = detect_solicitation('Have any writing needs?',
                                       'I am a freelance writer. You can book a time with me to chat if interested: '
-                                      'https://calendly.com/example/30min')
+                                      'https://calendly.com/example/30min',
+                                      STUDENT_EMAIL)
 
         # THEN
         self.assertEqual(signals, [])
@@ -125,7 +153,27 @@ class TestCaseSpamUtils(TestCase):
     def test_zero_width_characters_stripped(self):
         # WHEN
         signals = find_signals('Quick question',
-                               'Book a call with us, results guaranteed: https://cal\u2060endly.com/example')
+                               'Book a call with us, results guaranteed: https://cal\u2060endly.com/example',
+                               STUDENT_EMAIL)
 
         # THEN
         self.assertEqual(signals, ['booking_link', 'call_to_action', 'offer_guarantee'])
+
+    def test_tool_submission_flagged(self):
+        # WHEN
+        signals = detect_solicitation('Tool Submission: Example AI',
+                                      'Hi team, sharing Example AI (https://example-ai.app/) - an AI studio that '
+                                      'generates videos from text and images.',
+                                      'partnerships@example-ai.app')
+
+        # THEN
+        self.assertEqual(signals, ['promotion', 'self_promotion_link', 'role_address'])
+
+    def test_organization_senders_not_flagged(self):
+        for name, (email, subject, description) in ORGANIZATION_SENDERS.items():
+            with self.subTest(name):
+                # WHEN
+                signals = detect_solicitation(subject, description, email)
+
+                # THEN
+                self.assertEqual(signals, [])

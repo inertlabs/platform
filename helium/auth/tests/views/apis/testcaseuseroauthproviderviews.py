@@ -8,8 +8,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.models import UserOAuthProvider
-from helium.auth.tests.helpers import userhelper
+from helium.auth.tests.helpers import applehelper, userhelper
 from helium.common.tests.helpers import commonhelper
+from helium.common.utils import cryptoutils
 
 
 def given_firebase_links(*provider_ids):
@@ -183,3 +184,86 @@ class TestCaseUserOAuthProviderViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, 'a 401 would sign the app out')
+
+    def test_sync_with_authorization_code_stores_apple_refresh_token(self):
+        # GIVEN
+        self.enterContext(applehelper.given_apple_sign_in_configured())
+        mock_urlopen = self.enterContext(patch('helium.auth.services.applesigninservice.urlopen_secure'))
+        mock_urlopen.return_value = applehelper.given_apple_responds({'refresh_token': 'apple-refresh-token'})
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        UserOAuthProvider.objects.create(user=user, provider='google', provider_user_id='firebase-uid')
+        self.mock_verify_token.return_value = {'uid': 'firebase-uid'}
+        self.mock_get_user.return_value = given_firebase_links('google.com', 'apple.com')
+
+        # WHEN
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('auth_user_oauthproviders_sync'),
+                                        json.dumps({'id_token': 'valid-firebase-id-token',
+                                                    'authorization_code': 'one-time-code'}),
+                                        content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        oauth_provider = user.oauth_providers.get(provider='apple')
+        self.assertEqual('apple-refresh-token', cryptoutils.decrypt(oauth_provider.encrypted_refresh_token))
+
+    def test_remove_apple_revokes_its_refresh_token(self):
+        # GIVEN
+        self.enterContext(applehelper.given_apple_sign_in_configured())
+        mock_urlopen = self.enterContext(patch('helium.auth.services.applesigninservice.urlopen_secure'))
+        mock_urlopen.return_value = applehelper.given_apple_responds()
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        UserOAuthProvider.objects.create(user=user, provider='google', provider_user_id='firebase-uid')
+        applehelper.given_apple_provider_with_refresh_token(user, provider_user_id='firebase-uid')
+        self.mock_get_user.return_value = given_firebase_links('google.com', 'apple.com')
+
+        # WHEN
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.delete(reverse('auth_user_oauthproviders_detail', kwargs={'provider': 'apple'}))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        [(url, form)] = applehelper.apple_calls(mock_urlopen)
+        self.assertEqual('https://appleid.apple.com/auth/revoke', url)
+        self.assertEqual('apple-refresh-token', form['token'])
+
+    def test_remove_apple_firebase_failure_keeps_its_refresh_token(self):
+        # GIVEN
+        self.enterContext(applehelper.given_apple_sign_in_configured())
+        mock_urlopen = self.enterContext(patch('helium.auth.services.applesigninservice.urlopen_secure'))
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        UserOAuthProvider.objects.create(user=user, provider='google', provider_user_id='firebase-uid')
+        applehelper.given_apple_provider_with_refresh_token(user, provider_user_id='firebase-uid')
+        self.mock_get_user.side_effect = UnavailableError('Firebase unavailable')
+
+        # WHEN
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.delete(reverse('auth_user_oauthproviders_detail', kwargs={'provider': 'apple'}))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+        mock_urlopen.assert_not_called()
+        self.assertTrue(user.oauth_providers.filter(provider='apple').exists())
+
+    def test_sync_dropping_apple_revokes_its_refresh_token(self):
+        # GIVEN
+        self.enterContext(applehelper.given_apple_sign_in_configured())
+        mock_urlopen = self.enterContext(patch('helium.auth.services.applesigninservice.urlopen_secure'))
+        mock_urlopen.return_value = applehelper.given_apple_responds()
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        UserOAuthProvider.objects.create(user=user, provider='google', provider_user_id='firebase-uid')
+        applehelper.given_apple_provider_with_refresh_token(user, provider_user_id='firebase-uid')
+        self.mock_verify_token.return_value = {'uid': 'firebase-uid'}
+        self.mock_get_user.return_value = given_firebase_links('google.com')
+
+        # WHEN
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('auth_user_oauthproviders_sync'),
+                                        json.dumps({'id_token': 'valid-firebase-id-token'}),
+                                        content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(user.oauth_providers.filter(provider='apple').exists())
+        [(url, _)] = applehelper.apple_calls(mock_urlopen)
+        self.assertEqual('https://appleid.apple.com/auth/revoke', url)

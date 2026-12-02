@@ -27,6 +27,7 @@ class SupportContactSerializer(serializers.Serializer):
         help_text='Optional file attachments, sent as the multipart `attachment` field.',
     )
     website = serializers.CharField(required=False, allow_blank=True, default='')
+    form_token = serializers.CharField(required=False, allow_blank=True, default='')
 
     def validate_attachment(self, attachments: List[UploadedFile]) -> List[UploadedFile]:
         """
