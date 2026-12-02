@@ -45,6 +45,16 @@ class UserOAuthProvider(models.Model):
         help_text='When this provider was last used to sign in.'
     )
 
+    encrypted_refresh_token = models.TextField(
+        blank=True, null=True,
+        help_text="The provider's refresh token, encrypted, so the sign-in can be revoked."
+    )
+
+    client_id = models.CharField(
+        max_length=255, blank=True, null=True,
+        help_text='The client ID the refresh token was issued to.'
+    )
+
     class Meta:
         unique_together = [
             ('user', 'provider'),

@@ -218,3 +218,8 @@ class OAuthLoginSerializer(serializers.Serializer):
                   'account.',
         write_only=True
     )
+    authorization_code = serializers.CharField(
+        required=False,
+        help_text='For Apple, the one-time authorization code Apple returned with this sign-in.',
+        write_only=True
+    )

@@ -21,10 +21,11 @@ from rest_framework.response import Response
 
 from helium.auth.models import UserOAuthProvider, UserSettings
 from helium.auth.serializers.userserializer import UserSerializer
+from helium.auth.services import applesigninservice
 from helium.auth.services.pushtokenservice import revoke_push_tokens
 from helium.auth.services.tokenservice import issue_session_tokens, revoke_auth_tokens
 from helium.auth.tasks import clear_email_suppression, send_analytics_event, send_password_reset_email, \
-    send_registration_email, send_verification_email
+    send_registration_email, send_verification_email, store_apple_refresh_token
 from helium.auth.utils.userutils import generate_verification_code, generate_unique_username_from_email, \
     mark_user_active
 from helium.common import enums, errorcodes
@@ -467,6 +468,8 @@ def oauth_login(request):
             )
 
         unlinked_providers = _sync_oauth_providers(user, provider_uid)
+        if provider_key == UserOAuthProvider.PROVIDER_APPLE:
+            _queue_apple_refresh_token(user, request.data.get('authorization_code'))
 
         update_last_login(None, user)
         if not is_new_user:
@@ -516,6 +519,7 @@ def sync_oauth_providers(request):
                               code=errorcodes.OAUTH_PROVIDER_NOT_LINKED)
 
     _sync_oauth_providers(request.user, firebase_uid)
+    _queue_apple_refresh_token(request.user, request.data.get('authorization_code'))
 
     return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -584,6 +588,20 @@ def _sync_oauth_providers(user, firebase_uid):
         logger.info(f'Linked {provider.capitalize()} OAuth provider to user {user.id} from Firebase')
 
     return sorted(removed_providers)
+
+
+def _queue_apple_refresh_token(user, authorization_code):
+    if not authorization_code or not applesigninservice.is_configured():
+        return
+
+    oauth_provider_id = user.oauth_providers.filter(
+        provider=UserOAuthProvider.PROVIDER_APPLE).values_list('pk', flat=True).first()
+    if oauth_provider_id is None:
+        return
+
+    transaction.on_commit(lambda: taskutils.safe_apply_async(store_apple_refresh_token,
+                                                             args=(oauth_provider_id, authorization_code),
+                                                             priority=settings.CELERY_PRIORITY_HIGH))
 
 
 def delete_example_schedule(user_id):

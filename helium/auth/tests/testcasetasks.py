@@ -12,6 +12,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from unittest import mock
 
 from django.utils import timezone
+from firebase_admin import auth as firebase_auth
 
 from helium.auth.models import UserClientActivity
 from helium.auth.tasks import (
@@ -19,7 +20,7 @@ from helium.auth.tasks import (
     emit_online_users, evaluate_review_prompts, delete_user, process_dormant_users, purge_oauth_tokens,
     rollup_client_activity
 )
-from helium.auth.tests.helpers import oauthhelper, userhelper
+from helium.auth.tests.helpers import applehelper, oauthhelper, userhelper
 from helium.common import enums
 from helium.planner.models import Homework
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper
@@ -182,6 +183,62 @@ class TestCaseTasks(APITestCase):
 
         # WHEN/THEN
         delete_user(99999)
+
+    @mock.patch('helium.auth.tasks.firebase_auth.get_user_by_email',
+                side_effect=firebase_auth.UserNotFoundError('No Firebase user'))
+    def test_delete_user_revokes_apple_refresh_token(self, mock_get_user_by_email):
+        # GIVEN
+        self.enterContext(applehelper.given_apple_sign_in_configured())
+        mock_urlopen = self.enterContext(mock.patch('helium.auth.services.applesigninservice.urlopen_secure'))
+        mock_urlopen.return_value = applehelper.given_apple_responds()
+        user = userhelper.given_a_user_exists()
+        applehelper.given_apple_provider_with_refresh_token(user)
+
+        # WHEN
+        with self.captureOnCommitCallbacks(execute=True):
+            delete_user(user.pk)
+
+        # THEN
+        self.assertFalse(get_user_model().objects.filter(pk=user.pk).exists())
+        [(url, form)] = applehelper.apple_calls(mock_urlopen)
+        self.assertEqual('https://appleid.apple.com/auth/revoke', url)
+        self.assertEqual('apple-refresh-token', form['token'])
+
+    @mock.patch('helium.auth.tasks.firebase_auth.get_user_by_email',
+                side_effect=firebase_auth.UserNotFoundError('No Firebase user'))
+    def test_delete_user_apple_revoke_refused_still_deletes(self, mock_get_user_by_email):
+        # GIVEN
+        self.enterContext(applehelper.given_apple_sign_in_configured())
+        mock_urlopen = self.enterContext(mock.patch('helium.auth.services.applesigninservice.urlopen_secure'))
+        mock_urlopen.side_effect = applehelper.given_apple_refuses(code=503, error='')
+        user = userhelper.given_a_user_exists()
+        applehelper.given_apple_provider_with_refresh_token(user)
+
+        # WHEN
+        with self.captureOnCommitCallbacks(execute=True):
+            delete_user(user.pk)
+
+        # THEN
+        self.assertFalse(get_user_model().objects.filter(pk=user.pk).exists())
+        self.assertEqual(1, mock_urlopen.call_count)
+
+    @mock.patch('helium.auth.tasks.firebase_auth.get_user_by_email',
+                side_effect=firebase_auth.UserNotFoundError('No Firebase user'))
+    def test_delete_user_without_apple_refresh_token_makes_no_apple_call(self, mock_get_user_by_email):
+        # GIVEN
+        self.enterContext(applehelper.given_apple_sign_in_configured())
+        mock_urlopen = self.enterContext(mock.patch('helium.auth.services.applesigninservice.urlopen_secure'))
+        user = userhelper.given_a_user_exists()
+        user.oauth_providers.create(provider='apple', provider_user_id='apple-uid')
+        user.oauth_providers.create(provider='google', provider_user_id='google-uid')
+
+        # WHEN
+        with self.captureOnCommitCallbacks(execute=True):
+            delete_user(user.pk)
+
+        # THEN
+        self.assertFalse(get_user_model().objects.filter(pk=user.pk).exists())
+        mock_urlopen.assert_not_called()
 
     @mock.patch('helium.auth.tasks.metricutils.count_online_users')
     @mock.patch('helium.auth.tasks.metricutils.gauge')

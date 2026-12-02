@@ -58,6 +58,33 @@ class TestCaseSupportContactViews(TestCase):
         mock_urlopen.assert_not_called()
         mock_clear_ses.assert_not_called()
 
+    def test_submission_filled_in_right_after_the_form_loaded_is_quarantined(self, mock_urlopen, mock_clear_ses):
+        # GIVEN
+        supportcontacthelper.given_jsm_responds(mock_urlopen, {'issueKey': 'HS-5'})
+        form_token = self.client.get(reverse('support_form_token')).json()['token']
+
+        # WHEN
+        response = self.client.post(reverse('support_contact'),
+                                    supportcontacthelper.given_a_submission(form_token=form_token))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(sent_payload(mock_urlopen)['raiseOnBehalfOf'], SPAM_REPORTER_EMAIL)
+        self.assertIn('filled_too_fast', sent_payload(mock_urlopen)['requestFieldValues']['description'])
+
+    def test_submission_without_a_form_token_is_quarantined(self, mock_urlopen, mock_clear_ses):
+        # GIVEN
+        supportcontacthelper.given_jsm_responds(mock_urlopen, {'issueKey': 'HS-6'})
+
+        # WHEN
+        response = self.client.post(reverse('support_contact'),
+                                    supportcontacthelper.given_a_submission(form_token=''))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(sent_payload(mock_urlopen)['raiseOnBehalfOf'], SPAM_REPORTER_EMAIL)
+        self.assertIn('missing_form_token', sent_payload(mock_urlopen)['requestFieldValues']['description'])
+
     def test_jsm_failure(self, mock_urlopen, mock_clear_ses):
         # GIVEN
         supportcontacthelper.given_jsm_responds(mock_urlopen, jsm_error())

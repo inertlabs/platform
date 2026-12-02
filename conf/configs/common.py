@@ -66,6 +66,14 @@ FIREBASE_CREDENTIALS = {
     'universe_domain': 'googleapis.com'
 } if config('PLATFORM_FIREBASE_PROJECT_ID') else None
 
+# Sign in with Apple
+
+APPLE_TEAM_ID = config('PLATFORM_APPLE_TEAM_ID', 'SHY4MCK827')
+APPLE_CLIENT_ID = config('PLATFORM_APPLE_CLIENT_ID', 'com.heliumedu.heliumapp')
+APPLE_SIGN_IN_KEY_ID = config('PLATFORM_APPLE_SIGN_IN_KEY_ID', 'YZS9U3N97N')
+APPLE_SIGN_IN_PRIVATE_KEY = config('PLATFORM_APPLE_SIGN_IN_PRIVATE_KEY', default='').replace('\\n', '\n') or None
+OAUTH_TOKEN_ENCRYPTION_KEY = config('PLATFORM_OAUTH_TOKEN_ENCRYPTION_KEY', default=None)
+
 _oauth_providers = config('PLATFORM_OAUTH_PROVIDERS', None)
 CONFIGURED_OAUTH_PROVIDERS = None if _oauth_providers is None else [provider.strip() for provider in
                                                                      _oauth_providers.split(',') if provider.strip()]
@@ -631,6 +639,7 @@ JSM_API_TOKEN = config('PLATFORM_JSM_API_TOKEN', default=None)
 JSM_SERVICE_DESK_ID = config('PLATFORM_JSM_SERVICE_DESK_ID', '1')
 JSM_REQUEST_TYPE_ID = config('PLATFORM_JSM_REQUEST_TYPE_ID', '1')
 SUPPORT_CATEGORIES = ('Bug Report', 'Feature Request', 'Account Issue')
+SUPPORT_FORM_MIN_FILL_SECONDS = 8
 JSM_REQUEST_TYPE_ID_MAP = json.loads(config('PLATFORM_JSM_REQUEST_TYPE_ID_MAP', json.dumps({
     'Bug Report': '2',
     'Feature Request': '3',
