@@ -43,10 +43,6 @@ class AttachmentSerializer(serializers.ModelSerializer):
             raise ValidationError(gettext('This file type is not allowed.'),
                                   code=errorcodes.ATTACHMENT_TYPE_NOT_ALLOWED)
 
-        if attachment.content_type in settings.BLOCKED_ATTACHMENT_MIME_TYPES:
-            raise ValidationError(gettext('This file type is not allowed.'),
-                                  code=errorcodes.ATTACHMENT_TYPE_NOT_ALLOWED)
-
         return attachment
 
     def validate(self, attrs):

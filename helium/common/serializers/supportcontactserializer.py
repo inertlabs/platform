@@ -32,7 +32,7 @@ class SupportContactSerializer(serializers.Serializer):
     def validate_attachment(self, attachments: List[UploadedFile]) -> List[UploadedFile]:
         """
         Reject attachments that exceed the upload size limit or whose extension
-        or MIME type is in the configured blocked lists.
+        is in the configured blocked list.
 
         :param attachments: Files submitted under the ``attachment`` multipart field.
         :return: The same list, unchanged, once every file has been validated.
@@ -48,10 +48,6 @@ class SupportContactSerializer(serializers.Serializer):
 
             ext = os.path.splitext(f.name)[1].lower()
             if ext in settings.BLOCKED_ATTACHMENT_EXTENSIONS:
-                raise serializers.ValidationError(attachment_type_not_allowed_message(f.name),
-                                                  code=errorcodes.ATTACHMENT_TYPE_NOT_ALLOWED)
-
-            if getattr(f, 'content_type', None) in settings.BLOCKED_ATTACHMENT_MIME_TYPES:
                 raise serializers.ValidationError(attachment_type_not_allowed_message(f.name),
                                                   code=errorcodes.ATTACHMENT_TYPE_NOT_ALLOWED)
 

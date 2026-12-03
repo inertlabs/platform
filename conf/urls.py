@@ -10,6 +10,7 @@ import helium.common.urls
 import helium.feed.urls
 import helium.importexport.urls
 import helium.planner.urls
+from helium.common.views.apis.staticviews import serve_media
 
 handler400 = "helium.common.handlers.views.handler_400"
 handler403 = "helium.common.handlers.views.handler_403"
@@ -44,9 +45,7 @@ if (config.DEBUG or 'test' in sys.argv or 'pytest' not in sys.modules) and confi
     ]
 
 if (config.DEBUG or 'test' in sys.argv or 'pytest' not in sys.modules) and config.MEDIA_URL:
-    # Ensure media files are shown properly when using a dev server
+    # Ensure media files are served properly when using a dev server
     urlpatterns += [
-        re_path(r'^' + config.MEDIA_URL.removeprefix('/') + '(?P<path>.*)$', static.serve, {
-            'document_root': config.MEDIA_ROOT
-        }),
+        re_path(r'^' + config.MEDIA_URL.removeprefix('/') + '(?P<path>.*)$', serve_media),
     ]
