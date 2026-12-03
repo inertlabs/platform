@@ -6,6 +6,7 @@ from helium.common import enums
 from helium.common.errormessages import EXCEPTION_DATES_OUTSIDE_CLASS_MESSAGE
 from helium.common.models import BaseModel
 from helium.common.utils.commonutils import random_color
+from helium.common.utils.cryptoutils import generate_secret_token
 from helium.common.utils.validators import validate_and_normalize_date_csv, validate_hex_color
 from helium.planner.managers.coursemanager import CourseManager
 
@@ -63,6 +64,15 @@ class Course(BaseModel):
     exceptions = models.TextField(
         help_text='Comma-separated dates (YYYYMMDD) when this course does not meet.',
         blank=True, default='')
+
+    share_token = models.CharField(help_text='The token in its share link, replaced when the link is rotated.',
+                                   max_length=32, unique=True, blank=True, null=True, default=generate_secret_token)
+
+    share_enabled = models.BooleanField(
+        help_text="Whether its share link can be opened and imported. Users with a `share_token` can import a copy, "
+                  "sanitized of sensitive data (grades, completion, priorities, notes, reminders, attachments). Off "
+                  "by default.",
+        default=False, db_default=False)
 
     objects = CourseManager()
 
