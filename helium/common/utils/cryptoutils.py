@@ -1,3 +1,5 @@
+import uuid
+
 from cryptography.fernet import Fernet
 from django.conf import settings
 
@@ -21,3 +23,12 @@ def decrypt(value: str) -> str:
     :raises cryptography.fernet.InvalidToken: when the value wasn't encrypted with the current key.
     """
     return Fernet(settings.OAUTH_TOKEN_ENCRYPTION_KEY).decrypt(value.encode('ascii')).decode('utf-8')
+
+
+def generate_secret_token() -> str:
+    """
+    Generate a token for a secret URL.
+
+    :return: 32 hex characters.
+    """
+    return uuid.uuid4().hex

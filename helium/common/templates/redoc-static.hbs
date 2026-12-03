@@ -4,6 +4,9 @@
   <title>{{title}}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {{{redocHead}}}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
   <meta name="description" content="REST API documentation for Helium — free, color-coded online student planner for classes, homework, grades, and notes.">
   <meta property="og:title" content="Helium API Documentation">
   <meta property="og:description" content="REST API documentation for Helium — free, color-coded online student planner for classes, homework, grades, and notes.">
@@ -29,6 +32,7 @@
     .api-content { color: #e2e6e8; }
     .api-content h1, .api-content h2, .api-content h3,
     .api-content h4, .api-content h5 { color: #f0f3f4; }
+    .api-content h1, .api-content h2 { font-weight: 700; letter-spacing: -0.05em; }
     /* Left menu: safety-net over the sidebar theme token. */
     .menu-content { background-color: #0f1416 !important; }
     /* Markdown tables (the description tables) have no theme token — darken cells and neutralize the
@@ -60,38 +64,35 @@
     button:has(> .http-verb) + div { background: #1b2023 !important; color: #e2e6e8 !important;
       border: 1px solid rgba(255, 255, 255, 0.14) !important; border-top: 0 !important; }
     button:has(> .http-verb) + div div { background-color: transparent !important; color: #e2e6e8 !important; }
+    /* Intro sections (the description's `##` headings): a heading sits closer to its own text than to the section
+       above. Below ReDoc's `medium` breakpoint (theme.breakpoints.medium, 75rem), where the right panel stacks, ReDoc
+       moves the section's 40px top and bottom padding onto the heading's box, which put 40px under the heading; it
+       goes back above it, so every width spaces headings as wide screens do. */
+    [data-section-id^="section/"] h2 { font-size: 22px; margin-bottom: 8px; }
+    @media (max-width: 75rem) {
+      [data-section-id^="section/"] div:has(> h2) { padding-top: 80px; padding-bottom: 0; }
+      :not([data-section-id^="section/"]) + [data-section-id^="section/"] div:has(> h2) { padding-top: 40px; }
+    }
+    @media (max-width: 50rem) {
+      [data-section-id^="section/"] div:has(> h2),
+      [data-section-id^="section/"] > div:not(:has(h2)) { padding-left: 20px; padding-right: 20px; }
+    }
     /* Phones: ReDoc's section padding (theme.spacing.sectionHorizontal, 40px) doesn't vary by width, so
        halve it below ReDoc's `small` breakpoint (theme.breakpoints.small, 50rem) for the middle and right
        panels, which sit directly inside each section row. */
     @media (max-width: 50rem) {
       [data-section-id] > [data-section-id] > div { padding-left: 20px; padding-right: 20px; }
     }
-    /* Sidebar footer: the copyright sits under ReDoc's credit link; ReDoc has no footer option, so a script adds it
-       after hydration. The footer is fixed over the menu, which ReDoc pads by the credit link's 32px, so the menu's
-       padding grows by the line too. */
-    .menu-content { --sidebar-copyright-height: 30px; }
-    .sidebar-copyright { display: block; box-sizing: border-box;
-      height: var(--sidebar-copyright-height); padding: 4px 0 5px; line-height: 21px; }
-    .sidebar-copyright a { display: inline; padding: 0; color: inherit; text-decoration: none; }
-    .sidebar-copyright a:hover { text-decoration: underline; }
-    .menu-content .scrollbar-container > ul { padding-bottom: calc(32px + var(--sidebar-copyright-height)); }
+    /* ReDoc draws its "API docs by Redocly" credit with no option to turn it off. */
+    .menu-content div:has(> a[href^="https://redocly.com/redoc"]) { display: none; }
+    .docs-footer { position: relative; z-index: 1; padding: 24px 20px; border-top: 1px solid #000;
+      background-color: #0f1416; color: #e2e6e8; font: 12px Poppins, sans-serif; text-align: center; }
+    .docs-footer a { color: inherit; text-decoration: none; }
+    .docs-footer a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
   {{{redocHTML}}}
-  <script>
-    (function () {
-      function addSidebarCopyright() {
-        var credit = document.querySelector('a[href^="https://redocly.com/redoc"]');
-        if (!credit || credit.parentElement.querySelector('.sidebar-copyright')) return;
-        var line = document.createElement('div');
-        line.className = 'sidebar-copyright';
-        line.innerHTML = '&copy; {% now "Y" %} <a href="https://www.inertlabs.io">Inert Labs, LLC</a>';
-        credit.parentElement.appendChild(line);
-      }
-      new MutationObserver(addSidebarCopyright).observe(document.body, { childList: true, subtree: true });
-      addSidebarCopyright();
-    })();
-  </script>
+  <footer class="docs-footer">&copy; {% now "Y" %} <a href="https://www.inertlabs.io">Inert Labs, LLC</a></footer>
 </body>
 </html>

@@ -347,7 +347,7 @@ def rollup_client_activity(self):
         if num_pruned:
             logger.info(f'Pruned {num_pruned} UserClientActivity row(s) older than 90 days')
 
-        # Rollup per-user mobile app usage and emit DataDog gauges
+        # Rollup per-user mobile app usage
         windows = [('7d', 7), ('30d', 30), ('90d', 90)]
 
         users_with_activity = list(
@@ -375,8 +375,6 @@ def rollup_client_activity(self):
 
             for window_tag, days in windows:
                 percent = mobile_days.get(f'days_{days}', 0) / days * 100
-                metricutils.gauge('users.mobile_app_usage_percent', percent,
-                                  extra_tags=[f'window:{window_tag}', f'staff:{staff_tag}', f'user:{user.pk}'])
                 percents_by_cohort[(window_tag, staff_tag)].append(percent)
 
                 if window_tag == '30d':

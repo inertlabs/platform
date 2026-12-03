@@ -5,7 +5,9 @@
 # `#fbc313`. Backgrounds approximate the app's Material-3 `ColorScheme.fromSeed` dark surface tones
 # (seed `#418eb9`) — validate/nudge locally. NOTE: ReDoc's theme exposes no token for the MAIN
 # content/page background or Markdown tables, so those are darkened by the CSS block in
-# `helium/common/templates/redoc-static.hbs`.
+# `helium/common/templates/redoc-static.hbs`. Fonts match www: Poppins for text and headings (ReDoc's `headings` font
+# also sets the sidebar), loaded in the template, where content titles get www's bold, tight heading style; code keeps
+# ReDoc's monospace.
 openapi:
   pathInMiddlePanel: true
   theme:
@@ -62,7 +64,9 @@ openapi:
       nestedBackground: '#1b2023'
     typography:
       fontSize: '14px'
-      fontFamily: 'Roboto, sans-serif'
+      fontFamily: 'Poppins, sans-serif'
+      headings:
+        fontFamily: 'Poppins, sans-serif'
       links:
         color: '#5aa2c2'
       code:
