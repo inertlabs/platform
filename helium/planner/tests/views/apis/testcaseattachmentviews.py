@@ -6,6 +6,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
+from helium.common import errorcodes
 from helium.common.tests.helpers import commonhelper
 from helium.planner.models import Attachment
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, attachmenthelper, eventhelper, homeworkhelper, \
@@ -396,6 +397,42 @@ class TestCaseAttachmentViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('error occurred', response.data['details']['message'])
         self.assertEqual(Attachment.objects.count(), 0)
+
+    def test_create_executable_attachment_fails(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        tmp_file = attachmenthelper.given_file_exists('.exe')
+
+        # WHEN
+        with open(tmp_file.name) as fp:
+            response = self.client.post(reverse('planner_attachments_list'), {'course': course.pk, 'file[]': [fp]})
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data[0]['attachment'][0]['code'], errorcodes.ATTACHMENT_TYPE_NOT_ALLOWED)
+        self.assertEqual(Attachment.objects.count(), 0)
+
+    def test_create_markup_and_code_attachments(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        html_file = attachmenthelper.given_file_exists('.html')
+        svg_file = attachmenthelper.given_file_exists('.svg')
+        python_file = attachmenthelper.given_file_exists('.py')
+
+        # WHEN
+        with open(html_file.name) as html_fp, open(svg_file.name) as svg_fp, open(python_file.name) as python_fp:
+            response = self.client.post(reverse('planner_attachments_list'),
+                                        {'course': course.pk, 'file[]': [html_fp, svg_fp, python_fp]})
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual([attachment['title'] for attachment in response.data],
+                         [os.path.basename(tmp_file.name) for tmp_file in (html_file, svg_file, python_file)])
+        self.assertEqual(Attachment.objects.count(), 3)
 
     def test_not_found(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
