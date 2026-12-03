@@ -3,6 +3,7 @@ import logging
 from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
+from helium.auth.models import UserSettings
 from helium.feed.serializers.externalcalendarserializer import ExternalCalendarSerializer
 from helium.planner.serializers.categoryserializer import CategorySerializer
 from helium.planner.serializers.coursegroupserializer import CourseGroupSerializer
@@ -43,6 +44,8 @@ class ReminderExportSerializer(ReminderSerializer):
 
 
 class ExportSerializer(serializers.Serializer):
+    time_zone = serializers.CharField(help_text=UserSettings._meta.get_field('time_zone').help_text)
+
     external_calendars = ExternalCalendarSerializer(many=True)
 
     course_groups = CourseGroupSerializer(many=True)

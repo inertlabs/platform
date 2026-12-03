@@ -12,6 +12,7 @@ from django.utils.dateparse import parse_datetime
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from helium.auth.models import UserSettings
 from helium.auth.tests.helpers import userhelper
 from helium.common import enums
 from helium.common.tests.helpers import commonhelper
@@ -853,11 +854,8 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(homework_qs.count(), 2)
         self.assertEqual(homework_qs.last().completed_at, original_completed_at)
 
-    def test_import_ignores_time_zone_in_an_uploaded_payload(self):
-        # GIVEN
-        userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Asia/Tokyo')
+    def _time_zone_payload(self, time_zone, homework, events=None):
         payload = {
-            'time_zone': 'America/Chicago',
             'course_groups': [{'id': 1, 'title': 'Group', 'start_date': '2026-01-05',
                                'end_date': '2026-05-08', 'shown_on_calendar': True}],
             'courses': [{'id': 1, 'title': 'Course', 'credits': 3.0, 'color': '#4986e7',
@@ -871,10 +869,22 @@ class TestCaseImportExportViews(APITestCase):
                                   'thu_start_time': '11:00:00', 'thu_end_time': '11:50:00',
                                   'fri_start_time': '11:00:00', 'fri_end_time': '11:50:00',
                                   'sat_start_time': '11:00:00', 'sat_end_time': '11:50:00'}],
-            'homework': [{'id': 1, 'title': 'Quiz', 'all_day': False, 'show_end_time': True,
-                          'start': '2026-01-07T16:00:00Z', 'end': '2026-01-07T16:30:00Z',
-                          'current_grade': '-1/100', 'completed': False, 'course': 1}],
+            'homework': [{'id': index + 1, 'title': 'Quiz', 'show_end_time': True, 'current_grade': '-1/100',
+                          'completed': False, 'course': 1, **row} for index, row in enumerate(homework)],
+            'events': [{'id': index + 1, 'title': 'Study Session', 'show_end_time': True, 'priority': 50, **row}
+                       for index, row in enumerate(events or [])],
         }
+        if time_zone:
+            payload['time_zone'] = time_zone
+        return payload
+
+    def test_import_keeps_wall_clock_from_the_files_time_zone(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Asia/Tokyo')
+        payload = self._time_zone_payload(
+            'America/Chicago',
+            homework=[{'all_day': False, 'start': '2026-01-07T16:00:00Z', 'end': '2026-01-07T16:30:00Z'}],
+            events=[{'all_day': True, 'start': '2026-01-08T06:00:00Z', 'end': '2026-01-09T06:00:00Z'}])
 
         # WHEN
         response = importexporthelper.post_import(self.client, payload, filename='payload.json')
@@ -882,8 +892,112 @@ class TestCaseImportExportViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK, msg=response.data)
         self.assertEqual(CourseSchedule.objects.get().mon_start_time, datetime.time(11, 0))
+        homework = Homework.objects.get()
+        self.assertEqual(homework.start, datetime.datetime(2026, 1, 7, 1, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(homework.end, datetime.datetime(2026, 1, 7, 1, 30, tzinfo=datetime.timezone.utc))
+        event = Event.objects.get()
+        self.assertEqual(event.start, datetime.datetime(2026, 1, 7, 15, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(event.end, datetime.datetime(2026, 1, 8, 15, 0, tzinfo=datetime.timezone.utc))
+
+    def test_import_keeps_an_all_day_items_date_west_of_the_files_time_zone(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Los_Angeles')
+        payload = self._time_zone_payload(
+            'Asia/Tokyo',
+            homework=[{'all_day': True, 'start': '2026-01-07T15:00:00Z', 'end': '2026-01-08T15:00:00Z'}])
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload, filename='payload.json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, msg=response.data)
+        homework = Homework.objects.get()
+        self.assertEqual(homework.start, datetime.datetime(2026, 1, 8, 8, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(homework.end, datetime.datetime(2026, 1, 9, 8, 0, tzinfo=datetime.timezone.utc))
+
+    def test_import_keeps_a_repeating_assignments_exceptions_and_end_in_the_files_time_zone(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Asia/Tokyo')
+        payload = self._time_zone_payload(
+            'America/Chicago',
+            homework=[{'all_day': False, 'start': '2026-01-05T16:00:00Z', 'end': '2026-01-05T17:00:00Z',
+                       'recurrence_rule': 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20260302T055959Z',
+                       'exception_dates': ['2026-01-12T16:00:00Z']}])
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload, filename='payload.json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, msg=response.data)
+        homework = Homework.objects.get()
+        self.assertEqual(homework.start, datetime.datetime(2026, 1, 5, 1, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(homework.recurrence_rule, 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20260301T145959Z')
+        self.assertEqual(homework.exception_dates, ['2026-01-12T01:00:00Z'])
+
+    def test_import_without_a_time_zone_keeps_dates_and_times_as_given(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Asia/Tokyo')
+        payload = self._time_zone_payload(
+            None, homework=[{'all_day': False, 'start': '2026-01-07T16:00:00Z', 'end': '2026-01-07T16:30:00Z'}])
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload, filename='payload.json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, msg=response.data)
         self.assertEqual(Homework.objects.get().start,
                          datetime.datetime(2026, 1, 7, 16, 0, tzinfo=datetime.timezone.utc))
+
+    def test_import_with_an_unknown_time_zone_returns_400(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Asia/Tokyo')
+        payload = self._time_zone_payload(
+            'Mars/Olympus_Mons',
+            homework=[{'all_day': False, 'start': '2026-01-07T16:00:00Z', 'end': '2026-01-07T16:30:00Z'}])
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload, filename='payload.json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('time_zone', response.data)
+        importexporthelper.verify_nothing_imported(self)
+
+    def test_import_with_an_invalid_all_day_in_another_time_zone_returns_400(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Asia/Tokyo')
+        payload = self._time_zone_payload(
+            'America/Chicago',
+            homework=[{'all_day': [1], 'start': '2026-01-07T16:00:00Z', 'end': '2026-01-07T16:30:00Z'}])
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload, filename='payload.json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('homework', response.data)
+        importexporthelper.verify_nothing_imported(self)
+
+    def test_export_import_keeps_an_all_day_assignment_on_its_date_after_a_time_zone_change(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Chicago')
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homeworkhelper.given_homework_exists(
+            course, all_day=True,
+            start=datetime.datetime(2026, 1, 8, 6, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 1, 9, 6, 0, tzinfo=datetime.timezone.utc))
+        export_data = importexporthelper.get_export_data(self)
+        UserSettings.objects.filter(user=user).update(time_zone='Asia/Tokyo')
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, export_data, filename='payload.json')
+
+        # THEN
+        self.assertEqual(export_data['time_zone'], 'America/Chicago')
+        self.assertEqual(response.status_code, status.HTTP_200_OK, msg=response.data)
+        imported = Homework.objects.for_user(user.pk).order_by('pk').last()
+        self.assertEqual(imported.start, datetime.datetime(2026, 1, 7, 15, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(imported.end, datetime.datetime(2026, 1, 8, 15, 0, tzinfo=datetime.timezone.utc))
 
     def test_import_notes_with_direct_entity_links(self):
         # GIVEN

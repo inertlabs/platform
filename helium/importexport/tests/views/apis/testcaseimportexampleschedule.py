@@ -275,6 +275,32 @@ class TestCaseImportExampleScheduleViews(APITestCase):
                          msg='the example schedule reads the same wall clock in every zone')
         self.assertEqual(la_homework, tokyo_homework)
 
+    def _local_days_after_example_import(self, time_zone):
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone=time_zone)
+        exampleschedulehelper.given_example_import_allowed(user)
+
+        exampleschedulehelper.post_import_example_schedule(self.client)
+
+        user_tz = ZoneInfo(time_zone)
+        homework_days = sorted((homework.title, (homework.start.astimezone(user_tz).date() -
+                                                 homework.course.start_date).days)
+                               for homework in Homework.objects.select_related('course'))
+        event_weekdays = sorted((event.title, event.start.astimezone(user_tz).weekday())
+                                for event in Event.objects.all())
+        return homework_days, event_weekdays
+
+    def test_example_schedule_lands_on_the_same_local_days_in_every_zone(self):
+        # GIVEN / WHEN
+        la_homework, la_events = self._local_days_after_example_import('America/Los_Angeles')
+        User = get_user_model()
+        User.objects.all().delete()
+        auckland_homework, auckland_events = self._local_days_after_example_import('Pacific/Auckland')
+
+        # THEN
+        self.assertEqual(la_homework, auckland_homework,
+                         msg='each assignment lands the same number of days into its class in every zone')
+        self.assertEqual(la_events, auckland_events)
+
     def test_example_schedule_class_and_homework_times_agree(self):
         # GIVEN / WHEN
         class_time, homework_time = self._local_hours_after_example_import('Europe/Amsterdam')
