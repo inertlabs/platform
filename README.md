@@ -123,7 +123,8 @@ The ones a school running its own `platform` most likely needs:
 
 - `PROJECT_API_HOST`, `PROJECT_FLUTTER_APP_HOST`, `PROJECT_LANDING_HOST`: your own URLs
 - `PLATFORM_EMAIL_DOMAIN` and `PLATFORM_EMAIL_HOST*`: your email domain and SMTP server (email is required to sign up)
-- `PLATFORM_AWS_S3_BUCKET_PREFIX`: your own bucket names, or `PROJECT_SERVE_LOCAL=True` to skip S3
+- `PLATFORM_AWS_S3_BUCKET_PREFIX`: your own bucket names
+- `PROJECT_SERVE_LOCAL=True`: keeps static and media files on local disk instead of S3
 - `PLATFORM_FIREBASE_*`: optional; without it, only email and password sign-in is offered and reminders are sent by
   email. `PLATFORM_OAUTH_PROVIDERS` limits sign-in to some of Google, Apple, and Microsoft
 - `ADMIN_ALLOWED_DOMAINS`: email domains allowed into the admin site
