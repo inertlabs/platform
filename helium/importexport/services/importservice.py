@@ -13,11 +13,11 @@ from rest_framework.exceptions import ErrorDetail, ValidationError
 from rest_framework.settings import api_settings
 
 from helium.common import enums, errorcodes
-from helium.common.utils import metricutils, taskutils
+from helium.common.utils import gradeutils, taskutils
 from helium.common.utils.datetimeutils import as_utc_iso, reanchor_recurrence_rule, shift_datetime_to_date
 from helium.common.utils.validators import validate_recurrence_rule
 from helium.feed.serializers.externalcalendarserializer import ExternalCalendarSerializer
-from helium.planner.models import CourseGroup, Homework, Category
+from helium.planner.models import CourseGroup, Homework, Category, ResourceGroup
 from helium.importexport.services import legacyimportparity
 from helium.planner.serializers.categoryserializer import CategorySerializer
 from helium.planner.serializers.coursegroupserializer import CourseGroupSerializer
@@ -260,6 +260,8 @@ def _import_course_groups(course_groups, user):
 
 def _import_courses(courses, course_group_remap, existing_course_group_id=None):
     course_remap = {}
+    existing_grade_scale = (CourseGroup.objects.get(pk=existing_course_group_id).grade_scale
+                            if existing_course_group_id else None)
 
     errors = _SectionErrors('courses')
     for course in courses:
@@ -269,6 +271,12 @@ def _import_courses(courses, course_group_remap, existing_course_group_id=None):
             course_group_id = existing_course_group_id or _resolve_parent(
                 course_group_remap, course.get('course_group'), 'courses', 'course_group')
             course['course_group'] = course_group_id
+            template = course.get('grade_scale_template')
+            if (existing_course_group_id and template is not None
+                    and template in dict(enums.COURSE_GRADE_SCALE_TEMPLATE_CHOICES)
+                    and not gradeutils.is_compatible_preset(template, existing_grade_scale)):
+                logger.info(f"Course {course['id']} imported on its group's grade scale; its own doesn't fit the group")
+                course['grade_scale_template'] = None
 
             serializer = CourseSerializer(data=course)
 
@@ -363,13 +371,13 @@ def _import_resource_groups(resource_groups, user):
     return resource_group_remap
 
 
-def _import_resources(resources, resource_group_remap, course_remap, user):
+def _import_resources(resources, resource_group_remap, course_remap, user, existing_resource_group_id=None):
     resource_remap = {}
 
     errors = _SectionErrors('resources')
     for resource in resources:
         with errors.row(resource['id']):
-            resource_group_id = _resolve_parent(
+            resource_group_id = existing_resource_group_id or _resolve_parent(
                 resource_group_remap, resource.get('resource_group'), 'resources', 'resource_group')
             resource['resource_group'] = resource_group_id
 
@@ -587,7 +595,7 @@ class ImportedSchedule(NamedTuple):
 
 
 @transaction.atomic
-def import_user(request, data, dry_run=False, course_group_id=None):
+def import_user(request, data, dry_run=False, course_group_id=None, resource_group_id=None):
     """
     Parse the given JSON string and import its associated data for the given user. Each model will be imported in a
     schema matching that of the documented APIs.
@@ -597,6 +605,8 @@ def import_user(request, data, dry_run=False, course_group_id=None):
     :param dry_run: Validate the import, then roll it back.
     :param course_group_id: An existing Course Group of the user's to import every Course into, in place of the
                             file's Course Groups (which are not imported).
+    :param resource_group_id: An existing Resource Group of the user's to import every Resource into, in place of the
+                              file's Resource Groups (which are not imported).
     :return: The counts imported per section, and the imported schedule (whose `ids()` are the ids assigned, by
              section, then by the id in the file).
     """
@@ -609,6 +619,9 @@ def import_user(request, data, dry_run=False, course_group_id=None):
     if course_group_id is not None:
         _verify_course_group_is_users(course_group_id, request.user)
         data['course_groups'] = []
+    if resource_group_id is not None:
+        _verify_resource_group_is_users(resource_group_id, request.user)
+        data['resource_groups'] = []
 
     _validate_section_ids(data)
     reanchor_to_users_time_zone(data, request.user)
@@ -633,7 +646,7 @@ def import_user(request, data, dry_run=False, course_group_id=None):
 
     resources = data.get('resources', [])
     resource_remap = _import_resources(resources, resource_group_remap, course_remap,
-                                       request.user) if resources else {}
+                                       request.user, resource_group_id) if resources else {}
 
     events = data.get('events', [])
     event_remap = _import_events(events, request.user) if events else {}
@@ -652,8 +665,6 @@ def import_user(request, data, dry_run=False, course_group_id=None):
     for course_id in set(course_remap.values()):
         transaction.on_commit(lambda course_id=course_id: taskutils.safe_apply_async(
             recalculate_category_grades_for_course, args=(course_id,), priority=settings.CELERY_PRIORITY_LOW))
-
-    transaction.on_commit(lambda: metricutils.increment("user.import.schedule"))
 
     counts = (external_calendar_count, len(course_group_remap), len(course_remap), course_schedules_count,
               len(category_remap), len(resource_group_remap), len(resource_remap), len(event_remap),
@@ -677,4 +688,11 @@ def _verify_course_group_is_users(course_group_id, user):
     if not CourseGroup.objects.for_user(user.pk).filter(pk=course_group_id).exists():
         raise ValidationError({'course_group': gettext('Unresolved `course_group` reference `%(id)s`.') % {
             'id': course_group_id}},
+                              code=errorcodes.UNRESOLVED_REFERENCE)
+
+
+def _verify_resource_group_is_users(resource_group_id, user):
+    if not ResourceGroup.objects.for_user(user.pk).filter(pk=resource_group_id).exists():
+        raise ValidationError({'resource_group': gettext('Unresolved `%(field)s` reference `%(id)s`.') % {
+            'field': 'resource_group', 'id': resource_group_id}},
                               code=errorcodes.UNRESOLVED_REFERENCE)

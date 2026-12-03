@@ -52,17 +52,18 @@ class CourseSerializer(serializers.ModelSerializer):
             'id', 'title', 'room', 'credits', 'color', 'website', 'is_online', 'current_grade', 'grade_point',
             'grade_scale_template', 'trend',
             'teacher_name', 'teacher_email', 'start_date', 'end_date', 'exceptions', 'schedules', 'template',
-            'course_group', 'notes', 'created_at', 'updated_at',
+            'share_token', 'share_enabled', 'course_group', 'notes', 'created_at', 'updated_at',
             # Property fields (which should also be declared as read-only)
             'has_weighted_grading', 'num_homework', 'num_homework_completed', 'num_homework_graded',)
         read_only_fields = (
-            'course_group', 'notes', 'current_grade', 'grade_point', 'trend', 'created_at', 'updated_at',
+            'share_token', 'course_group', 'notes', 'current_grade', 'grade_point', 'trend', 'created_at', 'updated_at',
             'has_weighted_grading', 'num_homework', 'num_homework_completed', 'num_homework_graded',)
 
     def create(self, validated_data):
         # `None` means the field was omitted; a provided template can be `0` (a falsy enum value), so
         # test against None rather than truthiness.
         template = validated_data.pop('template', None)
+        validated_data.pop('share_enabled', None)
         _validate_grade_scale_template(validated_data,
                                        CourseGroup.objects.filter(pk=validated_data['course_group_id'])
                                        .values_list('grade_scale', flat=True).first())

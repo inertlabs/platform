@@ -1698,6 +1698,20 @@ class TestCaseImportExportViews(APITestCase):
         self.assertIn('courses id 1, grade_scale_template', str(response.data))
         self.assertFalse(CourseGroup.objects.exists())
 
+    def test_import_into_an_existing_group_uses_its_grade_scale_when_a_class_scale_does_not_fit(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user, grade_scale_template=enums.GRADE_SCALE_4_0)
+        payload = self._minimal_import_payload()
+        payload['courses'][0]['grade_scale_template'] = enums.GRADE_SCALE_10_0
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload, course_group=course_group.pk)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(course_group.courses.get().grade_scale_template)
+
     def test_import_rejects_a_template_that_conflicts_with_its_schedule(self):
         # GIVEN
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -1742,3 +1756,32 @@ class TestCaseImportExportViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(CourseGroup.objects.get(user=user, title='Term').grade_scale_template, enums.GRADE_SCALE_4_5)
+
+    def test_export_import_leaves_out_share_links_and_imports_with_sharing_off(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        CourseGroup.objects.filter(pk=course_group.pk).update(share_enabled=True)
+        Course.objects.filter(pk=course.pk).update(share_enabled=True)
+
+        # WHEN
+        export_data = importexporthelper.get_export_data(self)
+
+        # THEN
+        for row in export_data['course_groups'] + export_data['courses']:
+            self.assertNotIn('share_token', row)
+            self.assertNotIn('share_enabled', row)
+
+        # WHEN
+        for row in export_data['course_groups'] + export_data['courses']:
+            row.update({'share_token': 'a' * 32, 'share_enabled': True})
+        import_response = importexporthelper.post_import(self.client, export_data)
+
+        # THEN
+        self.assertEqual(import_response.status_code, status.HTTP_200_OK)
+        for imported in (CourseGroup.objects.exclude(pk=course_group.pk).get(user=user),
+                         Course.objects.exclude(pk=course.pk).get(course_group__user=user)):
+            self.assertFalse(imported.share_enabled)
+            self.assertRegex(imported.share_token, r'^[0-9a-f]{32}$')
+

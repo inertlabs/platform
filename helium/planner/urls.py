@@ -3,13 +3,13 @@ from django.urls import path
 from helium.planner.views.apis.attachmentviews import AttachmentsApiListView, AttachmentsApiDetailView
 from helium.planner.views.apis.categoryviews import UserCategoriesApiListView, CourseGroupCourseCategoriesApiListView, \
     CourseGroupCourseCategoriesApiDetailView
-from helium.planner.views.apis.coursegroupviews import CourseGroupsApiDetailView
+from helium.planner.views.apis.coursegroupviews import CourseGroupsApiDetailView, CourseGroupsApiRotateShareTokenView
 from helium.planner.views.apis.coursegroupviews import CourseGroupsApiListView
 from helium.planner.views.apis.coursescheduleviews import CourseGroupCourseCourseSchedulesApiDetailView, \
     UserCourseSchedulesApiListView
 from helium.planner.views.apis.coursescheduleviews import CourseGroupCourseCourseSchedulesApiListView
 from helium.planner.views.apis.courseviews import CourseGroupCoursesApiDetailView, CourseGroupCoursesApiListView, \
-    UserCoursesApiListView
+    UserCoursesApiListView, CourseGroupCoursesApiRotateShareTokenView
 from helium.planner.views.apis.eventviews import EventsApiListView, EventsApiDetailView, EventsApiDeleteResourceView, \
     EventsApiCloneView
 from helium.planner.views.apis.graderesourceviews import GradesApiResourceView, NeededGradeApiResourceView
@@ -35,6 +35,8 @@ urlpatterns = [
     path('planner/coursegroups/', CourseGroupsApiListView.as_view(), name='planner_coursegroups_list'),
     path('planner/coursegroups/<int:pk>/', CourseGroupsApiDetailView.as_view(),
          name='planner_coursegroups_detail'),
+    path('planner/coursegroups/<int:pk>/sharetoken/', CourseGroupsApiRotateShareTokenView.as_view(),
+         name='planner_coursegroups_sharetoken'),
 
     # Course
     path('planner/courses/', UserCoursesApiListView.as_view(), name='planner_courses_list'),
@@ -43,6 +45,9 @@ urlpatterns = [
     path('planner/coursegroups/<int:course_group>/courses/<int:pk>/',
          CourseGroupCoursesApiDetailView.as_view(),
          name='planner_coursegroups_courses_detail'),
+    path('planner/coursegroups/<int:course_group>/courses/<int:pk>/sharetoken/',
+         CourseGroupCoursesApiRotateShareTokenView.as_view(),
+         name='planner_coursegroups_courses_sharetoken'),
 
     # CourseSchedule
     path('planner/courseschedules/', UserCourseSchedulesApiListView.as_view(), name='planner_courseschedules_list'),

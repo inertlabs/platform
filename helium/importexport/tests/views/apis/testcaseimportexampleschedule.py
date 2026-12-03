@@ -848,3 +848,21 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         self.assertNotEqual(float(course_group.gpa), -1)
         for course in Course.objects.filter(course_group=course_group):
             self.assertNotEqual(float(course.grade_point), -1, course.title)
+
+    def test_example_schedule_gives_each_group_and_course_its_own_link_with_sharing_off(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        exampleschedulehelper.given_example_import_allowed(user)
+
+        # WHEN
+        response = self.client.post(reverse('importexport_import_exampleschedule'))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        rows = list(CourseGroup.objects.filter(user=user).values_list('share_token', 'share_enabled')) + \
+            list(Course.objects.filter(course_group__user=user).values_list('share_token', 'share_enabled'))
+        self.assertGreater(len(rows), 1)
+        self.assertEqual(len({share_token for share_token, _ in rows}), len(rows))
+        self.assertTrue(all(share_token for share_token, _ in rows))
+        self.assertFalse(any(share_enabled for _, share_enabled in rows))
+

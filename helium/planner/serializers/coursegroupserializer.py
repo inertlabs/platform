@@ -41,12 +41,13 @@ class CourseGroupSerializer(serializers.ModelSerializer):
         model = CourseGroup
         fields = (
             'id', 'title', 'start_date', 'end_date', 'shown_on_calendar', 'overall_grade', 'trend', 'grade_scale',
-            'grade_scale_template', 'gpa', 'exceptions', 'example_schedule', 'user', 'created_at', 'updated_at',
+            'grade_scale_template', 'gpa', 'exceptions', 'example_schedule', 'share_token', 'share_enabled', 'user',
+            'created_at', 'updated_at',
             # Property fields (which should also be declared as read-only)
             'num_homework', 'num_homework_completed', 'num_homework_graded',)
         read_only_fields = (
-            'overall_grade', 'trend', 'gpa', 'example_schedule', 'user', 'created_at', 'updated_at', 'num_homework',
-            'num_homework_completed', 'num_homework_graded',)
+            'overall_grade', 'trend', 'gpa', 'example_schedule', 'share_token', 'user', 'created_at', 'updated_at',
+            'num_homework', 'num_homework_completed', 'num_homework_graded',)
 
     def get_num_homework(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0
@@ -79,6 +80,7 @@ class CourseGroupSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        validated_data.pop('share_enabled', None)
         if 'grade_scale' not in validated_data:
             validated_data['grade_scale'] = _inherited_grade_scale(validated_data['user'])
 

@@ -1,5 +1,3 @@
-import uuid
-
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -8,6 +6,7 @@ from helium.common import enums
 from helium.auth.managers.usersettingsmanager import UserSettingsManager
 from helium.auth.services import gettingstartedservice
 from helium.common.models import BaseModel
+from helium.common.utils.cryptoutils import generate_secret_token
 from helium.common.utils.validators import validate_hex_color
 
 
@@ -162,7 +161,7 @@ class UserSettings(BaseModel):
 
     def enable_private_slug(self):
         if not self.private_slug:
-            self.private_slug = uuid.uuid4().hex
+            self.private_slug = generate_secret_token()
             self.save()
 
     def disable_private_slug(self):

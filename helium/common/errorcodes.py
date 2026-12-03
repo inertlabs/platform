@@ -107,6 +107,7 @@ IMPORT_ROW_MISSING_ID = 'import_row_missing_id'
 IMPORT_ROW_NOT_OBJECT = 'import_row_not_object'
 IMPORT_SECTION_NOT_LIST = 'import_section_not_list'
 INVALID_CHOICE = 'invalid_choice'
+SHARE_SCOPE_REQUIRED = 'share_scope_required'
 UNRESOLVED_REFERENCE = 'unresolved_reference'
 UPLOAD_FILE_COUNT = 'upload_file_count'
 

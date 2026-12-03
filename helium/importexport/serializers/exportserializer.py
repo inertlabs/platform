@@ -18,6 +18,22 @@ from helium.planner.serializers.reminderserializer import ReminderSerializer
 
 logger = logging.getLogger(__name__)
 
+_SHARE_LINK_FIELDS = ('share_token', 'share_enabled')
+
+
+class CourseGroupExportSerializer(CourseGroupSerializer):
+    """Course group representation used in export bundles, without its share link."""
+
+    class Meta(CourseGroupSerializer.Meta):
+        fields = tuple(field for field in CourseGroupSerializer.Meta.fields if field not in _SHARE_LINK_FIELDS)
+
+
+class CourseExportSerializer(CourseSerializer):
+    """Course representation used in export bundles, without its share link."""
+
+    class Meta(CourseSerializer.Meta):
+        fields = tuple(field for field in CourseSerializer.Meta.fields if field not in _SHARE_LINK_FIELDS)
+
 
 class NoteExportSerializer(NoteSerializer):
     """Note representation used in export bundles."""
@@ -48,9 +64,9 @@ class ExportSerializer(serializers.Serializer):
 
     external_calendars = ExternalCalendarSerializer(many=True)
 
-    course_groups = CourseGroupSerializer(many=True)
+    course_groups = CourseGroupExportSerializer(many=True)
 
-    courses = CourseSerializer(many=True)
+    courses = CourseExportSerializer(many=True)
 
     course_schedules = CourseScheduleSerializer(many=True)
 

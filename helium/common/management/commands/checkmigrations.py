@@ -6,7 +6,7 @@ from django_migration_linter import MigrationLinter
 
 _CHECKED_AFTER = {'helium_auth': '0082', 'helium_common': '0007', 'feed': '0017', 'planner': '0089'}
 
-_APPROVED_MIGRATIONS = set()
+_APPROVED_MIGRATIONS = {'planner.0093_share_token_not_null'}
 
 # On SQLite, Django rebuilds a table to alter any existing column, which trips these on every column change;
 # _not_null_violations covers the NOT NULL case from the operations instead.

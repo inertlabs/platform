@@ -5,15 +5,18 @@ from drf_spectacular.utils import extend_schema, OpenApiExample
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, UpdateModelMixin, DestroyModelMixin, \
     CreateModelMixin
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 from helium.common import enums
 from helium.common.permissions import IsOwner
+from helium.common.utils.cryptoutils import generate_secret_token
 from helium.common.views.base import IF_MATCH_PARAMETER, HeliumAPIView, PreconditionMixin
 from helium.planner.handlers.signals import suppress_cascade_recalculation
 from helium.planner.filters import CourseFilter
 from helium.planner.models import Course, Category, CourseSchedule, Homework
 from helium.planner.permissions import IsCourseGroupOwner
 from helium.planner.serializers.courseserializer import CourseSerializer
+from helium.planner.serializers.sharetokenserializer import ShareTokenSerializer
 
 logger = logging.getLogger(__name__)
 
@@ -206,3 +209,30 @@ class CourseGroupCoursesApiDetailView(PreconditionMixin, HeliumAPIView, Retrieve
             f"Course {kwargs['pk']} deleted from CourseGroup {kwargs['course_group']} for user {request.user.pk}")
 
         return response
+
+
+@extend_schema(
+    tags=['planner.course']
+)
+class CourseGroupCoursesApiRotateShareTokenView(HeliumAPIView):
+    serializer_class = ShareTokenSerializer
+    permission_classes = (IsAuthenticated, IsOwner, IsCourseGroupOwner)
+
+    def get_queryset(self):
+        if self.has_request_user():
+            return Course.objects.for_user(self.request.user.pk).for_course_group(self.kwargs['course_group'])
+        else:
+            return Course.objects.none()
+
+    @extend_schema(summary="Rotate a Course's share link", request=None)
+    def post(self, request, *args, **kwargs):
+        """
+        Replace the given course's `share_token`, so its old share link can no longer be opened or imported.
+        """
+        course = self.get_object()
+        share_token = generate_secret_token()
+        Course.objects.filter(pk=course.pk).update(share_token=share_token)
+
+        logger.info(f"Course {course.pk} share link rotated for user {request.user.pk}")
+
+        return Response(ShareTokenSerializer({'share_token': share_token}).data)
