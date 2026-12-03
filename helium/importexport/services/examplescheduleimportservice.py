@@ -3,7 +3,6 @@ import logging
 import os
 from contextlib import contextmanager
 from decimal import Decimal
-from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -19,7 +18,7 @@ from helium.planner.models import CourseGroup, Course, CourseSchedule, Homework,
     ResourceGroup, Resource
 from helium.importexport.services import examplescheduleguardservice
 from helium.planner.services import gradingservice
-from helium.importexport.services.importservice import ImportedSchedule, import_notes
+from helium.importexport.services.importservice import ImportedSchedule, import_notes, reanchor_to_users_time_zone
 from helium.importexport.services.scheduleshiftservice import shift_schedule_to_month
 
 logger = logging.getLogger(__name__)
@@ -67,20 +66,14 @@ def import_example_schedule(user):
     try:
         data = json.loads(json_str)
 
-        # Fixture-internal, never read by the nominal import path.
-        source_time_zone = data.get('time_zone')
-        if source_time_zone:
-            source_tz = ZoneInfo(source_time_zone)
-        else:
-            source_tz = None
-            logger.warning('Example schedule declares no time_zone, leaving class times as authored')
+        reanchor_to_users_time_zone(data, user)
 
         with transaction.atomic():
             examplescheduleguardservice.promote_modified(user.pk)
 
             imported = _bulk_import_example_schedule(data, user)
 
-            shift_schedule_to_month(user, -1, imported, source_tz)
+            shift_schedule_to_month(user, -1, imported)
 
             for category_id in Category.objects.for_user(user.pk).values_list('pk', flat=True):
                 gradingservice.recalculate_category_grade(category_id)

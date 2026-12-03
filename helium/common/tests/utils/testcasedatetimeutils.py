@@ -9,7 +9,7 @@ from helium.auth.models import UserSettings
 from helium.common import enums
 from helium.common.utils.datetimeutils import expand_recurrence, format_date, format_date_time, \
     format_date_time_range, format_short_time, format_time, format_weekday, local_midnight_as_utc, occurrence_end, \
-    shift_exception_dates, shifted_series_bounds
+    reanchor_recurrence_rule, shift_datetime_to_date, shift_exception_dates, shifted_series_bounds
 
 
 class TestCaseDateTimeUtils(TestCase):
@@ -277,3 +277,96 @@ class TestCaseShiftExceptionDates(TestCase):
 
         # THEN
         self.assertIsNone(shifted)
+
+
+class TestCaseShiftDatetimeToDate(TestCase):
+    def test_all_day_item_lands_on_midnight_east_of_the_source(self):
+        # GIVEN
+        midnight_in_chicago = local_midnight_as_utc(datetime.date(2026, 1, 8), ZoneInfo('America/Chicago'))
+
+        # WHEN
+        shifted = shift_datetime_to_date(midnight_in_chicago, datetime.date(2026, 1, 8), ZoneInfo('Asia/Tokyo'),
+                                         all_day=True, source_tz=ZoneInfo('America/Chicago'))
+
+        # THEN
+        self.assertEqual(shifted, local_midnight_as_utc(datetime.date(2026, 1, 8), ZoneInfo('Asia/Tokyo')))
+
+    def test_all_day_item_lands_on_midnight_west_of_the_source(self):
+        # GIVEN
+        midnight_in_tokyo = local_midnight_as_utc(datetime.date(2026, 1, 8), ZoneInfo('Asia/Tokyo'))
+
+        # WHEN
+        shifted = shift_datetime_to_date(midnight_in_tokyo, datetime.date(2026, 1, 8),
+                                         ZoneInfo('America/Los_Angeles'), all_day=True,
+                                         source_tz=ZoneInfo('Asia/Tokyo'))
+
+        # THEN
+        self.assertEqual(shifted, datetime.datetime(2026, 1, 8, 8, 0, tzinfo=datetime.timezone.utc))
+
+    def test_timed_item_keeps_its_clock_time_on_each_side_of_dst(self):
+        # GIVEN
+        chicago = ZoneInfo('America/Chicago')
+        winter = datetime.datetime(2026, 1, 7, 10, 0, tzinfo=chicago)
+        summer = datetime.datetime(2026, 7, 7, 10, 0, tzinfo=chicago)
+
+        # WHEN
+        shifted_winter = shift_datetime_to_date(winter, winter.date(), ZoneInfo('Europe/Amsterdam'), source_tz=chicago)
+        shifted_summer = shift_datetime_to_date(summer, summer.date(), ZoneInfo('Europe/Amsterdam'), source_tz=chicago)
+
+        # THEN
+        self.assertEqual(shifted_winter, datetime.datetime(2026, 1, 7, 9, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(shifted_summer, datetime.datetime(2026, 7, 7, 8, 0, tzinfo=datetime.timezone.utc))
+
+    def test_timed_item_keeps_its_seconds(self):
+        # GIVEN
+        chicago = ZoneInfo('America/Chicago')
+        end_of_day = datetime.datetime(2026, 1, 7, 23, 59, 59, tzinfo=chicago)
+
+        # WHEN
+        shifted = shift_datetime_to_date(end_of_day, end_of_day.date(), ZoneInfo('Asia/Tokyo'), source_tz=chicago)
+
+        # THEN
+        self.assertEqual(shifted, datetime.datetime(2026, 1, 7, 14, 59, 59, tzinfo=datetime.timezone.utc))
+
+    def test_moves_onto_the_target_date_reading_the_clock_in_the_target_zone_without_a_source(self):
+        # GIVEN
+        tokyo = ZoneInfo('Asia/Tokyo')
+        ten_am = datetime.datetime(2026, 1, 7, 10, 0, tzinfo=tokyo)
+
+        # WHEN
+        shifted = shift_datetime_to_date(ten_am, datetime.date(2026, 2, 2), tokyo)
+
+        # THEN
+        self.assertEqual(shifted, datetime.datetime(2026, 2, 2, 1, 0, tzinfo=datetime.timezone.utc))
+
+
+class TestCaseReanchorRecurrenceRule(TestCase):
+    def test_utc_until_keeps_its_wall_clock(self):
+        # GIVEN
+        rule = 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20261219T055959Z'
+
+        # WHEN
+        reanchored = reanchor_recurrence_rule(rule, ZoneInfo('America/Chicago'), ZoneInfo('Asia/Tokyo'))
+
+        # THEN
+        self.assertEqual(reanchored, 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20261218T145959Z')
+
+    def test_date_only_until_returned_as_given(self):
+        # GIVEN
+        rule = 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20261218'
+
+        # WHEN
+        reanchored = reanchor_recurrence_rule(rule, ZoneInfo('America/Chicago'), ZoneInfo('Asia/Tokyo'))
+
+        # THEN
+        self.assertEqual(reanchored, rule)
+
+    def test_rule_without_until_returned_as_given(self):
+        # GIVEN
+        rule = 'RRULE:FREQ=DAILY;COUNT=5'
+
+        # WHEN
+        reanchored = reanchor_recurrence_rule(rule, ZoneInfo('America/Chicago'), ZoneInfo('Asia/Tokyo'))
+
+        # THEN
+        self.assertEqual(reanchored, rule)

@@ -6,7 +6,6 @@ from django.db import transaction
 from django.utils import timezone
 
 from helium.common.utils import datetimeutils
-from helium.common.utils.datetimeutils import local_midnight_as_utc
 from helium.common.utils.validators import shift_recurrence_rule_for_user
 from helium.common.utils.course_exception_helpers import get_course_exceptions, get_course_group_exceptions
 from helium.planner.models import CourseGroup, Course, Homework, Event, Reminder
@@ -15,29 +14,6 @@ from helium.planner.services import reminderservice
 from helium.planner.tasks import adjust_reminder_times
 
 logger = logging.getLogger(__name__)
-
-
-def _shift_datetime_to_target_date(original_dt, target_date, target_tz, all_day=False, source_tz=None):
-    """
-    Move a datetime onto `target_date`, translating the wall clock it reads in `source_tz` into
-    `target_tz`, so an 11:00 example item is 11:00 for everyone. Reads in `target_tz` when no source
-    is given. All-day items have no wall clock, so they land on midnight in `target_tz`.
-
-    :param original_dt: The original aware datetime (in UTC)
-    :param all_day: If True, use midnight instead of preserving wall-clock time
-    :return: New aware datetime in UTC
-    """
-    if all_day:
-        return local_midnight_as_utc(target_date, target_tz)
-
-    local_dt = original_dt.astimezone(source_tz or target_tz)
-    naive_target = datetime.datetime(
-        target_date.year, target_date.month, target_date.day,
-        local_dt.hour, local_dt.minute, 0, 0
-    )
-
-    aware_target = naive_target.replace(tzinfo=target_tz)
-    return aware_target.astimezone(datetime.timezone.utc)
 
 
 def _get_most_recent_course_occurrence_start(reminder):
@@ -108,7 +84,7 @@ def _days_until_monday(dt):
     return days_ahead
 
 
-def shift_schedule_to_month(user, adjust_month, imported, source_tz=None):
+def shift_schedule_to_month(user, adjust_month, imported):
     user_tz = ZoneInfo(user.settings.time_zone)
     timezone.activate(user_tz)
 
@@ -146,16 +122,16 @@ def shift_schedule_to_month(user, adjust_month, imported, source_tz=None):
                     .filter(pk__in=imported.homework_remap.values())
                     .select_related('course')):
                 course = homework.course
-                start_delta = (homework.start.date() - course.start_date).days
-                end_delta = (homework.end.date() - course.start_date).days
+                start_delta = (homework.start.astimezone(user_tz).date() - course.start_date).days
+                end_delta = (homework.end.astimezone(user_tz).date() - course.start_date).days
                 target_start_date = first_monday_date + datetime.timedelta(days=start_delta)
                 target_end_date = first_monday_date + datetime.timedelta(days=end_delta)
 
                 original_start = homework.start
-                homework.start = _shift_datetime_to_target_date(homework.start, target_start_date, user_tz,
-                                                                 all_day=homework.all_day, source_tz=source_tz)
-                homework.end = _shift_datetime_to_target_date(homework.end, target_end_date, user_tz,
-                                                               all_day=homework.all_day, source_tz=source_tz)
+                homework.start = datetimeutils.shift_datetime_to_date(homework.start, target_start_date, user_tz,
+                                                                      all_day=homework.all_day)
+                homework.end = datetimeutils.shift_datetime_to_date(homework.end, target_end_date, user_tz,
+                                                                    all_day=homework.all_day)
                 if homework.recurrence_rule:
                     homework.recurrence_rule = shift_recurrence_rule_for_user(
                         homework.recurrence_rule, original_start, homework.start, user)
@@ -170,7 +146,8 @@ def shift_schedule_to_month(user, adjust_month, imported, source_tz=None):
             first_event_start = Event.objects.for_user(user.pk).filter(
                 pk__in=imported.event_remap.values()).first().start
 
-            first_event_month = first_event_start.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            first_event_month = first_event_start.astimezone(user_tz).replace(day=1, hour=0, minute=0, second=0,
+                                                                              microsecond=0)
             days_ahead = _days_until_monday(first_event_month)
             first_event_monday = first_event_month + datetime.timedelta(days_ahead)
             events_delta = (first_monday - first_event_monday).days
@@ -178,16 +155,16 @@ def shift_schedule_to_month(user, adjust_month, imported, source_tz=None):
             events_to_update = []
             for event in (Event.objects.for_user(user.pk)
                     .filter(pk__in=imported.event_remap.values())):
-                start_delta = (event.start.date() - first_monday.date()).days + events_delta
-                end_delta = (event.end.date() - first_monday.date()).days + events_delta
+                start_delta = (event.start.astimezone(user_tz).date() - first_monday.date()).days + events_delta
+                end_delta = (event.end.astimezone(user_tz).date() - first_monday.date()).days + events_delta
                 target_start_date = first_monday_date + datetime.timedelta(days=start_delta)
                 target_end_date = first_monday_date + datetime.timedelta(days=end_delta)
 
                 original_start = event.start
-                event.start = _shift_datetime_to_target_date(event.start, target_start_date, user_tz,
-                                                              all_day=event.all_day, source_tz=source_tz)
-                event.end = _shift_datetime_to_target_date(event.end, target_end_date, user_tz,
-                                                            all_day=event.all_day, source_tz=source_tz)
+                event.start = datetimeutils.shift_datetime_to_date(event.start, target_start_date, user_tz,
+                                                                   all_day=event.all_day)
+                event.end = datetimeutils.shift_datetime_to_date(event.end, target_end_date, user_tz,
+                                                                 all_day=event.all_day)
                 if event.recurrence_rule:
                     event.recurrence_rule = shift_recurrence_rule_for_user(
                         event.recurrence_rule, original_start, event.start, user)

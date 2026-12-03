@@ -49,6 +49,7 @@ class ExportResourceView(ViewSet, HeliumAPIView):
         user = self.request.user
 
         serializer = ExportSerializer({
+            'time_zone': user.settings.time_zone,
             'external_calendars': ExternalCalendar.objects.for_user(user.pk),
             'course_groups': CourseGroup.objects.for_user(user.pk).annotate(
                 annotated_num_homework=Count('courses__homework', distinct=True),

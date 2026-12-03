@@ -35,6 +35,48 @@ def local_time_as_utc(date, time, tz):
     return datetime.datetime.combine(date, time).replace(tzinfo=tz).astimezone(datetime.timezone.utc)
 
 
+def shift_datetime_to_date(instant, target_date, target_tz, all_day=False, source_tz=None):
+    """
+    Move a datetime onto ``target_date``, keeping the wall clock it reads in ``source_tz`` as the wall clock in
+    ``target_tz``, so an 11:00 item is 11:00 for everyone. Reads in ``target_tz`` when no source is given. All-day
+    items have no wall clock, so they land on midnight in ``target_tz``.
+
+    :param instant: An aware datetime.
+    :param target_date: The `date` to move it onto.
+    :param target_tz: A `tzinfo` (e.g. `ZoneInfo`) the wall clock is kept in.
+    :param all_day: Whether the item is all-day.
+    :param source_tz: A `tzinfo` (e.g. `ZoneInfo`) the wall clock is read in.
+    :return: An aware UTC `datetime`.
+    """
+    if all_day:
+        return local_midnight_as_utc(target_date, target_tz)
+
+    return local_time_as_utc(target_date, instant.astimezone(source_tz or target_tz).time(), target_tz)
+
+
+def reanchor_recurrence_rule(value, source_tz, target_tz):
+    """
+    Keep a rule's UTC ``UNTIL`` on its date and wall clock from ``source_tz`` in ``target_tz`` (see
+    :func:`shift_datetime_to_date`). A date-only or floating ``UNTIL`` already reads as wall clock, so it and a rule
+    without one are returned unchanged.
+
+    :param value: An RRULE string.
+    :param source_tz: A `tzinfo` (e.g. `ZoneInfo`) the wall clock is read in.
+    :param target_tz: A `tzinfo` (e.g. `ZoneInfo`) the wall clock is kept in.
+    :return: The RRULE string.
+    """
+    prefix, parts = parse_recurrence_rule(value)
+    try:
+        until = datetime.datetime.strptime(parts.get('UNTIL', ''), '%Y%m%dT%H%M%SZ')
+    except ValueError:
+        return value
+
+    until = until.replace(tzinfo=datetime.timezone.utc)
+    reanchored = shift_datetime_to_date(until, until.astimezone(source_tz).date(), target_tz, source_tz=source_tz)
+    parts['UNTIL'] = reanchored.strftime('%Y%m%dT%H%M%SZ')
+    return join_recurrence_rule(prefix, parts)
+
+
 def offset_to_timedelta(offset, offset_type):
     """
     Convert a reminder offset into the `timedelta` it spans.

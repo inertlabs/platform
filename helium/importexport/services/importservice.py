@@ -1,17 +1,20 @@
 import logging
 from contextlib import contextmanager
 from typing import Dict, NamedTuple
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext
+from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail, ValidationError
 from rest_framework.settings import api_settings
 
-from helium.common import errorcodes
+from helium.common import enums, errorcodes
 from helium.common.utils import metricutils, taskutils
+from helium.common.utils.datetimeutils import as_utc_iso, reanchor_recurrence_rule, shift_datetime_to_date
 from helium.common.utils.validators import validate_recurrence_rule
 from helium.feed.serializers.externalcalendarserializer import ExternalCalendarSerializer
 from helium.planner.models import CourseGroup, Homework, Category
@@ -145,6 +148,55 @@ def _validate_section_ids(data):
                                       code=errorcodes.IMPORT_DUPLICATE_ID)
             seen.add(coerced)
             row['id'] = coerced
+
+
+def reanchor_to_users_time_zone(data, user):
+    """
+    Keep each assignment's and event's date and clock time from the payload's `time_zone` in the user's, so an all-day
+    item stays on its date. A payload without one, or already in the user's zone, is left as it is.
+
+    :param data: The import payload, changed in place.
+    :param user: The user the payload is imported for.
+    :raises ValidationError: When the payload's `time_zone` isn't a known time zone.
+    """
+    source_time_zone = data.get('time_zone')
+    if not source_time_zone:
+        logger.info('Import declares no time_zone, keeping its dates and times as given')
+        return
+    if source_time_zone == user.settings.time_zone:
+        return
+
+    try:
+        source_tz = ZoneInfo(serializers.ChoiceField(choices=enums.TIME_ZONE_CHOICES).run_validation(source_time_zone))
+    except ValidationError as error:
+        raise ValidationError({'time_zone': error.detail}, code=errorcodes.INVALID_CHOICE)
+    target_tz = ZoneInfo(user.settings.time_zone)
+
+    for section in ('homework', 'events'):
+        for row in data.get(section) or []:
+            try:
+                all_day = serializers.BooleanField().run_validation(row.get('all_day', False))
+            except ValidationError:
+                continue
+            for field in ('start', 'end'):
+                if field in row:
+                    row[field] = _reanchor_iso(row[field], all_day, source_tz, target_tz)
+            if isinstance(row.get('exception_dates'), list):
+                row['exception_dates'] = [_reanchor_iso(iso, all_day, source_tz, target_tz)
+                                          for iso in row['exception_dates']]
+            if isinstance(row.get('recurrence_rule'), str):
+                row['recurrence_rule'] = reanchor_recurrence_rule(row['recurrence_rule'], source_tz, target_tz)
+
+
+def _reanchor_iso(value, all_day, source_tz, target_tz):
+    try:
+        instant = parse_datetime(value) if isinstance(value, str) else None
+    except ValueError:
+        instant = None
+    if instant is None or instant.tzinfo is None:
+        return value
+    return as_utc_iso(shift_datetime_to_date(instant, instant.astimezone(source_tz).date(), target_tz,
+                                             all_day=all_day, source_tz=source_tz))
 
 
 def _resolve_parent(remap, raw_id, section, parent_key):
@@ -559,6 +611,7 @@ def import_user(request, data, dry_run=False, course_group_id=None):
         data['course_groups'] = []
 
     _validate_section_ids(data)
+    reanchor_to_users_time_zone(data, request.user)
 
     external_calendars = data.get('external_calendars', [])
     external_calendar_count = _import_external_calendars(external_calendars, request.user) if external_calendars else 0

@@ -216,6 +216,10 @@ class ImportResourceView(ViewSet, HeliumAPIView):
         With `course_group`, the file's courses are added to that existing course group (one already in the
         account) rather than to a new one.
 
+        A file's `time_zone` is the zone its dates and times were written in. Each homework and event keeps its date
+        and clock time from there in this account's time zone, so an all-day item stays on its date. A file without
+        one imports its dates and times unchanged.
+
         Send the header `X-Helium-Structured-Errors: 1` to also receive a rejected import's row errors as
         `row_errors`, a list of `{section, id, field, message}` (`field` is null when the error isn't about one field),
         next to the usual messages.
