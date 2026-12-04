@@ -898,6 +898,10 @@ msgstr "iCalendar no válido en el archivo: %(file)s."
 msgid "The example schedule has already been imported. Please clear it before importing it again."
 msgstr "El horario de ejemplo ya se importó. Bórralo antes de volver a importarlo."
 
+#: importexport/views/apis/sharelinkviews.py
+msgid "You can't add your own share link to your Helium."
+msgstr "No puedes agregar tu propio enlace para compartir a tu Helium."
+
 #: planner/serializers/attachmentserializer.py
 msgid "This file type is not allowed."
 msgstr "Este tipo de archivo no está permitido."
