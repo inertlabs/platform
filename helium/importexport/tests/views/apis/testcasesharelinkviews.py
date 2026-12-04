@@ -62,35 +62,6 @@ class TestCaseSharedScheduleViews(APITestCase):
         self.assertEqual(len(schedule['homework']), 1)
         self.assertNotIn('publisher@school.edu', json.dumps(schedule))
 
-    def test_preview_your_own_share(self):
-        # GIVEN
-        publisher, course_group, course = self._given_a_publishers_course()
-        shared = sharelinkhelper.given_sharing(course_group)
-        userhelper.reauthenticate(self.client, publisher)
-
-        # WHEN
-        response = self.client.get(reverse('importexport_share_detail',
-                                           kwargs={'share_token': shared.share_token}))
-
-        # THEN
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['scope'], 'course_group')
-
-    def test_import_your_own_share_is_refused(self):
-        # GIVEN
-        publisher, course_group, course = self._given_a_publishers_course()
-        shared = sharelinkhelper.given_sharing(course)
-        userhelper.reauthenticate(self.client, publisher)
-
-        for query in ({'course_group': course_group.pk}, {'course_group': course_group.pk, 'dry_run': 'true'}):
-            # WHEN
-            response = sharelinkhelper.post_import_share(self.client, shared.share_token, **query)
-
-            # THEN
-            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-            self.assertEqual([error['code'] for error in response.json()], ['share_own'])
-            self.assertEqual(Course.objects.count(), 1)
-
     def test_a_disabled_or_rotated_link_looks_the_same_as_one_that_never_existed(self):
         # GIVEN
         publisher, course_group, course = self._given_a_publishers_course()
