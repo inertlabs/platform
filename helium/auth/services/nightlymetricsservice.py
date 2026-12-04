@@ -256,6 +256,15 @@ def _emit_data_richness_metrics(user_ids, window_staff_tags):
                                   'resource_group__user_id', user_ids,
                                   window_staff_tags)
 
+    for entity_tag, shared_qs, user_field in [
+        ('course_group', CourseGroup.objects.filter(user__in=user_ids, share_enabled=True), 'user_id'),
+        ('course', Course.objects.filter(course_group__user__in=user_ids, share_enabled=True),
+         'course_group__user_id'),
+    ]:
+        _emit_per_entity_distribution('users.data.shares_published_per_user',
+                                      shared_qs, user_field, user_ids,
+                                      window_staff_tags + [f'entity:{entity_tag}'])
+
 
 def _emit_adoption_metrics(active_qs, total_users, window_staff_tags, days, staff_tag, now_utc):
     adopter_counts = {}
@@ -298,6 +307,13 @@ def _emit_adoption_metrics(active_qs, total_users, window_staff_tags, days, staf
             Q(event__example_schedule=True) |
             Q(course__course_group__example_schedule=True)
         ).filter(_reminder_item_changed_since_example_import()))),
+        ('class_share_published', Exists(CourseGroup.objects.filter(
+            user=OuterRef('pk'),
+            share_enabled=True,
+        )) | Exists(Course.objects.filter(
+            course_group__user=OuterRef('pk'),
+            share_enabled=True,
+        ))),
         ('attachments', Exists(Attachment.objects.filter(
             user=OuterRef('pk'),
         ).exclude(

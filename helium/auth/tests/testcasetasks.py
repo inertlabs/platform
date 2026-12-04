@@ -22,7 +22,7 @@ from helium.auth.tasks import (
 )
 from helium.auth.tests.helpers import applehelper, oauthhelper, userhelper
 from helium.common import enums
-from helium.planner.models import Homework
+from helium.planner.models import Course, Homework
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper
 
 
@@ -283,6 +283,28 @@ class TestCaseTasks(APITestCase):
                           if c.args[0] == 'users.adoption.class_schedules.pct']
         self.assertTrue(adoption_calls)
         self.assertTrue(any(c.args[1] == 100 for c in adoption_calls))
+
+    @mock.patch('helium.auth.tasks.metricutils.distribution')
+    @mock.patch('helium.auth.tasks.metricutils.gauge')
+    def test_emit_nightly_metrics_emits_share_adoption(self, mock_gauge, mock_distribution):
+        # GIVEN
+        publisher = userhelper.given_a_user_exists(username='publisher', email='publisher@test.com')
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(publisher))
+        Course.objects.filter(pk=course.pk).update(share_enabled=True)
+        userhelper.given_a_user_exists()
+
+        # WHEN
+        emit_nightly_metrics()
+
+        # THEN
+        adoption_calls = [c for c in mock_gauge.call_args_list
+                          if c.args[0] == 'users.adoption.class_share_published.pct']
+        self.assertTrue(adoption_calls)
+        self.assertTrue(any(c.args[1] == 50 for c in adoption_calls))
+        samples = [c.args[1] for c in mock_distribution.call_args_list
+                   if c.args[0] == 'users.data.shares_published_per_user']
+        self.assertTrue(samples)
+        self.assertEqual(set(samples), {0, 1})
 
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_does_not_count_ungraded_assignments_as_grade_tracking(self, mock_gauge):

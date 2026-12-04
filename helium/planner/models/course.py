@@ -66,7 +66,7 @@ class Course(BaseModel):
         blank=True, default='')
 
     share_token = models.CharField(help_text='The token in its share link, replaced when the link is rotated.',
-                                   max_length=32, unique=True, blank=True, null=True, default=generate_secret_token)
+                                   max_length=32, unique=True, blank=True, default=generate_secret_token)
 
     share_enabled = models.BooleanField(
         help_text="Whether its share link can be opened and imported. Users with a `share_token` can import a copy, "

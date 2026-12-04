@@ -587,3 +587,77 @@ class TestCaseCourseViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_create_course_gets_a_share_link_with_sharing_off(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+
+        # WHEN
+        response = self.client.post(
+            reverse('planner_coursegroups_courses_list', kwargs={'course_group': course_group.pk}), {
+                'title': 'some title',
+                'credits': 3,
+                'start_date': '2015-03-05',
+                'end_date': '2015-07-09',
+                'share_enabled': True,
+                'share_token': 'a' * 32,
+            }, format='json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        course = Course.objects.get(pk=response.data['id'])
+        self.assertFalse(course.share_enabled)
+        self.assertRegex(course.share_token, r'^[0-9a-f]{32}$')
+        self.assertNotEqual(course.share_token, course_group.share_token)
+        self.assertEqual(response.data['share_token'], course.share_token)
+
+    def test_patch_course_turns_sharing_on_and_keeps_its_token(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        share_token = course.share_token
+
+        # WHEN
+        response = self.client.patch(
+            reverse('planner_coursegroups_courses_detail', kwargs={'course_group': course_group.pk, 'pk': course.pk}),
+            {'share_enabled': True, 'share_token': 'a' * 32}, format='json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        course.refresh_from_db()
+        self.assertTrue(course.share_enabled)
+        self.assertEqual(course.share_token, share_token)
+
+    def test_rotate_course_share_token(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        old_token = course.share_token
+
+        # WHEN
+        response = self.client.post(reverse('planner_coursegroups_courses_sharetoken',
+                                            kwargs={'course_group': course_group.pk, 'pk': course.pk}))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        course.refresh_from_db()
+        self.assertNotEqual(course.share_token, old_token)
+        self.assertEqual(response.data, {'share_token': course.share_token})
+
+    def test_rotate_another_users_course_share_token_is_not_found(self):
+        # GIVEN
+        owner = userhelper.given_a_user_exists(username='owner', email='owner@test.com')
+        course_group = coursegrouphelper.given_course_group_exists(owner)
+        course = coursehelper.given_course_exists(course_group)
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self.client.post(reverse('planner_coursegroups_courses_sharetoken',
+                                            kwargs={'course_group': course_group.pk, 'pk': course.pk}))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(Course.objects.get().share_token, course.share_token)

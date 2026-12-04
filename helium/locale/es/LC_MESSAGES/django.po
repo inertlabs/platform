@@ -786,6 +786,12 @@ msgstr "Referencia de `course` sin resolver: `%(id)s`."
 msgid "Unresolved `course_group` reference `%(id)s`."
 msgstr "Referencia de `course_group` sin resolver: `%(id)s`."
 
+#: common/views/base.py importexport/services/importservice.py
+#: importexport/services/sanitizedexportservice.py
+#, python-format
+msgid "Unresolved `%(field)s` reference `%(id)s`."
+msgstr "Referencia de `%(field)s` sin resolver: `%(id)s`."
+
 #: importexport/services/importservice.py
 #, python-format
 msgid "%(section)s id %(id)s: %(error)s"
@@ -859,6 +865,10 @@ msgstr "Indica 'resources' o 'materials' en una nota, no ambos."
 #, python-format
 msgid "Provide either '%(new)s' or '%(old)s', not both."
 msgstr "Indica '%(new)s' o '%(old)s', no ambos."
+
+#: importexport/services/sanitizedexportservice.py
+msgid "Provide exactly one of `course_group` or `course`."
+msgstr "Indica exactamente uno de `course_group` o `course`."
 
 #: importexport/views/apis/exportviews.py
 #, python-format

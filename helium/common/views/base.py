@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timezone as dt_timezone
+from typing import Optional
 
 from django.conf import settings
 from django.db import transaction
@@ -31,6 +32,17 @@ IF_MATCH_PARAMETER = OpenApiParameter(
 
 def is_dry_run(request):
     return request.query_params.get('dry_run') == 'true'
+
+
+def int_query_param(request, name) -> Optional[int]:
+    value = request.query_params.get(name)
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        raise ValidationError({name: gettext('Unresolved `%(field)s` reference `%(id)s`.') % {
+            'field': name, 'id': value}}, code=errorcodes.UNRESOLVED_REFERENCE)
 
 
 class HeliumAPIView(GenericAPIView):

@@ -5,14 +5,17 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.mixins import ListModelMixin, CreateModelMixin, RetrieveModelMixin, UpdateModelMixin, \
     DestroyModelMixin
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 from helium.common import enums
 from helium.common.permissions import IsOwner
+from helium.common.utils.cryptoutils import generate_secret_token
 from helium.common.views.base import IF_MATCH_PARAMETER, HeliumAPIView, PreconditionMixin
 from helium.planner.handlers.signals import suppress_cascade_recalculation
 from helium.planner.filters import CourseGroupFilter
 from helium.planner.models import CourseGroup
 from helium.planner.serializers.coursegroupserializer import CourseGroupSerializer
+from helium.planner.serializers.sharetokenserializer import ShareTokenSerializer
 
 logger = logging.getLogger(__name__)
 
@@ -135,3 +138,30 @@ class CourseGroupsApiDetailView(PreconditionMixin, HeliumAPIView, RetrieveModelM
         logger.info(f"CourseGroup {kwargs['pk']} deleted for user {request.user.pk}")
 
         return response
+
+
+@extend_schema(
+    tags=['planner.coursegroup']
+)
+class CourseGroupsApiRotateShareTokenView(HeliumAPIView):
+    serializer_class = ShareTokenSerializer
+    permission_classes = (IsAuthenticated, IsOwner,)
+
+    def get_queryset(self):
+        if self.has_request_user():
+            return self.request.user.course_groups.all()
+        else:
+            return CourseGroup.objects.none()
+
+    @extend_schema(summary="Rotate a CourseGroup's share link", request=None)
+    def post(self, request, *args, **kwargs):
+        """
+        Replace the given course group's `share_token`, so its old share link can no longer be opened or imported.
+        """
+        course_group = self.get_object()
+        share_token = generate_secret_token()
+        CourseGroup.objects.filter(pk=course_group.pk).update(share_token=share_token)
+
+        logger.info(f"CourseGroup {course_group.pk} share link rotated for user {request.user.pk}")
+
+        return Response(ShareTokenSerializer({'share_token': share_token}).data)

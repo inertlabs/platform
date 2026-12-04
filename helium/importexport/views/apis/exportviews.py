@@ -13,10 +13,12 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.viewsets import ViewSet
 
 from helium.common import enums, errorcodes
-from helium.common.views.base import HeliumAPIView
+from helium.common.utils import metricutils
+from helium.common.views.base import HeliumAPIView, int_query_param
 from helium.feed.models import ExternalCalendar
 from helium.feed.services import feedservice
 from helium.importexport.serializers.exportserializer import ExportSerializer
+from helium.importexport.services import sanitizedexportservice
 from helium.planner.models import CourseGroup, Course, CourseSchedule, Category, ResourceGroup, Resource, Event, \
     Homework, Reminder, Note
 
@@ -81,6 +83,40 @@ class ExportResourceView(ViewSet, HeliumAPIView):
         return _download_response(user, json_str, 'application/json; charset=utf-8', 'json')
 
     @extend_schema(
+        summary='Export a CourseGroup or Course to share',
+        parameters=[
+            OpenApiParameter('course_group', type=int,
+                             description='The course group to share, with its courses. Give this or `course`.'),
+            OpenApiParameter('course', type=int,
+                             description='The course to share, without its course group. Give this or '
+                                         '`course_group`.'),
+        ],
+        responses={200: ExportSerializer},
+    )
+    def export_shared_data(self, request, *args, **kwargs):
+        """
+        Return a copy of one of the authenticated account's course groups (with its courses) or courses that's safe to
+        share, shaped like the full export, to import with `POST /importexport/import/`. It has the schedules,
+        categories, homework and resources, without sensitive data (grades, completion, priorities, notes,
+        reminders, attachments). Of the account's settings, it carries only `time_zone`. Ids are numbered from 1 in each section. A
+        course is exported without its course group, so it imports with `course_group`.
+
+        The response sets `Content-Disposition` to `attachment; filename=Helium_shared_<YYYY-MM-DD>.json`, so a
+        browser will save it as a dated download.
+        """
+        scope = sanitizedexportservice.resolve_scope(request.user,
+                                                     course_group_id=int_query_param(request, 'course_group'),
+                                                     course_id=int_query_param(request, 'course'))
+
+        json_str = JSONRenderer().render(sanitizedexportservice.sanitize_for_share(scope))
+
+        metricutils.increment('user.export.sanitized', request=request, user=request.user,
+                              extra_tags=['delivery:file'])
+
+        return _attachment_response(json_str, 'application/json; charset=utf-8', 'json',
+                                    ('Helium', 'shared', timezone.now().strftime('%Y-%m-%d')))
+
+    @extend_schema(
         summary='Export the User\'s calendar as ICS',
         parameters=[
             OpenApiParameter('calendar', enum=list(_ICS_EXPORTS), default='all',
@@ -116,8 +152,12 @@ class ExportResourceView(ViewSet, HeliumAPIView):
 
 def _download_response(user, content, content_type, extension, label=None):
     email_local = user.email.split('@')[0] if user.email else 'backup'
-    name = '_'.join(part for part in ('Helium', email_local, label, timezone.now().strftime('%Y-%m-%d')) if part)
-    filename = f'{name}.{extension}'
+    return _attachment_response(content, content_type, extension,
+                                ('Helium', email_local, label, timezone.now().strftime('%Y-%m-%d')))
+
+
+def _attachment_response(content, content_type, extension, name_parts):
+    filename = f"{'_'.join(part for part in name_parts if part)}.{extension}"
 
     response = HttpResponse(content, content_type=content_type)
     response['Filename'] = filename

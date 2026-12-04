@@ -9,7 +9,7 @@ from rest_framework.request import Request
 from helium.importexport.services.importservice import import_user
 from helium.importexport.services.scheduleshiftservice import shift_schedule_to_month
 from helium.planner.models import Category
-from helium.common.utils import taskutils
+from helium.common.utils import metricutils, taskutils
 from helium.planner.services import reminderservice
 from helium.planner.tasks import recalculate_category_grade
 
@@ -38,6 +38,7 @@ class Command(BaseCommand):
             data = json.loads(json_str)
 
             _counts, imported = import_user(request, data)
+            metricutils.increment("user.import.schedule")
 
             if adjust_month is not None:
                 shift_schedule_to_month(user, adjust_month, imported)

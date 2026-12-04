@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 15:05+0000\n"
+"POT-Creation-Date: 2026-12-03 22:17+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -719,6 +719,13 @@ msgid ""
 "We were unable to deliver your message. Please email %(email)s directly."
 msgstr ""
 
+# %(field)s is an API field name; keep it in English.
+#: common/views/base.py importexport/services/importservice.py
+#: importexport/services/sanitizedexportservice.py
+#, python-format
+msgid "Unresolved `%(field)s` reference `%(id)s`."
+msgstr ""
+
 #: common/views/base.py
 msgid "The If-Match header must be the updated_at of the item being changed."
 msgstr ""
@@ -836,7 +843,6 @@ msgstr ""
 
 #: importexport/services/icsimportservice.py
 #: importexport/services/importservice.py
-#: importexport/views/apis/importviews.py
 #, python-format
 msgid "Unresolved `course_group` reference `%(id)s`."
 msgstr ""
@@ -915,6 +921,11 @@ msgstr ""
 #: importexport/services/legacyimportparity.py
 #, python-format
 msgid "Provide either '%(new)s' or '%(old)s', not both."
+msgstr ""
+
+# 'course_group' and 'course' are API field names; keep them in English.
+#: importexport/services/sanitizedexportservice.py
+msgid "Provide exactly one of `course_group` or `course`."
 msgstr ""
 
 #: importexport/views/apis/exportviews.py

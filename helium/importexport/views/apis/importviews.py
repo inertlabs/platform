@@ -19,7 +19,8 @@ from helium.auth.models import UserSettings
 from helium.common import enums, errorcodes
 from helium.common.handlers.exceptions import error_body
 from helium.common.services import uploadfileservice
-from helium.common.views.base import HeliumAPIView, is_dry_run
+from helium.common.utils import metricutils
+from helium.common.views.base import HeliumAPIView, int_query_param, is_dry_run
 from helium.importexport.serializers.importerializer import ImportCreateSerializer, \
     ICSImportCreateSerializer, ImportSerializer
 from helium.importexport.services import examplescheduleimportservice
@@ -214,7 +215,8 @@ class ImportResourceView(ViewSet, HeliumAPIView):
         nothing: a rejected import lists every row error in the first section that has any.
 
         With `course_group`, the file's courses are added to that existing course group (one already in the
-        account) rather than to a new one.
+        account) rather than to a new one. A course whose `grade_scale_template` doesn't fit that group's
+        `grade_scale` uses the group's `grade_scale` instead.
 
         A file's `time_zone` is the zone its dates and times were written in. Each homework and event keeps its date
         and clock time from there in this account's time zone, so an all-day item stays on its date. A file without
@@ -225,7 +227,7 @@ class ImportResourceView(ViewSet, HeliumAPIView):
         next to the usual messages.
         """
         dry_run = is_dry_run(request)
-        course_group_id = self._course_group_param(request)
+        course_group_id = int_query_param(request, 'course_group')
         uploads = request.data.getlist('file[]')
         if len(uploads) != 1:
             logger.warning(f'Rejected import request from user {request.user.pk} with {len(uploads)} files.')
@@ -264,6 +266,7 @@ class ImportResourceView(ViewSet, HeliumAPIView):
                 ids = imported.ids()
 
                 if not dry_run:
+                    metricutils.increment("user.import.schedule")
                     reminderservice.process_push_reminders(True)
 
                 external_calendar_count += external_calendar_count_file
@@ -303,17 +306,6 @@ class ImportResourceView(ViewSet, HeliumAPIView):
         })
 
         return Response(serializer.data)
-
-    @staticmethod
-    def _course_group_param(request):
-        course_group = request.query_params.get('course_group')
-        if course_group is None:
-            return None
-        try:
-            return int(course_group)
-        except ValueError:
-            raise ValidationError({'course_group': gettext('Unresolved `course_group` reference `%(id)s`.') % {
-                'id': course_group}}, code=errorcodes.UNRESOLVED_REFERENCE)
 
     @extend_schema(
         summary='Import a calendar (.ics) file',
