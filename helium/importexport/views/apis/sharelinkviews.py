@@ -1,6 +1,5 @@
 import logging
 
-from django.utils.translation import gettext
 from drf_spectacular.utils import extend_schema, OpenApiParameter
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
@@ -73,7 +72,7 @@ class SharedScheduleView(GenericViewSet, HeliumAPIView):
         Copy what the share link with this `share_token` shares, as it is now, into the authenticated user's account.
         The copy is the user's own and doesn't follow later changes. A shared course whose `grade_scale_template`
         doesn't fit the `course_group`'s `grade_scale` uses the group's `grade_scale` instead. A link that doesn't
-        exist, was rotated, or has sharing off returns `404`, and the user's own link returns `400`.
+        exist, was rotated, or has sharing off returns `404`.
         """
         dry_run = is_dry_run(request)
         course_group_id = int_query_param(request, 'course_group')
@@ -81,9 +80,6 @@ class SharedScheduleView(GenericViewSet, HeliumAPIView):
         include_resources = request.query_params.get('include_resources') != 'false'
 
         scope = sharelinkservice.get_shared_scope(share_token)
-        if scope.get_user() == request.user:
-            raise ValidationError(gettext("You can't add your own share link to your Helium."),
-                                  code=errorcodes.SHARE_OWN)
         if isinstance(scope, Course) and course_group_id is None:
             raise ValidationError({'course_group': serializers.Field.default_error_messages['required']},
                                   code=errorcodes.REQUIRED)
