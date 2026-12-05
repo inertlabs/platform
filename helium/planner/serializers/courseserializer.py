@@ -13,6 +13,7 @@ from helium.common.utils.openapiutils import support_article_url
 from helium.planner.models import Category, Course, CourseGroup
 from helium.planner.serializers.coursescheduleserializer import CourseScheduleSerializer
 from helium.planner.services import categoryservice
+from helium.planner.utils import homeworkutils
 
 logger = logging.getLogger(__name__)
 
@@ -96,9 +97,7 @@ class CourseSerializer(serializers.ModelSerializer):
         return CourseScheduleSerializer(schedules, many=True, context=self.context).data
 
     def get_num_homework(self, obj) -> int:
-        # Use annotated value if available, otherwise default to 0
-        # (avoids N+1 queries; newly created courses have no homework anyway)
-        return getattr(obj, 'annotated_num_homework', 0)
+        return homeworkutils.num_homework(self.context, obj, 'course')
 
     def get_num_homework_completed(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0

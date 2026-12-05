@@ -118,6 +118,24 @@ class TestCaseCategoryViews(APITestCase):
         self.assertIn('weight', response.data)
         self.assertEqual(Category.objects.count(), 4)
 
+    def test_num_homework_counts_each_occurrence_of_a_repeating_homework(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        category = categoryhelper.given_category_exists(course)
+        homeworkhelper.given_single_and_repeating_homework_exist(course, category=category)
+
+        # WHEN
+        listed = self.client.get(reverse('planner_categories_list'))
+        detail = self.client.get(reverse('planner_coursegroups_courses_categories_detail',
+                                         kwargs={'course_group': course_group.pk, 'course': course.pk,
+                                                 'pk': category.pk}))
+
+        # THEN
+        self.assertEqual(next(item for item in listed.data if item['id'] == category.pk)['num_homework'], 7)
+        self.assertEqual(detail.data['num_homework'], 7)
+
     def test_get_category_by_id(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)

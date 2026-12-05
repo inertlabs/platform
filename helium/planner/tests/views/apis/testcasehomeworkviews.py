@@ -1,5 +1,6 @@
 import datetime
 import json
+from unittest import mock
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
@@ -914,35 +915,92 @@ class TestCaseHomeworkViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 0)
 
-    def test_filter_overdue(self):
-        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
-        course_group = coursegrouphelper.given_course_group_exists(user, shown_on_calendar=False)
-        course = coursehelper.given_course_exists(course_group)
-        homeworkhelper.given_homework_exists(course,
-                                             title="overdue",
-                                             completed=False,
-                                             start=timezone.now() - datetime.timedelta(seconds=1))
-        homeworkhelper.given_homework_exists(course,
-                                             title="not overdue",
-                                             completed=True,
-                                             start=timezone.now() - datetime.timedelta(seconds=1))
-        homeworkhelper.given_homework_exists(course,
-                                             title="not overdue",
-                                             completed=False,
-                                             start=timezone.now() + datetime.timedelta(minutes=1))
+    @mock.patch('django.utils.timezone.now')
+    def test_filter_overdue_is_day_based_in_the_users_time_zone(self, mock_now):
+        for index, zone in enumerate(('Europe/Amsterdam', 'America/Los_Angeles')):
+            with self.subTest(zone=zone):
+                # GIVEN
+                tz = ZoneInfo(zone)
+                mock_now.return_value = datetime.datetime(2026, 3, 10, 9, tzinfo=tz)
+                user = userhelper.given_a_user_exists_and_is_authenticated(self.client, username=f'user{index}',
+                                                                           email=f'user{index}@test.com',
+                                                                           time_zone=zone)
+                course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+                homeworkhelper.given_homework_due_at(course, 'due yesterday',
+                                                     datetime.datetime(2026, 3, 9, 23, 59, tzinfo=tz))
+                homeworkhelper.given_homework_due_at(course, 'due yesterday, all day',
+                                                     datetime.datetime(2026, 3, 9, tzinfo=tz), all_day=True)
+                homeworkhelper.given_homework_due_at(course, 'completed yesterday',
+                                                     datetime.datetime(2026, 3, 9, 12, tzinfo=tz), completed=True)
+                homeworkhelper.given_homework_due_at(course, 'due at midnight',
+                                                     datetime.datetime(2026, 3, 10, tzinfo=tz))
+                homeworkhelper.given_homework_due_at(course, 'due today, all day',
+                                                     datetime.datetime(2026, 3, 10, tzinfo=tz), all_day=True)
+                homeworkhelper.given_homework_due_at(course, 'due later today',
+                                                     datetime.datetime(2026, 3, 10, 20, tzinfo=tz))
 
-        response = self.client.get(reverse('planner_homework_list') + '?overdue=true')
+                # WHEN
+                overdue = self.client.get(reverse('planner_homework_list') + '?overdue=true')
+                not_overdue = self.client.get(reverse('planner_homework_list') + '?overdue=false')
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual("overdue", response.data[0]['title'])
+                # THEN
+                self.assertEqual(sorted(homework['title'] for homework in overdue.data),
+                                 ['due yesterday', 'due yesterday, all day'])
+                self.assertEqual(sorted(homework['title'] for homework in not_overdue.data),
+                                 ['completed yesterday', 'due at midnight', 'due later today', 'due today, all day'])
 
-        response = self.client.get(reverse('planner_homework_list') + '?overdue=false')
+    @mock.patch('django.utils.timezone.now')
+    def test_filter_overdue_on_the_day_daylight_saving_time_ends(self, mock_now):
+        # GIVEN
+        tz = ZoneInfo('Europe/Amsterdam')
+        mock_now.return_value = datetime.datetime(2026, 10, 25, 23, 30, tzinfo=tz)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homeworkhelper.given_homework_due_at(course, 'due before midnight',
+                                             datetime.datetime(2026, 10, 24, 23, 30, tzinfo=tz))
+        homeworkhelper.given_homework_due_at(course, 'due after midnight',
+                                             datetime.datetime(2026, 10, 25, 0, 30, tzinfo=tz))
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 2)
-        for h in response.data:
-            self.assertEqual("not overdue", h['title'])
+        # WHEN
+        overdue = self.client.get(reverse('planner_homework_list') + '?overdue=true')
+        not_overdue = self.client.get(reverse('planner_homework_list') + '?overdue=false')
+
+        # THEN
+        self.assertEqual([homework['title'] for homework in overdue.data], ['due before midnight'])
+        self.assertEqual([homework['title'] for homework in not_overdue.data], ['due after midnight'])
+
+    @mock.patch('django.utils.timezone.now')
+    def test_filter_overdue_judges_a_repeating_homework_by_each_occurrence(self, mock_now):
+        # GIVEN
+        tz = ZoneInfo('Europe/Amsterdam')
+        mock_now.return_value = datetime.datetime(2026, 3, 10, 9, tzinfo=tz)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homeworkhelper.given_homework_due_at(course, 'before and after today',
+                                             datetime.datetime(2026, 3, 8, 18, tzinfo=tz),
+                                             recurrence_rule='FREQ=DAILY;COUNT=5')
+        homeworkhelper.given_homework_due_at(course, 'ended before today', datetime.datetime(2026, 3, 1, 18, tzinfo=tz),
+                                             recurrence_rule='FREQ=DAILY;COUNT=3')
+        homeworkhelper.given_homework_due_at(course, 'past occurrences excepted',
+                                             datetime.datetime(2026, 3, 8, 18, tzinfo=tz),
+                                             recurrence_rule='FREQ=DAILY;COUNT=4',
+                                             exception_dates=['2026-03-08T17:00:00Z', '2026-03-09T17:00:00Z'])
+        homeworkhelper.given_homework_due_at(course, 'every occurrence excepted',
+                                             datetime.datetime(2026, 3, 8, 18, tzinfo=tz),
+                                             recurrence_rule='FREQ=DAILY;COUNT=1',
+                                             exception_dates=['2026-03-08T17:00:00Z'])
+        homeworkhelper.given_homework_due_at(course, 'starts today', datetime.datetime(2026, 3, 10, 18, tzinfo=tz),
+                                             recurrence_rule='FREQ=DAILY;COUNT=2')
+
+        # WHEN
+        overdue = self.client.get(reverse('planner_homework_list') + '?overdue=true')
+        not_overdue = self.client.get(reverse('planner_homework_list') + '?overdue=false')
+
+        # THEN
+        self.assertEqual(sorted(homework['title'] for homework in overdue.data),
+                         ['before and after today', 'ended before today'])
+        self.assertEqual(sorted(homework['title'] for homework in not_overdue.data),
+                         ['before and after today', 'past occurrences excepted', 'starts today'])
 
     def test_updated_at_filter(self):
         # GIVEN

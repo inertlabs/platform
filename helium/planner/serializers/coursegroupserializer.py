@@ -12,6 +12,7 @@ from helium.common.utils.openapiutils import support_article_url
 from helium.planner.models import CourseGroup
 from helium.planner.serializers.gradescaleserializer import GradeScaleField
 from helium.planner.services import gradingservice
+from helium.planner.utils import homeworkutils
 
 logger = logging.getLogger(__name__)
 
@@ -50,9 +51,7 @@ class CourseGroupSerializer(serializers.ModelSerializer):
             'num_homework', 'num_homework_completed', 'num_homework_graded',)
 
     def get_num_homework(self, obj) -> int:
-        # Use annotated value if available, otherwise default to 0
-        # (avoids N+1 queries; newly created course groups have no homework anyway)
-        return getattr(obj, 'annotated_num_homework', 0)
+        return homeworkutils.num_homework(self.context, obj, 'course_group')
 
     def get_num_homework_completed(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0

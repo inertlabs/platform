@@ -14,6 +14,7 @@ from django.db.models import F, Count, Q, Case, When, Exists, OuterRef, FloatFie
 from helium.common import enums
 from helium.common.utils import commonutils, datetimeutils, gradeutils
 from helium.planner.models import CourseGroup, Course, Category, Homework
+from helium.planner.services import recurrenceservice
 
 logger = logging.getLogger(__name__)
 
@@ -44,11 +45,8 @@ class HomeworkSeriesItem:
 
 def get_grade_data(user_id):
     user_settings = get_user_model().objects.select_related('settings').get(pk=user_id).settings
-    series_occurrences = _series_occurrences(user_id, ZoneInfo(user_settings.time_zone))
-    extra_by_course, extra_by_category = {}, {}
-    for series, starts in series_occurrences:
-        extra_by_course[series['course_id']] = extra_by_course.get(series['course_id'], 0) + len(starts) - 1
-        extra_by_category[series['category_id']] = extra_by_category.get(series['category_id'], 0) + len(starts) - 1
+    series_occurrences = recurrenceservice.homework_series_occurrences(user_id, ZoneInfo(user_settings.time_zone))
+    extra_occurrences = recurrenceservice.count_extra_occurrences(series_occurrences)
 
     # Annotate course groups with homework counts to avoid N+1 queries
     course_groups = (CourseGroup.objects
@@ -167,7 +165,7 @@ def get_grade_data(user_id):
         course_group_num_homework = 0
         for course in course_group['courses']:
             course['overall_grade'] = course['current_grade']
-            course['num_homework'] = course['annotated_num_homework'] + extra_by_course.get(course['id'], 0)
+            course['num_homework'] = course['annotated_num_homework'] + extra_occurrences['course'][course['id']]
             course_group_num_homework += course['num_homework']
             course['num_homework_completed'] = course['annotated_num_homework_completed']
             course['num_homework_graded'] = course['annotated_num_homework_graded']
@@ -188,7 +186,7 @@ def get_grade_data(user_id):
 
             for category in course['categories']:
                 category['overall_grade'] = category['average_grade']
-                category['num_homework'] = category['annotated_num_homework'] + extra_by_category.get(category['id'], 0)
+                category['num_homework'] = category['annotated_num_homework'] + extra_occurrences['category'][category['id']]
                 category['num_homework_completed'] = category['annotated_num_homework_completed']
                 category['num_homework_graded'] = category['annotated_num_homework_graded']
                 # Remove the annotated_ prefixed keys
@@ -594,16 +592,6 @@ def _get_grade_points_for(query_set, has_weighted_grading):
                                                impact_score=None))
 
     return grade_series
-
-
-def _series_occurrences(user_id, tz):
-    series = (Homework.objects.for_user(user_id)
-              .filter(recurrence_rule__isnull=False)
-              .values('id', 'title', 'start', 'end', 'all_day', 'recurrence_rule', 'exception_dates', 'course_id',
-                      'category_id', 'current_grade', 'course__course_group_id'))
-    return [(row, [start for start, _ in datetimeutils.expand_recurrence(
-        row['recurrence_rule'], row['start'], row['end'], tz, all_day=row['all_day'],
-        exception_dates=row['exception_dates'])]) for row in series]
 
 
 def _build_ungraded_series_items(has_weighted_grading, categories, category_totals, raw_ungraded):

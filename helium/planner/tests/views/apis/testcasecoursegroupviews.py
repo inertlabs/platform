@@ -69,6 +69,21 @@ class TestCaseCourseGroupViews(APITestCase):
         coursegrouphelper.verify_course_group_matches_data(self, course_group, data)
         coursegrouphelper.verify_course_group_matches_data(self, course_group, response.data)
 
+    def test_num_homework_counts_each_occurrence_of_a_repeating_homework(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        homeworkhelper.given_single_and_repeating_homework_exist(coursehelper.given_course_exists(course_group))
+        homeworkhelper.given_single_and_repeating_homework_exist(coursehelper.given_course_exists(course_group))
+
+        # WHEN
+        listed = self.client.get(reverse('planner_coursegroups_list'))
+        detail = self.client.get(reverse('planner_coursegroups_detail', kwargs={'pk': course_group.pk}))
+
+        # THEN
+        self.assertEqual(listed.data[0]['num_homework'], 14)
+        self.assertEqual(detail.data['num_homework'], 14)
+
     def test_get_coursegroup_by_id(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)

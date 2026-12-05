@@ -76,7 +76,7 @@ class ExportResourceView(ViewSet, HeliumAPIView):
             'homework': Homework.objects.for_user(user.pk),
             'reminders': Reminder.objects.for_user(user.pk),
             'notes': Note.objects.for_user(user.pk).prefetch_related('homework', 'events', 'resources', 'courses'),
-        })
+        }, context={'request': request})
 
         json_str = JSONRenderer().render(serializer.data)
 

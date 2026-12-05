@@ -63,3 +63,17 @@ def verify_homework_matches_data(test_case, homework, data):
     for resource_id in data.get('resources', data.get('resources', [])):
         test_case.assertTrue(homework.resources.filter(pk=resource_id).exists())
     test_case.assertEqual(homework.course.pk, int(data['course']))
+
+
+def given_homework_due_at(course, title, start, **kwargs):
+    length = datetime.timedelta(days=1) if kwargs.get('all_day') else datetime.timedelta(hours=1)
+    return given_homework_exists(course, title=title, start=start, end=start + length, **kwargs)
+
+
+def given_single_and_repeating_homework_exist(course, category=None):
+    first = datetime.datetime(2026, 1, 5, 16, 0, 0, tzinfo=datetime.timezone.utc)
+    given_homework_exists(course, category=category, start=first, end=first + datetime.timedelta(hours=1))
+    given_homework_exists(course, category=category, start=first, end=first + datetime.timedelta(hours=1),
+                          recurrence_rule='FREQ=WEEKLY;COUNT=4')
+    given_homework_exists(course, category=category, start=first, end=first + datetime.timedelta(hours=1),
+                          recurrence_rule='FREQ=WEEKLY;COUNT=3', exception_dates=['2026-01-12T16:00:00Z'])
