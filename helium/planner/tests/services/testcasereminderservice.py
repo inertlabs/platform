@@ -1418,13 +1418,11 @@ class TestCaseReminderTypes(SimpleTestCase):
         self.assertEqual(reminderservice.available_reminder_types(), [enums.EMAIL])
 
     @override_settings(DISABLE_PUSH=False)
-    def test_push_delivered_as_push_with_push(self):
+    def test_default_reminder_type_with_push(self):
         # THEN
-        self.assertEqual(reminderservice.delivered_reminder_type(enums.PUSH), enums.PUSH)
-        self.assertEqual(reminderservice.delivered_reminder_type(enums.EMAIL), enums.EMAIL)
+        self.assertEqual(reminderservice.default_reminder_type(), enums.PUSH)
 
     @override_settings(DISABLE_PUSH=True)
-    def test_push_delivered_as_email_without_push(self):
+    def test_default_reminder_type_without_push(self):
         # THEN
-        self.assertEqual(reminderservice.delivered_reminder_type(enums.PUSH), enums.EMAIL)
-        self.assertEqual(reminderservice.delivered_reminder_type(enums.EMAIL), enums.EMAIL)
+        self.assertEqual(reminderservice.default_reminder_type(), enums.EMAIL)

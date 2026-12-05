@@ -146,7 +146,9 @@ class NoteSerializer(serializers.ModelSerializer):
 class NoteExtendedSerializer(NoteSerializer):
     linked_entity_type = serializers.ReadOnlyField()
     linked_entity_title = serializers.ReadOnlyField()
-    linked_entity_due = serializers.ReadOnlyField()
+    linked_entity_due = serializers.ReadOnlyField(
+        help_text="When the linked homework is due; null when the note isn't linked to homework, or the "
+                  'homework repeats (each occurrence has its own).')
     linked_entity_completed = serializers.ReadOnlyField()
     course_color = serializers.ReadOnlyField()
     course_id = serializers.ReadOnlyField()

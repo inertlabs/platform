@@ -193,9 +193,7 @@ def email_reminders(self):
         return
 
     rate_per_sec = settings.EMAIL_SEND_RATE_PER_SEC
-    email_types = [reminder_type for reminder_type, _ in enums.REMINDER_TYPE_CHOICES
-                   if reminderservice.delivered_reminder_type(reminder_type) == enums.EMAIL]
-    reminder_ids = list(Reminder.objects.filter(type__in=email_types).unsent().for_today()
+    reminder_ids = list(Reminder.objects.with_type(enums.EMAIL).unsent().for_today()
                         .values_list('pk', flat=True))
 
     for index, reminder_id in enumerate(reminder_ids):
@@ -332,12 +330,15 @@ def send_email_reminder(self, email, subject, reminder_id, calendar_item_id, cal
                     normalized_datetime = datetimeutils.format_date(local_start, user_settings)
                 else:
                     normalized_datetime = datetimeutils.format_date_time(local_start, user_settings)
+                linked_occurrence = occurrence_start if calendar_item.recurrence_rule else None
                 if calendar_item_type == enums.HOMEWORK:
-                    open_url = deeplinkutils.assignment_url(calendar_item)
-                    attachments_url = deeplinkutils.assignment_url(calendar_item, step='attachments')
+                    open_url = deeplinkutils.assignment_url(calendar_item, occurrence_start=linked_occurrence)
+                    attachments_url = deeplinkutils.assignment_url(calendar_item, step='attachments',
+                                                                   occurrence_start=linked_occurrence)
                 else:
-                    open_url = deeplinkutils.event_url(calendar_item)
-                    attachments_url = deeplinkutils.event_url(calendar_item, step='attachments')
+                    open_url = deeplinkutils.event_url(calendar_item, occurrence_start=linked_occurrence)
+                    attachments_url = deeplinkutils.event_url(calendar_item, step='attachments',
+                                                              occurrence_start=linked_occurrence)
 
             commonutils.send_multipart_email('email/reminder',
                                              {

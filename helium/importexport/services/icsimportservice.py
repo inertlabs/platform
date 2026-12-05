@@ -154,7 +154,7 @@ def _import_as_assignments(request, calendar, course, time_zone):
 
     logger.info(f"Imported {len(assignments)} assignments from .ics into course {course.pk}.")
 
-    return len(assignments)
+    return recurrenceservice.count_occurrences(assignments, time_zone)
 
 
 def _build_assignment(request, parsed, start, end, course, category, *, recurrence_rule=None, exception_dates=None):
@@ -209,7 +209,7 @@ def _import_as_events(request, calendar, time_zone):
 
     logger.info(f"Imported {len(events)} events from .ics.")
 
-    return len(events)
+    return recurrenceservice.count_occurrences(events, time_zone)
 
 
 def _build_event(request, parsed, start, end, *, recurrence_rule=None, exception_dates=None):

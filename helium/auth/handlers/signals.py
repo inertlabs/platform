@@ -9,6 +9,7 @@ from helium.auth.models import UserOAuthProvider
 from helium.auth.services import oauthservice
 from helium.auth.tasks import revoke_apple_refresh_token
 from helium.common.utils import taskutils
+from helium.planner.services import reminderservice
 
 
 @receiver(post_save, sender=get_user_model())
@@ -18,7 +19,7 @@ def post_save_user(sender, instance, created, **kwargs):
     provisioning the new user.
     """
     if created:
-        get_user_model().objects.create_references(instance)
+        get_user_model().objects.create_references(instance, reminderservice.default_reminder_type())
 
 
 @receiver(app_authorized)

@@ -88,24 +88,34 @@ def offset_to_timedelta(offset, offset_type):
     return datetime.timedelta(**{enums.REMINDER_OFFSET_TYPE_CHOICES[offset_type][1]: int(offset)})
 
 
-def event_in_range(event, _from, to):
+def event_in_range(event, _from, to, tz=None):
     """
-    Return whether an event falls in the inclusive `_from`..`to` range: its start or end is inside the range, it
-    spans the whole range, or it is a recurring series that starts by the end of the range. Always True when either
-    bound is missing.
+    Return whether an event falls in the inclusive `_from`..`to` range: it overlaps the range, or, repeating, one of
+    its occurrences does. Always True when either bound is missing.
 
-    :param event: An object with aware `start` and `end` datetimes and a `recurrence_rule`.
+    :param event: An object with aware `start` and `end` datetimes, a `recurrence_rule` and `exception_dates`.
     :param _from: The range start, or None.
     :param to: The range end, or None.
+    :param tz: A `tzinfo`, the user's time zone, to expand a repeating event in; required for one.
     :return: True if the event belongs in the range.
     """
-    if _from and to and not (
-            (_from <= event.start <= to or _from <= event.end <= to) or
-            (event.start <= _from and event.end >= to) or
-            (event.recurrence_rule and event.start <= to)):
-        return False
+    if not (_from and to):
+        return True
+    if not event.recurrence_rule:
+        return ((_from <= event.start <= to or _from <= event.end <= to) or
+                (event.start <= _from and event.end >= to))
+    if tz is None:
+        raise ValueError(f'event_in_range needs a time zone to expand a repeating event, {event.pk}')
 
-    return True
+    earliest_overlapping_start = _from - (event.end - event.start) - datetime.timedelta(days=1)
+    for start, end in expand_recurrence(event.recurrence_rule, event.start, event.end, tz, all_day=event.all_day,
+                                        exception_dates=event.exception_dates,
+                                        not_before=earliest_overlapping_start):
+        if start > to:
+            return False
+        if end >= _from:
+            return True
+    return False
 
 
 def occurrence_end(first_start, first_end, occurrence_start, tz, all_day=False):

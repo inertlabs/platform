@@ -115,12 +115,13 @@ def available_reminder_types() -> list[int]:
             if reminder_type != enums.PUSH or not settings.DISABLE_PUSH]
 
 
-def delivered_reminder_type(reminder_type: int) -> int:
+def default_reminder_type() -> int:
     """
-    Return the type a reminder of `reminder_type` is delivered as: email in place of push while push notifications
-    are disabled.
+    Return the default reminder type a new account starts with: push while it's delivered, otherwise the first type
+    that is.
     """
-    return enums.EMAIL if reminder_type == enums.PUSH and settings.DISABLE_PUSH else reminder_type
+    available = available_reminder_types()
+    return enums.PUSH if enums.PUSH in available else available[0]
 
 
 def get_subject(reminder):
@@ -231,8 +232,8 @@ def heal_orphaned_repeating_reminders(user_id=None):
 
 def clone_reminders(source, target):
     """
-    Copy reminders from source onto target, once per series when source repeats. Both must be Homework or Event;
-    ``start_of_range`` re-anchors via ``Reminder.save()``.
+    Copy reminders from source onto target, once per series when source repeats, leaving out any the target already
+    has. Both must be Homework or Event; ``start_of_range`` re-anchors via ``Reminder.save()``.
     """
     if not isinstance(source, (Homework, Event)):
         raise ValueError(
@@ -251,7 +252,10 @@ def clone_reminders(source, target):
             by_series[(reminder.type, reminder.offset, reminder.offset_type)] = reminder
         reminders = list(by_series.values())
 
+    existing = set(target.reminders.values_list('type', 'offset', 'offset_type'))
     for reminder in reminders:
+        if (reminder.type, reminder.offset, reminder.offset_type) in existing:
+            continue
         Reminder.objects.create(
             message=reminder.message,
             offset=reminder.offset,
@@ -260,6 +264,17 @@ def clone_reminders(source, target):
             user=user,
             **{parent_field: target},
         )
+
+
+def move_fired_reminders(source, occurrence_start, target):
+    """
+    Move the reminders that fired for the occurrence of ``source`` starting at ``occurrence_start`` onto ``target``,
+    the item that occurrence became, so each still opens what it reminded of.
+    """
+    parent_field = 'homework' if isinstance(target, Homework) else 'event'
+    fired = [reminder.pk for reminder in source.reminders.filter(sent=True, start_of_range__isnull=False)
+             if reminder.occurrence_bounds()[0] == occurrence_start]
+    Reminder.objects.filter(pk__in=fired).update(**{parent_field: target})
 
 
 def delete_reminder_series(reminder):

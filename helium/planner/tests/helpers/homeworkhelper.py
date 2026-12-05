@@ -66,8 +66,8 @@ def verify_homework_matches_data(test_case, homework, data):
 
 
 def given_homework_due_at(course, title, start, **kwargs):
-    length = datetime.timedelta(days=1) if kwargs.get('all_day') else datetime.timedelta(hours=1)
-    return given_homework_exists(course, title=title, start=start, end=start + length, **kwargs)
+    end = start + datetime.timedelta(days=1) if kwargs.get('all_day') else start
+    return given_homework_exists(course, title=title, start=start, end=end, show_end_time=False, **kwargs)
 
 
 def given_single_and_repeating_homework_exist(course, category=None):

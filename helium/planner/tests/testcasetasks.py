@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from helium.auth.tests.helpers import userhelper
 from helium.common import enums
+from helium.common.utils import datetimeutils
 from helium.planner.models import Event, Reminder
 from helium.planner.tasks import (
     email_reminders, push_reminders, process_email_reminder, process_push_reminder,
@@ -51,7 +52,7 @@ class TestCasePlannerTasks(TestCase):
 
     @override_settings(DISABLE_PUSH=True)
     @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
-    def test_email_reminders_sends_push_reminders_when_push_disabled(self, mock_apply):
+    def test_email_reminders_leaves_push_reminders_when_push_disabled(self, mock_apply):
         # GIVEN
         user = userhelper.given_a_user_exists()
         email = reminderhelper.given_due_reminder_exists(user, enums.EMAIL,
@@ -64,7 +65,9 @@ class TestCasePlannerTasks(TestCase):
 
         # THEN
         queued = [c.kwargs['args'][0] for c in mock_apply.call_args_list]
-        self.assertEqual(sorted(queued), sorted([email.pk, push.pk]))
+        self.assertEqual(queued, [email.pk])
+        push.refresh_from_db()
+        self.assertFalse(push.sent)
 
     @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
     def test_push_reminders_queues_a_task_for_each_due_reminder(self, mock_apply):
@@ -364,6 +367,26 @@ class TestCasePlannerTasks(TestCase):
         self.assertIn(f'<strong>Note:</strong> <a target="_blank" href="{note_url}">\U0001F4DD Open</a>', html)
         self.assertIn('<strong>Info:</strong>', html)
         self.assertNotIn('/notifications', text + html)
+
+    def test_send_email_reminder_for_repeating_homework_opens_the_occurrence_it_reminds_of(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        first = timezone.now().replace(microsecond=0) - datetime.timedelta(days=9)
+        homework = homeworkhelper.given_homework_exists(course, start=first, end=first + datetime.timedelta(hours=1),
+                                                        recurrence_rule='FREQ=DAILY;COUNT=30')
+        reminder = reminderhelper.given_reminder_exists(user, type=enums.EMAIL, homework=homework)
+        occurrence_start, _ = reminder.occurrence_bounds()
+        self.assertGreater(occurrence_start, first, 'the reminder is armed for a later occurrence than the first')
+
+        # WHEN
+        send_email_reminder(user.email, 'Test Subject', reminder.pk, homework.pk, enums.HOMEWORK)
+
+        # THEN
+        occurrence = datetimeutils.as_utc_iso(occurrence_start).replace(':', '%3A')
+        open_url = f'{settings.PROJECT_APP_HOST}/planner/assignment/{homework.pk}/details?occurrence={occurrence}'
+        self.assertIn(f'Open in Helium: {open_url}', mail.outbox[0].body)
+        self.assertIn(f'href="{open_url}"', mail.outbox[0].alternatives[0][0])
 
     def test_send_email_reminder_plain_text_groups_details_resources_and_attachments(self):
         # GIVEN

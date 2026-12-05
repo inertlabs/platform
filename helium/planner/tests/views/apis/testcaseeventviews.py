@@ -792,6 +792,34 @@ class TestCaseEventViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
 
+    def test_range_query_returns_a_repeating_event_only_when_an_occurrence_is_in_the_window(self):
+        for zone_name in ('Europe/Amsterdam', 'America/Los_Angeles'):
+            with self.subTest(zone=zone_name):
+                # GIVEN
+                user = userhelper.given_a_user_exists_and_is_authenticated(
+                    self.client, username=f'user_{zone_name}', email=f'{zone_name}@test.com', time_zone=zone_name)
+                first = datetime.datetime(2017, 5, 8, 10, 0, tzinfo=ZoneInfo(zone_name))
+                skipped = datetime.datetime(2017, 5, 29, 10, 0, tzinfo=ZoneInfo(zone_name))
+                in_window = eventhelper.given_event_exists(user, title='in window', start=first,
+                                                           end=first + datetime.timedelta(hours=1),
+                                                           recurrence_rule='FREQ=WEEKLY;COUNT=10')
+                eventhelper.given_event_exists(user, title='ended before', start=first,
+                                               end=first + datetime.timedelta(hours=1),
+                                               recurrence_rule='FREQ=WEEKLY;COUNT=2')
+                eventhelper.given_event_exists(user, title='skipped in window', start=first,
+                                               end=first + datetime.timedelta(hours=1),
+                                               recurrence_rule='FREQ=WEEKLY;COUNT=10',
+                                               exception_dates=[datetimeutils.as_utc_iso(skipped)])
+
+                # WHEN
+                response = self.client.get(reverse('planner_events_list') + '?from=2017-05-29&to=2017-05-30')
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual([event['id'] for event in response.data], [in_window.pk],
+                                 'a series whose occurrences all fall outside the window, or are skipped there, '
+                                 'is left out')
+
     def test_title_search_query(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)

@@ -17,7 +17,7 @@ from helium.common.utils import gradeutils, taskutils
 from helium.common.utils.datetimeutils import as_utc_iso, reanchor_recurrence_rule, shift_datetime_to_date
 from helium.common.utils.validators import validate_recurrence_rule
 from helium.feed.serializers.externalcalendarserializer import ExternalCalendarSerializer
-from helium.planner.models import CourseGroup, Homework, Category, ResourceGroup
+from helium.planner.models import CourseGroup, Event, Homework, Category, ResourceGroup
 from helium.importexport.services import legacyimportparity
 from helium.planner.serializers.categoryserializer import CategorySerializer
 from helium.planner.serializers.coursegroupserializer import CourseGroupSerializer
@@ -29,6 +29,7 @@ from helium.planner.serializers.resourcegroupserializer import ResourceGroupSeri
 from helium.planner.serializers.resourceserializer import ResourceSerializer
 from helium.planner.serializers.noteserializer import NoteSerializer
 from helium.planner.serializers.reminderserializer import ReminderSerializer
+from helium.planner.services import recurrenceservice
 from helium.planner.tasks import recalculate_category_grades_for_course
 
 logger = logging.getLogger(__name__)
@@ -666,9 +667,12 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
         transaction.on_commit(lambda course_id=course_id: taskutils.safe_apply_async(
             recalculate_category_grades_for_course, args=(course_id,), priority=settings.CELERY_PRIORITY_LOW))
 
+    time_zone = ZoneInfo(request.user.settings.time_zone)
     counts = (external_calendar_count, len(course_group_remap), len(course_remap), course_schedules_count,
-              len(category_remap), len(resource_group_remap), len(resource_remap), len(event_remap),
-              len(homework_remap), reminders_count, notes_count)
+              len(category_remap), len(resource_group_remap), len(resource_remap),
+              recurrenceservice.count_occurrences(Event.objects.filter(pk__in=event_remap.values()), time_zone),
+              recurrenceservice.count_occurrences(Homework.objects.filter(pk__in=homework_remap.values()), time_zone),
+              reminders_count, notes_count)
 
     if dry_run:
         transaction.set_rollback(True)

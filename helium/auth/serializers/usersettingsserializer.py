@@ -8,7 +8,6 @@ from rest_framework import serializers
 from helium.auth.models import UserSettings
 from helium.common import errorcodes
 from helium.common.utils.validators import validate_hex_color
-from helium.planner.services.reminderservice import delivered_reminder_type
 
 logger = logging.getLogger(__name__)
 
@@ -34,14 +33,6 @@ class UserSettingsSerializer(serializers.ModelSerializer):
             'number_format', 'language', 'receive_emails_from_admin', 'private_slug', 'user', 'prompt_for_review',)
         read_only_fields = ('show_getting_started', 'setup_state', 'private_slug', 'user',
                             'prompt_for_review',)
-
-    def to_representation(self, instance):
-        representation = super().to_representation(instance)
-        representation['default_reminder_type'] = delivered_reminder_type(representation['default_reminder_type'])
-        return representation
-
-    def validate_default_reminder_type(self, value):
-        return delivered_reminder_type(value)
 
     def validate(self, attrs):
         prior_credits = attrs.get('prior_credits', self.instance.prior_credits)

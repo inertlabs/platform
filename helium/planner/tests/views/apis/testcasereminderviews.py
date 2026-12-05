@@ -137,7 +137,7 @@ class TestCaseReminderViews(APITestCase):
         self.assertEqual(reminder.start_of_range, event.start - timedelta(hours=1))
 
     @override_settings(DISABLE_PUSH=True)
-    def test_create_push_reminder_saved_as_email_when_push_disabled(self):
+    def test_create_push_reminder_stays_push_when_push_disabled(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         event = eventhelper.given_event_exists(user)
@@ -156,11 +156,11 @@ class TestCaseReminderViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data['type'], enums.EMAIL)
-        self.assertEqual(Reminder.objects.get(pk=response.data['id']).type, enums.EMAIL)
+        self.assertEqual(response.data['type'], enums.PUSH)
+        self.assertEqual(Reminder.objects.get(pk=response.data['id']).type, enums.PUSH)
 
     @override_settings(DISABLE_PUSH=True)
-    def test_get_push_reminder_returned_as_email_when_push_disabled(self):
+    def test_get_push_reminder_returned_as_push_when_push_disabled(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         event = eventhelper.given_event_exists(user)
@@ -171,9 +171,7 @@ class TestCaseReminderViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['type'], enums.EMAIL)
-        reminder.refresh_from_db()
-        self.assertEqual(reminder.type, enums.PUSH)
+        self.assertEqual(response.data['type'], enums.PUSH)
 
     def test_create_homework_reminder(self):
         # GIVEN

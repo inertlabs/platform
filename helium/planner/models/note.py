@@ -153,7 +153,7 @@ class Note(BaseModel):
     @property
     def linked_entity_due(self) -> Optional[datetime]:
         hw_list = self._get_cached_m2m('homework')
-        if hw_list:
+        if hw_list and not hw_list[0].recurrence_rule:
             return hw_list[0].start
         return None
 
