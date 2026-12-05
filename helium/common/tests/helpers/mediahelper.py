@@ -5,8 +5,6 @@ stored_names = []
 
 
 def given_media_file_exists(name, content):
-    global stored_names
-
     stored_name = default_storage.save(name, ContentFile(content))
 
     stored_names.append(stored_name)

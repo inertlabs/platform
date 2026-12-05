@@ -40,7 +40,8 @@ class TestCaseGradeUtils(SimpleTestCase):
         # WHEN
         plus_minus_on_whole_letter = is_compatible_preset(enums.GRADE_SCALE_4_0_PLUS_MINUS,
                                                           preset_grade_scale(enums.GRADE_SCALE_4_0))
-        same_points_other_labels = is_compatible_preset(enums.GRADE_SCALE_4_0, preset_grade_scale(enums.GRADE_SCALE_9_0))
+        same_points_other_labels = is_compatible_preset(enums.GRADE_SCALE_4_0,
+                                                        preset_grade_scale(enums.GRADE_SCALE_9_0))
 
         # THEN
         self.assertFalse(plus_minus_on_whole_letter, 'a whole-letter school records no A-')

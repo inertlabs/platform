@@ -55,20 +55,29 @@ class ExportResourceView(ViewSet, HeliumAPIView):
             'external_calendars': ExternalCalendar.objects.for_user(user.pk),
             'course_groups': CourseGroup.objects.for_user(user.pk).annotate(
                 annotated_num_homework=Count('courses__homework', distinct=True),
-                annotated_num_homework_completed=Count('courses__homework', filter=Q(courses__homework__completed=True), distinct=True),
-                annotated_num_homework_graded=Count('courses__homework', filter=Q(courses__homework__completed=True) & ~Q(courses__homework__current_grade=enums.UNGRADED), distinct=True),
+                annotated_num_homework_completed=Count('courses__homework',
+                                                       filter=Q(courses__homework__completed=True), distinct=True),
+                annotated_num_homework_graded=Count('courses__homework',
+                                                    filter=Q(courses__homework__completed=True) &
+                                                    ~Q(courses__homework__current_grade=enums.UNGRADED),
+                                                    distinct=True),
             ),
             'courses': Course.objects.for_user(user.pk).annotate(
                 annotated_num_homework=Count('homework', distinct=True),
                 annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True), distinct=True),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED), distinct=True),
+                annotated_num_homework_graded=Count('homework',
+                                                    filter=Q(homework__completed=True) &
+                                                    ~Q(homework__current_grade=enums.UNGRADED),
+                                                    distinct=True),
                 annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'), weight__gt=0)),
             ).prefetch_related('notes_set'),
             'course_schedules': CourseSchedule.objects.for_user(user.pk),
             'categories': Category.objects.for_user(user.pk).annotate(
                 annotated_num_homework=Count('homework'),
                 annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED)),
+                annotated_num_homework_graded=Count('homework',
+                                                    filter=Q(homework__completed=True) &
+                                                    ~Q(homework__current_grade=enums.UNGRADED)),
             ),
             'resource_groups': ResourceGroup.objects.for_user(user.pk),
             'resources': Resource.objects.for_user(user.pk),
@@ -98,8 +107,8 @@ class ExportResourceView(ViewSet, HeliumAPIView):
         Return a copy of one of the authenticated account's course groups (with its courses) or courses that's safe to
         share, shaped like the full export, to import with `POST /importexport/import/`. It has the schedules,
         categories, homework and resources, without sensitive data (grades, completion, priorities, notes,
-        reminders, attachments). Of the account's settings, it carries only `time_zone`. Ids are numbered from 1 in each section. A
-        course is exported without its course group, so it imports with `course_group`.
+        reminders, attachments). Of the account's settings, it carries only `time_zone`. Ids are numbered from 1 in
+        each section. A course is exported without its course group, so it imports with `course_group`.
 
         The response sets `Content-Disposition` to `attachment; filename=Helium_shared_<YYYY-MM-DD>.json`, so a
         browser will save it as a dated download.

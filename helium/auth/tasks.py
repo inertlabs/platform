@@ -6,7 +6,7 @@ from celery.schedules import crontab
 from django.conf import settings
 from django.contrib.auth import get_user_model
 
-from django.db import DatabaseError, IntegrityError, OperationalError, transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.utils import translation
 from django.utils.translation import gettext

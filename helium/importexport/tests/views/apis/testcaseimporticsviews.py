@@ -337,7 +337,8 @@ class TestCaseImportICSViews(APITestCase):
         homework = Homework.objects.get(course=course)
         self.assertEqual(homework.recurrence_rule, 'FREQ=WEEKLY;BYDAY=TU;UNTIL=20170509T065959Z')
         starts = [start for start, _ in homework.occurrences()]
-        self.assertEqual((len(starts), starts[-1]), (17, datetime.datetime(2017, 5, 2, 13, tzinfo=datetime.timezone.utc)))
+        self.assertEqual((len(starts), starts[-1]),
+                         (17, datetime.datetime(2017, 5, 2, 13, tzinfo=datetime.timezone.utc)))
 
     def test_import_ics_rdate_extras_are_standalone_assignments(self):
         # GIVEN
@@ -351,7 +352,8 @@ class TestCaseImportICSViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         self.assertEqual(response.data['homework'], 3, 'each occurrence, and the standalone extra, counts')
-        extra = Homework.objects.get(course=course, start=datetime.datetime(2017, 3, 1, 14, tzinfo=datetime.timezone.utc))
+        extra = Homework.objects.get(course=course,
+                                     start=datetime.datetime(2017, 3, 1, 14, tzinfo=datetime.timezone.utc))
         self.assertIsNone(extra.recurrence_rule)
         series = Homework.objects.get(course=course, recurrence_rule__isnull=False)
         self.assertEqual(len(list(series.occurrences())), 2)

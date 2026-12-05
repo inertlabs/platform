@@ -38,7 +38,8 @@ def _archived_file(archive):
                and not os.path.basename(entry.filename).startswith('._')]
 
     if len(entries) != 1:
-        raise ValidationError(gettext('The archive must contain exactly one file.'), code=errorcodes.ARCHIVE_FILE_COUNT)
+        raise ValidationError(gettext('The archive must contain exactly one file.'),
+                              code=errorcodes.ARCHIVE_FILE_COUNT)
 
     entry = entries[0]
     if entry.flag_bits & 0x1:

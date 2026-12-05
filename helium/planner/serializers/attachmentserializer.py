@@ -52,8 +52,8 @@ class AttachmentSerializer(serializers.ModelSerializer):
                                                       'given.'),
                                               code=errorcodes.ATTACHMENT_PARENT_REQUIRED)
         elif len(parents) > 1:
-            raise serializers.ValidationError(gettext('Only one of `course`, `event`, `homework`, or `resource` may be '
-                                                      'given.'),
+            raise serializers.ValidationError(gettext('Only one of `course`, `event`, `homework`, or `resource` may '
+                                                      'be given.'),
                                               code=errorcodes.ATTACHMENT_PARENT_MULTIPLE)
 
         return attrs

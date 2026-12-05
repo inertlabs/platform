@@ -25,7 +25,8 @@ class TestCaseHeliumSearchFilter(TestCase):
         ]
 
         # WHEN
-        matching = HeliumSearchFilter().filter_queryset(_request('biologia lab'), items, _view(search_fields=('title', 'course__title')))
+        matching = HeliumSearchFilter().filter_queryset(_request('biologia lab'), items,
+                                                        _view(search_fields=('title', 'course__title')))
 
         # THEN
         self.assertEqual([item.title for item in matching], ['Lab'])

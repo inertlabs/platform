@@ -32,8 +32,10 @@ class TestCaseReminder(TestCase):
         # THEN
         reminder1.refresh_from_db()
         reminder2.refresh_from_db()
-        self.assertEqual(reminder1.start_of_range, datetime.datetime(2019, 5, 8, 11, 45, 0, tzinfo=datetime.timezone.utc))
-        self.assertEqual(reminder2.start_of_range, datetime.datetime(2019, 1, 8, 9, 45, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(reminder1.start_of_range,
+                         datetime.datetime(2019, 5, 8, 11, 45, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(reminder2.start_of_range,
+                         datetime.datetime(2019, 1, 8, 9, 45, 0, tzinfo=datetime.timezone.utc))
 
     def test_send_window_excludes_stale_reminders(self):
         # GIVEN
@@ -67,7 +69,8 @@ class TestCaseReminder(TestCase):
 
         # THEN
         reminder.refresh_from_db()
-        self.assertEqual(reminder.start_of_range, datetime.datetime(2030, 5, 8, 11, 45, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(reminder.start_of_range,
+                         datetime.datetime(2030, 5, 8, 11, 45, 0, tzinfo=datetime.timezone.utc))
         self.assertFalse(reminder.sent)
 
     def test_event_date_change_recalculates_start_of_range_outside_send_window(self):
@@ -84,15 +87,17 @@ class TestCaseReminder(TestCase):
 
         # THEN
         reminder.refresh_from_db()
-        self.assertEqual(reminder.start_of_range, datetime.datetime(2016, 5, 8, 11, 45, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(reminder.start_of_range,
+                         datetime.datetime(2016, 5, 8, 11, 45, 0, tzinfo=datetime.timezone.utc))
         self.assertTrue(reminder.sent)
 
     def test_event_time_change_recalculates_start_of_range_within_send_window(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        event = eventhelper.given_event_exists(user,
-                                               start=datetime.datetime(2030, 5, 8, 12, 0, 0, tzinfo=datetime.timezone.utc),
-                                               end=datetime.datetime(2030, 5, 8, 14, 0, 0, tzinfo=datetime.timezone.utc))
+        event = eventhelper.given_event_exists(
+            user,
+            start=datetime.datetime(2030, 5, 8, 12, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2030, 5, 8, 14, 0, 0, tzinfo=datetime.timezone.utc))
         reminder = reminderhelper.given_reminder_exists(user, event=event, sent=True)
 
         # WHEN
@@ -103,7 +108,8 @@ class TestCaseReminder(TestCase):
 
         # THEN
         reminder.refresh_from_db()
-        self.assertEqual(reminder.start_of_range, datetime.datetime(2030, 5, 8, 13, 45, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(reminder.start_of_range,
+                         datetime.datetime(2030, 5, 8, 13, 45, 0, tzinfo=datetime.timezone.utc))
         self.assertFalse(reminder.sent)
 
     def test_event_time_change_recalculates_start_of_range_outside_send_window(self):
@@ -120,7 +126,8 @@ class TestCaseReminder(TestCase):
 
         # THEN
         reminder.refresh_from_db()
-        self.assertEqual(reminder.start_of_range, datetime.datetime(2017, 5, 8, 9, 45, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(reminder.start_of_range,
+                         datetime.datetime(2017, 5, 8, 9, 45, 0, tzinfo=datetime.timezone.utc))
         self.assertTrue(reminder.sent)
 
     def test_homework_date_change_recalculates_start_of_range_within_send_window(self):
@@ -139,7 +146,8 @@ class TestCaseReminder(TestCase):
 
         # THEN
         reminder.refresh_from_db()
-        self.assertEqual(reminder.start_of_range, datetime.datetime(2030, 5, 8, 15, 45, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(reminder.start_of_range,
+                         datetime.datetime(2030, 5, 8, 15, 45, 0, tzinfo=datetime.timezone.utc))
         self.assertFalse(reminder.sent)
 
     def test_homework_date_change_recalculates_start_of_range_outside_send_window(self):
@@ -158,7 +166,8 @@ class TestCaseReminder(TestCase):
 
         # THEN
         reminder.refresh_from_db()
-        self.assertEqual(reminder.start_of_range, datetime.datetime(2016, 5, 8, 15, 45, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(reminder.start_of_range,
+                         datetime.datetime(2016, 5, 8, 15, 45, 0, tzinfo=datetime.timezone.utc))
         self.assertTrue(reminder.sent)
 
     def test_homework_time_change_recalculates_start_of_range_within_send_window(self):
@@ -166,9 +175,10 @@ class TestCaseReminder(TestCase):
         user = userhelper.given_a_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
-        homework = homeworkhelper.given_homework_exists(course,
-                                                        start=datetime.datetime(2030, 5, 8, 16, 0, 0, tzinfo=datetime.timezone.utc),
-                                                        end=datetime.datetime(2030, 5, 8, 18, 0, 0, tzinfo=datetime.timezone.utc))
+        homework = homeworkhelper.given_homework_exists(
+            course,
+            start=datetime.datetime(2030, 5, 8, 16, 0, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2030, 5, 8, 18, 0, 0, tzinfo=datetime.timezone.utc))
         reminder = reminderhelper.given_reminder_exists(user, homework=homework, sent=True)
 
         # WHEN
@@ -179,7 +189,8 @@ class TestCaseReminder(TestCase):
 
         # THEN
         reminder.refresh_from_db()
-        self.assertEqual(reminder.start_of_range, datetime.datetime(2030, 5, 8, 17, 45, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(reminder.start_of_range,
+                         datetime.datetime(2030, 5, 8, 17, 45, 0, tzinfo=datetime.timezone.utc))
         self.assertFalse(reminder.sent)
 
     def test_homework_time_change_recalculates_start_of_range_outside_send_window(self):
@@ -198,9 +209,9 @@ class TestCaseReminder(TestCase):
 
         # THEN
         reminder.refresh_from_db()
-        self.assertEqual(reminder.start_of_range, datetime.datetime(2017, 5, 8, 13, 45, 0, tzinfo=datetime.timezone.utc))
+        self.assertEqual(reminder.start_of_range,
+                         datetime.datetime(2017, 5, 8, 13, 45, 0, tzinfo=datetime.timezone.utc))
         self.assertTrue(reminder.sent)
-
 
     def test_event_date_change_within_send_window_rearms_dismissed_reminder(self):
         # GIVEN
@@ -284,12 +295,12 @@ class TestCaseReminder(TestCase):
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
         reminderhelper.given_reminder_exists(user, course=course, offset=30,
-                                              start_of_range=timezone.now())
+                                             start_of_range=timezone.now())
 
         # WHEN / THEN
         with self.assertRaises(IntegrityError):
             reminderhelper.given_reminder_exists(user, course=course, offset=30,
-                                                  start_of_range=timezone.now())
+                                                 start_of_range=timezone.now())
 
     def test_sent_course_reminders_do_not_occupy_the_active_series_slot(self):
         # GIVEN
@@ -297,14 +308,14 @@ class TestCaseReminder(TestCase):
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
         past = reminderhelper.given_reminder_exists(user, course=course, offset=30, sent=True,
-                                                     start_of_range=timezone.now())
+                                                    start_of_range=timezone.now())
         dismissed = reminderhelper.given_reminder_exists(user, course=course, offset=30, sent=True,
-                                                          dismissed=True,
-                                                          start_of_range=timezone.now())
+                                                         dismissed=True,
+                                                         start_of_range=timezone.now())
 
         # WHEN
         active = reminderhelper.given_reminder_exists(user, course=course, offset=30,
-                                                       start_of_range=timezone.now())
+                                                      start_of_range=timezone.now())
 
         # THEN
         past.refresh_from_db()
@@ -319,8 +330,10 @@ class TestCaseRecurringEventReminder(TestCase):
     @mock.patch('django.utils.timezone.now')
     def test_unsent_reminder_tracks_the_next_upcoming_occurrence(self, mock_now):
         mock_now.return_value = datetime.datetime(2030, 5, 6, 6, 0, tzinfo=datetime.timezone.utc)
-        for zone, expected in (('Europe/Amsterdam', datetime.datetime(2030, 5, 6, 6, 30, tzinfo=datetime.timezone.utc)),
-                               ('America/Los_Angeles', datetime.datetime(2030, 5, 6, 15, 30, tzinfo=datetime.timezone.utc))):
+        for zone, expected in (('Europe/Amsterdam',
+                                datetime.datetime(2030, 5, 6, 6, 30, tzinfo=datetime.timezone.utc)),
+                               ('America/Los_Angeles',
+                                datetime.datetime(2030, 5, 6, 15, 30, tzinfo=datetime.timezone.utc))):
             with self.subTest(zone=zone):
                 # GIVEN
                 user = userhelper.given_a_user_exists(username=zone, email=f'{zone.replace("/", "")}@test.com',
@@ -355,7 +368,7 @@ class TestCaseRecurringEventReminder(TestCase):
         event = eventhelper.given_weekly_event_exists(user)
         fired_at = datetime.datetime(2030, 5, 6, 6, 30, tzinfo=datetime.timezone.utc)
         fired = reminderhelper.given_reminder_exists(user, event=event, offset=30, sent=True,
-                                                      start_of_range=fired_at)
+                                                     start_of_range=fired_at)
 
         # WHEN
         event.start += datetime.timedelta(hours=2)
@@ -374,7 +387,8 @@ class TestCaseRecurringEventReminder(TestCase):
         mock_now.return_value = datetime.datetime(2030, 5, 6, 6, 0, tzinfo=datetime.timezone.utc)
         user = userhelper.given_a_user_exists(time_zone='Europe/Amsterdam')
         start = datetime.datetime(2030, 4, 1, 9, 0, tzinfo=ZoneInfo('Europe/Amsterdam'))
-        event = eventhelper.given_weekly_event_exists(user, start=start, recurrence_rule='FREQ=WEEKLY;BYDAY=MO;COUNT=2')
+        event = eventhelper.given_weekly_event_exists(user, start=start,
+                                                      recurrence_rule='FREQ=WEEKLY;BYDAY=MO;COUNT=2')
 
         # WHEN
         reminder = reminderhelper.given_reminder_exists(user, event=event, offset=30)

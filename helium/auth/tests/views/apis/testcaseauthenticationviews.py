@@ -58,7 +58,8 @@ class TestCaseAuthenticationViews(TestCase):
 
         # WHEN
         response = self.client.put(reverse('auth_user_resource_forgot_confirm'),
-                                   json.dumps({'uid': uid, 'token': 'not-a-valid-token', 'password': 'NewPass_Helium1!'}),
+                                   json.dumps({'uid': uid, 'token': 'not-a-valid-token',
+                                               'password': 'NewPass_Helium1!'}),
                                    content_type='application/json')
 
         # THEN
@@ -67,7 +68,8 @@ class TestCaseAuthenticationViews(TestCase):
     def test_password_reset_confirm_invalid_uid(self):
         # WHEN
         response = self.client.put(reverse('auth_user_resource_forgot_confirm'),
-                                   json.dumps({'uid': 'not-a-valid-uid', 'token': 'not-a-valid-token', 'password': 'NewPass_Helium1!'}),
+                                   json.dumps({'uid': 'not-a-valid-uid', 'token': 'not-a-valid-token',
+                                               'password': 'NewPass_Helium1!'}),
                                    content_type='application/json')
 
         # THEN
@@ -322,7 +324,6 @@ class TestCaseAuthenticationViews(TestCase):
     def test_verification_success_with_email_changing(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        original_email = user.email
         new_email = 'new_email@example.com'
         user.email_changing = new_email
         user.save()

@@ -124,9 +124,11 @@ class TestCaseExampleScheduleGuardService(TestCase):
     def test_adopt_stale_adopts_only_imports_older_than_the_adoption_age(self):
         # GIVEN
         stale_user = userhelper.given_a_user_exists(username='stale', email='stale@example.com')
-        exampleschedulehelper.given_example_schedule_exists(stale_user, imported_ago=settings.EXAMPLE_SCHEDULE_ADOPTION_AGE + timedelta(hours=1))
+        exampleschedulehelper.given_example_schedule_exists(
+            stale_user, imported_ago=settings.EXAMPLE_SCHEDULE_ADOPTION_AGE + timedelta(hours=1))
         recent_user = userhelper.given_a_user_exists(username='recent', email='recent@example.com')
-        exampleschedulehelper.given_example_schedule_exists(recent_user, imported_ago=settings.EXAMPLE_SCHEDULE_ADOPTION_AGE - timedelta(hours=1))
+        exampleschedulehelper.given_example_schedule_exists(
+            recent_user, imported_ago=settings.EXAMPLE_SCHEDULE_ADOPTION_AGE - timedelta(hours=1))
         recent_flagged = exampleschedulehelper.count_example_flagged(recent_user)
 
         # WHEN
@@ -140,7 +142,8 @@ class TestCaseExampleScheduleGuardService(TestCase):
     def test_adopt_stale_skips_users_whose_example_schedule_is_already_gone(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        exampleschedulehelper.given_example_schedule_exists(user, imported_ago=settings.EXAMPLE_SCHEDULE_ADOPTION_AGE * 2)
+        exampleschedulehelper.given_example_schedule_exists(
+            user, imported_ago=settings.EXAMPLE_SCHEDULE_ADOPTION_AGE * 2)
         exampleschedulehelper.given_example_schedule_became_user_data(user)
 
         # WHEN

@@ -80,8 +80,8 @@ def import_example_schedule(user):
 
             course_group_ids = set()
             for course in (Course.objects.for_user(user.pk)
-                    .filter(course_group__example_schedule=True)
-                    .select_related('course_group')):
+                           .filter(course_group__example_schedule=True)
+                           .select_related('course_group')):
                 gradingservice.recalculate_course_grade(
                     course.pk, gradeutils.effective_grade_scale(course.grade_scale_template,
                                                                 course.course_group.grade_scale))

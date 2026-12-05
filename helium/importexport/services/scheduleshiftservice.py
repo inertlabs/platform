@@ -108,7 +108,7 @@ def shift_schedule_to_month(user, adjust_month, imported):
 
             course_groups_to_update = []
             for course_group in (CourseGroup.objects.for_user(user.pk)
-                    .filter(pk__in=imported.course_group_remap.values())):
+                                 .filter(pk__in=imported.course_group_remap.values())):
                 delta = (course_group.end_date - course_group.start_date).days
                 course_group.start_date = first_monday_date
                 course_group.end_date = first_monday_date + datetime.timedelta(days=delta)
@@ -119,8 +119,8 @@ def shift_schedule_to_month(user, adjust_month, imported):
 
             homework_to_update = []
             for homework in (Homework.objects.for_user(user.pk)
-                    .filter(pk__in=imported.homework_remap.values())
-                    .select_related('course')):
+                             .filter(pk__in=imported.homework_remap.values())
+                             .select_related('course')):
                 course = homework.course
                 start_delta = (homework.start.astimezone(user_tz).date() - course.start_date).days
                 end_delta = (homework.end.astimezone(user_tz).date() - course.start_date).days
@@ -140,7 +140,8 @@ def shift_schedule_to_month(user, adjust_month, imported):
                 homework_to_update.append(homework)
 
             if homework_to_update:
-                Homework.objects.bulk_update(homework_to_update, ['start', 'end', 'recurrence_rule', 'exception_dates'])
+                Homework.objects.bulk_update(homework_to_update,
+                                             ['start', 'end', 'recurrence_rule', 'exception_dates'])
                 _shift_reminders(homework_to_update, 'homework')
 
             first_event_start = Event.objects.for_user(user.pk).filter(
@@ -154,7 +155,7 @@ def shift_schedule_to_month(user, adjust_month, imported):
 
             events_to_update = []
             for event in (Event.objects.for_user(user.pk)
-                    .filter(pk__in=imported.event_remap.values())):
+                          .filter(pk__in=imported.event_remap.values())):
                 start_delta = (event.start.astimezone(user_tz).date() - first_monday.date()).days + events_delta
                 end_delta = (event.end.astimezone(user_tz).date() - first_monday.date()).days + events_delta
                 target_start_date = first_monday_date + datetime.timedelta(days=start_delta)
@@ -178,8 +179,8 @@ def shift_schedule_to_month(user, adjust_month, imported):
 
             courses_to_update = []
             for course in (Course.objects.for_user(user.pk)
-                    .filter(pk__in=imported.course_remap.values())
-                    .select_related('course_group')):
+                           .filter(pk__in=imported.course_remap.values())
+                           .select_related('course_group')):
                 delta = (course.end_date - course.start_date).days
                 course.start_date = first_monday_date
                 course.end_date = first_monday_date + datetime.timedelta(days=delta)
@@ -192,10 +193,10 @@ def shift_schedule_to_month(user, adjust_month, imported):
                 coursescheduleservice.clear_cached_course_schedule(course)
 
             for reminder in (Reminder.objects
-                    .filter(course_id__in=imported.course_remap.values(), sent=True, user=user)
-                    .select_related('user', 'user__settings', 'course', 'course__course_group')
-                    .prefetch_related('course__schedules')
-                    .iterator(chunk_size=2000)):
+                             .filter(course_id__in=imported.course_remap.values(), sent=True, user=user)
+                             .select_related('user', 'user__settings', 'course', 'course__course_group')
+                             .prefetch_related('course__schedules')
+                             .iterator(chunk_size=2000)):
                 past_start = _get_most_recent_course_occurrence_start(reminder)
                 if past_start:
                     offset_delta = datetimeutils.offset_to_timedelta(reminder.offset, reminder.offset_type)
@@ -205,7 +206,8 @@ def shift_schedule_to_month(user, adjust_month, imported):
                 reminderservice.create_next_repeating_reminder(reminder)
 
             logger.info(
-                f'Dates adjusted on imported example schedule relative to the start of the month for new user {user.pk}')
+                'Dates adjusted on imported example schedule relative to the start of the month '
+                f'for new user {user.pk}')
     except Exception:
         logger.error("An error occurred adjusting example schedule dates.", exc_info=True)
 

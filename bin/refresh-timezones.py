@@ -188,8 +188,7 @@ def _render_frontend(zones: list[str], iana_release: str) -> str:
     lines.extend([
         "  ];",
         "",
-        "  static String _humanize(String tz) =>",
-        "      tz.replaceAll('_', ' ').replaceAll('/', ' / ');",
+        "  static String _humanize(String tz) => tz.replaceAll('_', ' ').replaceAll('/', ' / ');",
         "",
         "  static final List<DropDownItem<String>> items = List.generate(",
         "    all.length,",

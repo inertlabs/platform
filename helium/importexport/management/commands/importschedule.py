@@ -19,7 +19,8 @@ class Command(BaseCommand):
         parser.add_argument("user_id", type=int, help="The user ID where the schedule will be imported")
         parser.add_argument("path", type=str, help="The Helium schedule file to import")
         parser.add_argument("--adjust-month", type=int, default=-1,
-                            help="Adjust month in the imported schedule relative this many months (the default is -1, which is what happens with the example schedule for a new user registration")
+                            help="Adjust month in the imported schedule relative this many months (the default is -1, "
+                                 "which is what happens with the example schedule for a new user registration")
 
     def handle(self, *args, **options):
         UserModel = get_user_model()
@@ -46,6 +47,7 @@ class Command(BaseCommand):
             reminderservice.process_push_reminders(True)
 
             for category in Category.objects.for_user(user.pk).iterator():
-                taskutils.safe_apply_async(recalculate_category_grade,
+                taskutils.safe_apply_async(
+                    recalculate_category_grade,
                     args=(category.pk,), priority=settings.CELERY_PRIORITY_LOW
                 )

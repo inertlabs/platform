@@ -108,7 +108,7 @@ class TestCaseGradeResourceViews(APITestCase):
 
         self.assertIn('title', response.data['course_groups'][0]['courses'][0]['categories'][0])
         self.assertEqual(float(response.data['course_groups'][0]['courses'][0]['categories'][1]['overall_grade']),
-                          75.0)
+                         75.0)
         self.assertIn('trend', response.data['course_groups'][0]['courses'][0]['categories'][0])
         self.assertIn('num_homework_graded', response.data['course_groups'][0]['courses'][0]['categories'][0])
         self.assertIn('weight', response.data['course_groups'][0]['courses'][0]['categories'][0])
@@ -119,7 +119,7 @@ class TestCaseGradeResourceViews(APITestCase):
 
         self.assertIn('title', response.data['course_groups'][0]['courses'][0]['categories'][1])
         self.assertEqual(float(response.data['course_groups'][0]['courses'][0]['categories'][0]['overall_grade']),
-                          50.0)
+                         50.0)
         self.assertIn('trend', response.data['course_groups'][0]['courses'][0]['categories'][1])
         self.assertIn('num_homework_graded', response.data['course_groups'][0]['courses'][0]['categories'][1])
         self.assertIn('weight', response.data['course_groups'][0]['courses'][0]['categories'][1])
@@ -149,7 +149,7 @@ class TestCaseGradeResourceViews(APITestCase):
 
         self.assertIn('title', response.data['course_groups'][1]['courses'][0]['categories'][0])
         self.assertEqual(float(response.data['course_groups'][1]['courses'][0]['categories'][0]['overall_grade']),
-                          75.0)
+                         75.0)
         self.assertIn('trend', response.data['course_groups'][1]['courses'][0]['categories'][0])
         self.assertIn('num_homework_graded', response.data['course_groups'][1]['courses'][0]['categories'][0])
         self.assertIn('weight', response.data['course_groups'][1]['courses'][0]['categories'][0])
@@ -162,7 +162,7 @@ class TestCaseGradeResourceViews(APITestCase):
 
         # WHEN
         response = self.client.get(reverse('planner_resource_grades_needed'),
-                                    {'course': 1, 'target': 1, 'desired_grade': 85})
+                                   {'course': 1, 'target': 1, 'desired_grade': 85})
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
@@ -380,7 +380,7 @@ class TestCaseGradeResourceViews(APITestCase):
         course, project = self._given_class_to_plan_for_gpa(user)
         no_credits, no_credits_project = self._given_class_to_plan_for_gpa(user, credits=0)
         no_scale, no_scale_project = self._given_class_to_plan_for_gpa(user,
-                                                                        grade_scale_template=enums.GRADE_SCALE_NONE)
+                                                                       grade_scale_template=enums.GRADE_SCALE_NONE)
 
         # WHEN
         responses = [
@@ -465,7 +465,7 @@ class TestCaseGradeResourceViews(APITestCase):
             user, grade_scale_template=enums.GRADE_SCALE_4_0_PLUS_MINUS)
         on_group_scale = coursehelper.given_graded_course_exists(course_group, 91, credits=3)
         whole_letter = coursehelper.given_graded_course_exists(course_group, 91, credits=3,
-                                                                grade_scale_template=enums.GRADE_SCALE_4_0)
+                                                               grade_scale_template=enums.GRADE_SCALE_4_0)
 
         # WHEN
         response = self.client.get(reverse('planner_resource_grades'))
@@ -486,7 +486,8 @@ class TestCaseGradeResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         fall = coursegrouphelper.given_course_group_exists(user, title='Fall', start_date=datetime.date(2017, 8, 21))
-        spring = coursegrouphelper.given_course_group_exists(user, title='Spring', start_date=datetime.date(2018, 1, 8))
+        spring = coursegrouphelper.given_course_group_exists(user, title='Spring',
+                                                             start_date=datetime.date(2018, 1, 8))
         abroad = coursegrouphelper.given_course_group_exists(user, title='Abroad',
                                                              start_date=datetime.date(2017, 5, 1),
                                                              grade_scale_template=enums.GRADE_SCALE_4_5)

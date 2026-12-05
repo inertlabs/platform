@@ -17,7 +17,6 @@ COURSE_GROUP_TREE = ('course_group', 'course', 'schedule', 'category', 'homework
 OTHER_COURSE_TREE = ('other_course', 'other_schedule', 'other_category', 'other_homework')
 
 
-
 def _survivors(example, *names):
     return [getattr(example, name) for name in names]
 
@@ -48,7 +47,8 @@ class TestCaseUserExampleSchedule(APITestCase):
 
     def _assert_cleared_with_notice_keeping(self, response, user, example, survivors):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.json(), {'message': 'The example schedule was cleared, except for anything that changed.'})
+        self.assertEqual(response.json(),
+                         {'message': 'The example schedule was cleared, except for anything that changed.'})
         user.refresh_from_db()
         user.settings.refresh_from_db()
         self.assertFalse(user.settings.show_getting_started)
@@ -243,7 +243,8 @@ class TestCaseUserExampleSchedule(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.json(), {'message': 'The example schedule was cleared, except for anything that changed.'})
+        self.assertEqual(response.json(),
+                         {'message': 'The example schedule was cleared, except for anything that changed.'})
         self.assertEqual(exampleschedulehelper.count_example_flagged(user), 0)
         for survivor in example.roots + [example.homework, example.other_homework]:
             self.assertTrue(type(survivor).objects.filter(pk=survivor.pk).exists(),

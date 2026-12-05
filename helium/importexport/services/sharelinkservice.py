@@ -58,7 +58,7 @@ def import_shared_schedule(request, share_token, dry_run=False, course_group_id=
 
     if not dry_run:
         transaction.on_commit(lambda: metricutils.increment('user.export.sanitized', request=request,
-                                                                extra_tags=['delivery:link']))
+                                                            extra_tags=['delivery:link']))
         transaction.on_commit(lambda: metricutils.increment('user.import.share', request=request))
 
     logger.info(f"Shared {type(scope).__name__} {scope.pk} imported for user {request.user.pk} (dry_run={dry_run})")

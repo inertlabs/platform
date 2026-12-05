@@ -1,4 +1,3 @@
-from datetime import datetime
 from typing import Optional
 
 from django.conf import settings
@@ -151,10 +150,17 @@ class Note(BaseModel):
         return None
 
     @property
-    def linked_entity_due(self) -> Optional[datetime]:
+    def linked_entity_repeats(self) -> Optional[bool]:
+        entity_list = self._get_cached_m2m('homework') or self._get_cached_m2m('events')
+        if entity_list:
+            return bool(entity_list[0].recurrence_rule)
+        return None
+
+    @property
+    def linked_entity_all_day(self) -> Optional[bool]:
         hw_list = self._get_cached_m2m('homework')
-        if hw_list and not hw_list[0].recurrence_rule:
-            return hw_list[0].start
+        if hw_list:
+            return hw_list[0].all_day
         return None
 
     @property

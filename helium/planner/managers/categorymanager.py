@@ -22,12 +22,14 @@ class CategoryQuerySet(BaseQuerySet):
         return self.aggregate(homework_count=Count('homework'))['homework_count']
 
     def num_homework_completed(self, completed=True):
-        return self.aggregate(homework_count=Count(Case(When(homework__completed=completed, then=1))))['homework_count']
+        return self.aggregate(
+            homework_count=Count(Case(When(homework__completed=completed, then=1))))['homework_count']
 
     def num_homework_graded(self):
         return self.aggregate(
             homework_count=Count(Case(
-                When(Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED), then=1))))['homework_count']
+                When(Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED),
+                     then=1))))['homework_count']
 
 
 class CategoryManager(BaseManager):

@@ -7,5 +7,4 @@ class PlannerConfig(AppConfig):
     default_auto_field = 'django.db.models.AutoField'
 
     def ready(self):
-        # noinspection PyUnresolvedReferences
-        import helium.planner.handlers
+        import helium.planner.handlers  # noqa: F401

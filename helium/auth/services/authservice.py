@@ -77,7 +77,8 @@ def forgot_password(request):
 
             logger.info(f'Password reset requested for user {user.pk} ({redact_email(user.email)})')
 
-            taskutils.safe_apply_async(send_password_reset_email,
+            taskutils.safe_apply_async(
+                send_password_reset_email,
                 args=(user.email, reset_url),
                 critical=True,
                 priority=settings.CELERY_PRIORITY_HIGH,
@@ -166,7 +167,8 @@ def verify_email(request):
     code = request.GET.get('code')
 
     if not identifier or not code:
-        raise ValidationError(gettext("'email' and 'code' must be given as query parameters"), code=errorcodes.REQUIRED)
+        raise ValidationError(gettext("'email' and 'code' must be given as query parameters"),
+                              code=errorcodes.REQUIRED)
 
     try:
         user = UserModel.objects.can_login().get(
@@ -181,7 +183,8 @@ def verify_email(request):
             logger.info(f'Completed registration and verification for user {user.pk} ({redact_email(user.email)})')
 
             if request.GET.get('welcome-email', 'true') == 'true':
-                taskutils.safe_apply_async(send_registration_email,
+                taskutils.safe_apply_async(
+                    send_registration_email,
                     args=(user.email,),
                     priority=settings.CELERY_PRIORITY_HIGH,
                 )
@@ -227,7 +230,8 @@ def resend_verification_email(request):
         # Determine if this is a new registration or email change verification
         if user.is_active and not user.email_changing:
             # Active user with no pending email change - nothing to resend
-            logger.info(f'Resend verification requested for already active user {user.pk} with no pending email change')
+            logger.info(f'Resend verification requested for already active user {user.pk} '
+                        'with no pending email change')
             return Response(status=status.HTTP_202_ACCEPTED)
 
         # Generate new verification code and send email
@@ -237,7 +241,8 @@ def resend_verification_email(request):
         # Send to email_changing if set (active user changing email), otherwise to email (new registration)
         target_email = user.email_changing if user.email_changing else user.email
 
-        taskutils.safe_apply_async(send_verification_email,
+        taskutils.safe_apply_async(
+            send_verification_email,
             args=(target_email, user.verification_code),
             critical=True,
             priority=settings.CELERY_PRIORITY_HIGH,
@@ -250,7 +255,7 @@ def resend_verification_email(request):
         return Response(status=status.HTTP_202_ACCEPTED)
     except UserModel.DoesNotExist:
         # Don't reveal whether user exists - return success anyway
-        logger.info(f'Resend verification requested for unknown account identifier')
+        logger.info('Resend verification requested for unknown account identifier')
         return Response(status=status.HTTP_202_ACCEPTED)
 
 
@@ -269,7 +274,8 @@ def start_setup(user):
 
     _apply_regional_at_risk_threshold(user)
 
-    taskutils.safe_apply_async(import_example_schedule,
+    taskutils.safe_apply_async(
+        import_example_schedule,
         args=(user.pk,),
         critical=True,
         priority=settings.CELERY_PRIORITY_HIGH,
@@ -404,7 +410,8 @@ def oauth_login(request):
                 metricutils.increment(f'action.user.{provider_name.lower()}-activated', request=request, user=user)
 
             logger.info(
-                f'Existing user {user.id} ({redact_email(user.email)}) logged in via {provider_name} Sign-In (matched by provider UID)')
+                f'Existing user {user.id} ({redact_email(user.email)}) logged in via {provider_name} Sign-In '
+                '(matched by provider UID)')
             metricutils.increment(f'action.user.{provider_name.lower()}-login', request=request, user=user)
 
         elif user:
@@ -444,7 +451,8 @@ def oauth_login(request):
                 'settings': UserSerializer.sign_up_settings(request.data),
             })
 
-            taskutils.safe_apply_async(clear_email_suppression,
+            taskutils.safe_apply_async(
+                clear_email_suppression,
                 args=(email,),
                 critical=True,
                 priority=settings.CELERY_PRIORITY_HIGH,
@@ -462,7 +470,8 @@ def oauth_login(request):
             )
             logger.info(f'Linked {provider_name} OAuth provider to new user {user.id}')
 
-            taskutils.safe_apply_async(send_registration_email,
+            taskutils.safe_apply_async(
+                send_registration_email,
                 args=(user.email,),
                 priority=settings.CELERY_PRIORITY_HIGH,
             )
@@ -548,7 +557,8 @@ def remove_oauth_provider(user, provider):
         firebase_providers = {info.provider_id for info in firebase_user.provider_data}
         if not firebase_providers - {firebase_provider}:
             firebase_auth.delete_user(oauth_provider.provider_user_id)
-            logger.info(f'Deleted Firebase Auth user for user {user.id}, {provider.capitalize()} was its last provider')
+            logger.info(f'Deleted Firebase Auth user for user {user.id}, {provider.capitalize()} '
+                        'was its last provider')
         elif firebase_provider in firebase_providers:
             firebase_auth.update_user(oauth_provider.provider_user_id, providers_to_delete=[firebase_provider])
     except firebase_auth.UserNotFoundError:
@@ -647,7 +657,8 @@ def delete_example_schedule(user_id):
 
             metricutils.timing('onboarding.duration', duration_seconds, user=user)
 
-            taskutils.safe_apply_async(send_analytics_event,
+            taskutils.safe_apply_async(
+                send_analytics_event,
                 args=(user.pk, 'helium_onboarding_complete'),
                 kwargs={'user_properties': {'onboarding_duration_seconds': duration_seconds}},
                 priority=settings.CELERY_PRIORITY_LOW,

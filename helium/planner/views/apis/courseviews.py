@@ -32,12 +32,21 @@ class UserCoursesApiListView(HeliumAPIView, ListModelMixin):
     def get_queryset(self):
         if self.has_request_user():
             user = self.request.user
-            return Course.objects.for_user(user.pk).select_related('course_group__user__settings').prefetch_related('schedules', 'notes_set').annotate(
-                annotated_num_homework=Count('homework', distinct=True),
-                annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True), distinct=True),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED), distinct=True),
-                annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'), weight__gt=0))
-            )
+            return (Course.objects.for_user(user.pk)
+                    .select_related('course_group__user__settings')
+                    .prefetch_related('schedules', 'notes_set')
+                    .annotate(
+                        annotated_num_homework=Count('homework', distinct=True),
+                        annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True),
+                                                               distinct=True),
+                        annotated_num_homework_graded=Count(
+                            'homework',
+                            filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED),
+                            distinct=True
+                        ),
+                        annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'),
+                                                                                      weight__gt=0))
+                    ))
         else:
             return Course.objects.none()
 
@@ -50,6 +59,7 @@ class UserCoursesApiListView(HeliumAPIView, ListModelMixin):
 
         return response
 
+
 @extend_schema(
     tags=['planner.course']
 )
@@ -61,12 +71,21 @@ class CourseGroupCoursesApiListView(HeliumAPIView, ListModelMixin, CreateModelMi
     def get_queryset(self):
         if self.has_request_user():
             user = self.request.user
-            return Course.objects.for_user(user.pk).for_course_group(self.kwargs['course_group']).select_related('course_group__user__settings').prefetch_related('schedules', 'notes_set').annotate(
-                annotated_num_homework=Count('homework', distinct=True),
-                annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True), distinct=True),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED), distinct=True),
-                annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'), weight__gt=0))
-            )
+            return (Course.objects.for_user(user.pk).for_course_group(self.kwargs['course_group'])
+                    .select_related('course_group__user__settings')
+                    .prefetch_related('schedules', 'notes_set')
+                    .annotate(
+                        annotated_num_homework=Count('homework', distinct=True),
+                        annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True),
+                                                               distinct=True),
+                        annotated_num_homework_graded=Count(
+                            'homework',
+                            filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED),
+                            distinct=True
+                        ),
+                        annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'),
+                                                                                      weight__gt=0))
+                    ))
         else:
             return Course.objects.none()
 
@@ -110,7 +129,8 @@ class CourseGroupCoursesApiListView(HeliumAPIView, ListModelMixin, CreateModelMi
             OpenApiExample(
                 'online_course',
                 summary='Online course',
-                description='An online course with no physical room. Set `is_online` to `true`; `room` may be left blank.',
+                description='An online course with no physical room. Set `is_online` to `true`; `room` may be left '
+                            'blank.',
                 value={
                     'title': 'PSYC 3301',
                     'room': '',
@@ -135,9 +155,11 @@ class CourseGroupCoursesApiListView(HeliumAPIView, ListModelMixin, CreateModelMi
         response = self.create(request, *args, **kwargs)
 
         logger.info(
-            f"Course {response.data['id']} created in CourseGroup {kwargs['course_group']} for user {self.request.user.pk}")
+            f"Course {response.data['id']} created in CourseGroup {kwargs['course_group']} "
+            f"for user {self.request.user.pk}")
 
         return response
+
 
 @extend_schema(
     tags=['planner.course']
@@ -150,12 +172,21 @@ class CourseGroupCoursesApiDetailView(PreconditionMixin, HeliumAPIView, Retrieve
     def get_queryset(self):
         if self.has_request_user():
             user = self.request.user
-            return Course.objects.for_user(user.pk).for_course_group(self.kwargs['course_group']).select_related('course_group__user__settings').prefetch_related('schedules', 'notes_set').annotate(
-                annotated_num_homework=Count('homework', distinct=True),
-                annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True), distinct=True),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED), distinct=True),
-                annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'), weight__gt=0))
-            )
+            return (Course.objects.for_user(user.pk).for_course_group(self.kwargs['course_group'])
+                    .select_related('course_group__user__settings')
+                    .prefetch_related('schedules', 'notes_set')
+                    .annotate(
+                        annotated_num_homework=Count('homework', distinct=True),
+                        annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True),
+                                                               distinct=True),
+                        annotated_num_homework_graded=Count(
+                            'homework',
+                            filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED),
+                            distinct=True
+                        ),
+                        annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'),
+                                                                                      weight__gt=0))
+                    ))
         else:
             return Course.objects.none()
 

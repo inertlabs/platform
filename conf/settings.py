@@ -5,7 +5,8 @@ Note that the system environment variable ENVIRONMENT should be set to a slug th
 
 * If ENVIRONMENT is set to `local`, `local.py` will be used for configuration, using values from `.env`
 * If ENVIRONMENT is not `local`, `deploy.py` will be used for configuration, using system environment variables
-* If `test` is passed as an argument, ENVIRONMENT is ignored and `test.py` is used for configuration, reading from `.env`
+* If `test` is passed as an argument, ENVIRONMENT is ignored and `test.py` is used for configuration, reading from
+  `.env`
 
 All configuration files first read `common.py` before applying deployment-specific configurations.
 """

@@ -40,7 +40,8 @@ class TestCaseIcalParseService(SimpleTestCase):
                 # THEN
                 series = parsed['Reading']
                 self.assertEqual(_local_dates([series['start'], series['end']], user_tz), ['2025-10-06', '2025-10-07'])
-                self.assertEqual(_local_dates((datetime.datetime.fromisoformat(v) for v in series['exception_dates']), user_tz),
+                self.assertEqual(_local_dates((datetime.datetime.fromisoformat(v) for v in series['exception_dates']),
+                                              user_tz),
                                  ['2025-10-13', '2025-10-20'])
                 for exception_date in series['exception_dates']:
                     local_exception = datetime.datetime.fromisoformat(exception_date).astimezone(user_tz)

@@ -5,6 +5,10 @@ Settings specific to prod-like deployable code, reading values from system envir
 import os
 import sys
 
+import sentry_sdk
+from sentry_sdk.integrations.django import DjangoIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
+
 from conf.configcache import config
 from conf.configs import common
 from conf.configs.common import ENVIRONMENT, PROJECT_VERSION
@@ -71,10 +75,6 @@ else:
 
 # Error tracking
 
-import sentry_sdk
-from sentry_sdk.integrations.django import DjangoIntegration
-from sentry_sdk.integrations.logging import LoggingIntegration
-
 
 def _is_ignorable_gunicorn_error(event):
     logger_name = event.get('logger', '')
@@ -111,6 +111,7 @@ def before_send(event, hint):
             return None
     return event
 
+
 def before_send_transaction(event, hint):
     """Filter out transactions from health/status endpoints"""
     if 'request' in event and 'url' in event['request']:
@@ -118,6 +119,7 @@ def before_send_transaction(event, hint):
         if '/status' in url or '/health' in url:
             return None
     return event
+
 
 sentry_sdk.init(
     dsn=config('PLATFORM_SENTRY_DSN'),

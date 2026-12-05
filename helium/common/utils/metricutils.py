@@ -4,11 +4,8 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from celery import current_task
-from django.conf import settings
-
-logger = logging.getLogger(__name__)
-
 from datadog import initialize, statsd
+from django.conf import settings
 from knox.auth import TokenAuthentication
 from oauth2_provider.contrib.rest_framework import OAuth2Authentication
 from rest_framework.exceptions import APIException
@@ -17,6 +14,8 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from helium.auth.utils.userutils import is_staff_user
 from helium.common.utils import redisutils
 from helium.common.utils.versionutils import get_client_platform, get_client_version
+
+logger = logging.getLogger(__name__)
 
 initialize(statsd_host=settings.DATADOG_STATSD_HOST)
 

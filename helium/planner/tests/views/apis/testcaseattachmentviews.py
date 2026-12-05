@@ -9,8 +9,8 @@ from helium.auth.tests.helpers import userhelper
 from helium.common import errorcodes
 from helium.common.tests.helpers import commonhelper
 from helium.planner.models import Attachment
-from helium.planner.tests.helpers import coursegrouphelper, coursehelper, attachmenthelper, eventhelper, homeworkhelper, \
-    resourcegrouphelper, resourcehelper
+from helium.planner.tests.helpers import coursegrouphelper, coursehelper, attachmenthelper, eventhelper, \
+    homeworkhelper, resourcegrouphelper, resourcehelper
 
 
 class TestCaseAttachmentViews(APITestCase):

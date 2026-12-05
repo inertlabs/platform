@@ -38,7 +38,7 @@ SERVE_LOCAL = config('PROJECT_SERVE_LOCAL', 'True') == 'True'
 
 # Email settings
 
-EMAIL_ADDRESS = f'contact@dev-local.heliumedu.com'
+EMAIL_ADDRESS = 'contact@dev-local.heliumedu.com'
 DEFAULT_FROM_EMAIL = f'{PROJECT_NAME} <{EMAIL_ADDRESS}>'
 
 # Firebase settings

@@ -53,7 +53,8 @@ class TestCaseImportExampleSchedule(APITestCase):
         exampleschedulehelper.given_example_import_allowed(user)
 
         # WHEN
-        with mock.patch('helium.importexport.views.apis.importviews.examplescheduleimportservice.import_example_schedule',
+        with mock.patch('helium.importexport.views.apis.importviews.'
+                        'examplescheduleimportservice.import_example_schedule',
                         side_effect=RuntimeError('boom')):
             with self.assertRaises(RuntimeError):
                 exampleschedulehelper.post_import_example_schedule(self.client)
@@ -366,7 +367,8 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         self.assertEqual(len(courses), 3)
 
         course_titles = {c.title for c in courses}
-        self.assertEqual(course_titles, {'Creative Writing ✍️', 'Fundamentals of Programming 💻', 'Intro to Psychology 🧠'})
+        self.assertEqual(course_titles,
+                         {'Creative Writing ✍️', 'Fundamentals of Programming 💻', 'Intro to Psychology 🧠'})
 
         creative_writing = Course.objects.get(title='Creative Writing ✍️')
         self.assertEqual(creative_writing.room, 'ARTS 302')
@@ -424,7 +426,8 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         cw_categories = Category.objects.filter(course=creative_writing).order_by('title')
         self.assertEqual(cw_categories.count(), 5)
         cw_cat_titles = list(cw_categories.values_list('title', flat=True))
-        self.assertEqual(cw_cat_titles, ['Essay 📝', 'Final Portfolio 📚', 'Reading 📖', 'Short Stories 🪶', 'Uncategorized'])
+        self.assertEqual(cw_cat_titles,
+                         ['Essay 📝', 'Final Portfolio 📚', 'Reading 📖', 'Short Stories 🪶', 'Uncategorized'])
 
         essay_cat = cw_categories.get(title='Essay 📝')
         self.assertEqual(float(essay_cat.weight), 40.0)
@@ -865,4 +868,3 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         self.assertEqual(len({share_token for share_token, _ in rows}), len(rows))
         self.assertTrue(all(share_token for share_token, _ in rows))
         self.assertFalse(any(share_enabled for _, share_enabled in rows))
-

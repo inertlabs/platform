@@ -235,7 +235,6 @@ def random_color():
     return random.choice(enums.PREFERRED_COLORS)
 
 
-
 def deterministic_id(*parts) -> int:
     """
     Derive a deterministic, non-negative 32-bit integer id from the given parts.

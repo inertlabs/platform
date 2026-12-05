@@ -82,20 +82,20 @@ class TestCaseTasks(APITestCase):
     def test_sweep_dangling_users(self):
         # GIVEN
         user1 = userhelper.given_a_user_exists()
-        user1.created_at = datetime.now().replace(tzinfo=dt_timezone.utc) - timedelta(days=settings.UNVERIFIED_USER_TTL_DAYS,
-                                                                               minutes=1)
+        user1.created_at = datetime.now().replace(tzinfo=dt_timezone.utc) - timedelta(
+            days=settings.UNVERIFIED_USER_TTL_DAYS, minutes=1)
         user1.save()
         user2 = userhelper.given_an_inactive_user_exists(username='user2', email='test2@email.com')
         user2.created_at = datetime.now().replace(tzinfo=dt_timezone.utc) - timedelta(
             days=settings.UNVERIFIED_USER_TTL_DAYS) + timedelta(minutes=1)
         user2.save()
         user3 = userhelper.given_an_inactive_user_exists(username='user3', email='test3@email.com')
-        user3.created_at = datetime.now().replace(tzinfo=dt_timezone.utc) - timedelta(days=settings.UNVERIFIED_USER_TTL_DAYS,
-                                                                               minutes=1)
+        user3.created_at = datetime.now().replace(tzinfo=dt_timezone.utc) - timedelta(
+            days=settings.UNVERIFIED_USER_TTL_DAYS, minutes=1)
         user3.save()
         user4 = userhelper.given_an_inactive_user_exists(username='user4', email='test4@email.com')
-        user4.created_at = datetime.now().replace(tzinfo=dt_timezone.utc) - timedelta(days=settings.UNVERIFIED_USER_TTL_DAYS,
-                                                                               minutes=1)
+        user4.created_at = datetime.now().replace(tzinfo=dt_timezone.utc) - timedelta(
+            days=settings.UNVERIFIED_USER_TTL_DAYS, minutes=1)
         user4.save()
         self.assertEqual(get_user_model().objects.count(), 4)
 
@@ -371,7 +371,7 @@ class TestCaseTasks(APITestCase):
         adoption_calls = [c for c in mock_gauge.call_args_list
                           if c.args[0] == 'users.adoption.grade_tracking.pct']
         self.assertTrue(any(c.args[1] == 100 for c in adoption_calls),
-                      'grading done between the first import and a re-import is still the user\'s own work')
+                        'grading done between the first import and a re-import is still the user\'s own work')
 
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_counts_an_own_grade_in_a_credited_class_as_gpa(self, mock_gauge):
@@ -591,7 +591,8 @@ class TestCaseTasks(APITestCase):
         self.assertTrue(all(c.args[1] == 0 for c in adoption_calls))
 
     @mock.patch('helium.auth.tasks.metricutils.gauge')
-    def test_emit_nightly_metrics_counts_cycle_schedules_with_no_weekdays_as_class_schedules_adoption(self, mock_gauge):
+    def test_emit_nightly_metrics_counts_cycle_schedules_with_no_weekdays_as_class_schedules_adoption(
+            self, mock_gauge):
         # GIVEN
         user = userhelper.given_a_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
@@ -650,7 +651,8 @@ class TestCaseTasks(APITestCase):
     def test_process_dormant_users_sends_first_warning(self, mock_delete, mock_send_warning):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        dormant_date = datetime.now().replace(tzinfo=dt_timezone.utc) - timedelta(days=settings.DORMANT_USER_THRESHOLD_YEARS * 365 + 1)
+        dormant_date = datetime.now().replace(tzinfo=dt_timezone.utc) - timedelta(
+            days=settings.DORMANT_USER_THRESHOLD_YEARS * 365 + 1)
         user.last_activity = dormant_date
         user.deletion_warning_count = 0
         user.save()
@@ -669,7 +671,8 @@ class TestCaseTasks(APITestCase):
     def test_process_dormant_users_deletes_after_all_warnings(self, mock_send_warning):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        dormant_date = datetime.now().replace(tzinfo=dt_timezone.utc) - timedelta(days=settings.DORMANT_USER_THRESHOLD_YEARS * 365 + 31)
+        dormant_date = datetime.now().replace(tzinfo=dt_timezone.utc) - timedelta(
+            days=settings.DORMANT_USER_THRESHOLD_YEARS * 365 + 31)
         user.last_activity = dormant_date
         user.deletion_warning_count = 4
         user.deletion_warning_sent_at = datetime.now().replace(tzinfo=dt_timezone.utc) - timedelta(days=2)
@@ -820,4 +823,3 @@ class TestCaseTasks(APITestCase):
         flagged_counts = {call.kwargs['extra_tags'][0]: call.kwargs['value'] for call in mock_increment.call_args_list
                           if call.args == ('action.review_prompt.flagged',)}
         self.assertEqual({'client_os:android': 0, 'client_os:ios': 1, 'client_os:unknown': 1}, flagged_counts)
-

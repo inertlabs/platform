@@ -77,9 +77,10 @@ class Homework(BaseCalendar):
         If `category` is None, the field will instead be set to the default "Uncategorized" category for the given
         course.
 
-        Saving the instance will also invoke grade recalculation for related fields. If the `category` has been changed,
-        category grade recalculation for the previously linked category should be invoked manually before executing this
-        method, as this method will only recalculate the grade for the category to which the field is being changed.
+        Saving the instance will also invoke grade recalculation for related fields. If the `category` has been
+        changed, category grade recalculation for the previously linked category should be invoked manually before
+        executing this method, as this method will only recalculate the grade for the category to which the field is
+        being changed.
         """
         if not self.category_id:
             self.category = Category.objects.get_uncategorized(self.course_id)

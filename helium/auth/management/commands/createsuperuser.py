@@ -150,7 +150,8 @@ class Command(BaseCommand):
 
         device = TOTPDevice.objects.create(user=user, name="default", confirmed=False)
 
-        self.stdout.write("\nScan the QR code below with your authenticator app (Google Authenticator, Authy, etc.):\n")
+        self.stdout.write("\nScan the QR code below with your authenticator app "
+                          "(Google Authenticator, Authy, etc.):\n")
         qr = qrcode.QRCode()
         qr.add_data(device.config_url)
         qr.make()

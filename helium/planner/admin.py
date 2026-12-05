@@ -8,8 +8,8 @@ from django.utils.html import format_html, format_html_join
 
 from helium.common.admin import admin_site, BaseModelAdmin, ObjectActionsMixin, staff_filter, \
     has_course_schedule_filter, has_credits_filter, has_weighted_grading_filter, logged_action
-from helium.planner.models import CourseGroup, Course, Category, Attachment, ResourceGroup, Resource, Event, Homework, \
-    Reminder, CourseSchedule, Note
+from helium.planner.models import CourseGroup, Course, Category, Attachment, ResourceGroup, Resource, Event, \
+    Homework, Reminder, CourseSchedule, Note
 from helium.planner.utils.quillutils import delta_size
 from helium.common.utils import taskutils
 from helium.planner.tasks import recalculate_course_group_grade, recalculate_course_grade, recalculate_category_grade
@@ -31,11 +31,14 @@ def recalculate_grade(modeladmin, request, queryset):
 
     for model in queryset:
         if model_class.__name__ == "CourseGroup":
-            taskutils.safe_apply_async(recalculate_course_group_grade, args=(model.pk,), priority=settings.CELERY_PRIORITY_LOW)
+            taskutils.safe_apply_async(recalculate_course_group_grade, args=(model.pk,),
+                                       priority=settings.CELERY_PRIORITY_LOW)
         elif model_class.__name__ == "Course":
-            taskutils.safe_apply_async(recalculate_course_grade, args=(model.pk,), priority=settings.CELERY_PRIORITY_LOW)
+            taskutils.safe_apply_async(recalculate_course_grade, args=(model.pk,),
+                                       priority=settings.CELERY_PRIORITY_LOW)
         elif model_class.__name__ == "Category":
-            taskutils.safe_apply_async(recalculate_category_grade, args=(model.pk,), priority=settings.CELERY_PRIORITY_LOW)
+            taskutils.safe_apply_async(recalculate_category_grade, args=(model.pk,),
+                                       priority=settings.CELERY_PRIORITY_LOW)
 
     modeladmin.message_user(request,
                             f"Grade recalculated for {queryset.count()} items (this action is recursive to children).")
@@ -141,7 +144,8 @@ class CourseGroupAdmin(ObjectActionsMixin, BaseModelAdmin):
         readonly_fields = super().get_readonly_fields(request, obj)
 
         if obj:
-            return readonly_fields + self.readonly_fields + ('user', 'overall_grade', 'gpa', 'grade_scale_template', 'trend',)
+            return readonly_fields + self.readonly_fields + ('user', 'overall_grade', 'gpa', 'grade_scale_template',
+                                                             'trend',)
 
         return readonly_fields + self.readonly_fields
 
@@ -215,7 +219,8 @@ class CourseAdmin(ObjectActionsMixin, BaseModelAdmin):
                    has_course_schedule_filter('schedules'), has_weighted_grading_filter('categories__weight'),
                    has_credits_filter('credits'), HasReminderFilter, HasAttachmentFilter,
                    staff_filter('course_group__user'))
-    search_fields = ('id', 'title', 'teacher_email', 'course_group__id', 'course_group__user__username', 'course_group__user__email')
+    search_fields = ('id', 'title', 'teacher_email', 'course_group__id', 'course_group__user__username',
+                     'course_group__user__email')
     autocomplete_fields = ('course_group',)
     actions = [recalculate_grade]
     object_actions = [
@@ -327,7 +332,8 @@ class CategoryAdmin(ObjectActionsMixin, BaseModelAdmin):
     list_display = ('title', 'get_course_group', 'get_course', 'weight', 'num_homework', 'updated_at', 'get_user',)
     list_filter = ('course__course_group__shown_on_calendar', 'course__course_group__example_schedule',
                    has_weighted_grading_filter('weight'), staff_filter('course__course_group__user'))
-    search_fields = ('id', 'title', 'course__id', 'course__course_group__user__username', 'course__course_group__user__email')
+    search_fields = ('id', 'title', 'course__id', 'course__course_group__user__username',
+                     'course__course_group__user__email')
     autocomplete_fields = ('course',)
     actions = [recalculate_grade]
     object_actions = [
@@ -410,7 +416,8 @@ class HomeworkAdmin(BaseModelAdmin):
                    'course__course_group__example_schedule',
                    has_weighted_grading_filter('course__categories__weight'), HasReminderFilter, HasAttachmentFilter,
                    staff_filter('course__course_group__user'))
-    search_fields = ('id', 'title', 'course__id', 'course__course_group__user__username', 'course__course_group__user__email')
+    search_fields = ('id', 'title', 'course__id', 'course__course_group__user__username',
+                     'course__course_group__user__email')
     ordering = ('-start',)
     autocomplete_fields = ('category', 'course')
     exclude = ('resources',)
@@ -419,7 +426,8 @@ class HomeworkAdmin(BaseModelAdmin):
         readonly_fields = super().get_readonly_fields(request, obj)
 
         if obj:
-            return readonly_fields + self.readonly_fields + ('completed_at', 'category', 'course', 'linked_resources', 'linked_notes')
+            return readonly_fields + self.readonly_fields + ('completed_at', 'category', 'course', 'linked_resources',
+                                                             'linked_notes')
 
         return readonly_fields + self.readonly_fields
 
@@ -506,7 +514,8 @@ class ResourceAdmin(BaseModelAdmin):
                     'get_user',)
     list_filter = ('resource_group__shown_on_calendar', 'resource_group__example_schedule', HasAttachmentFilter,
                    staff_filter('resource_group__user'))
-    search_fields = ('id', 'title', 'resource_group__id', 'resource_group__user__username', 'resource_group__user__email')
+    search_fields = ('id', 'title', 'resource_group__id', 'resource_group__user__username',
+                     'resource_group__user__email')
     autocomplete_fields = ('resource_group',)
     exclude = ('courses',)
 

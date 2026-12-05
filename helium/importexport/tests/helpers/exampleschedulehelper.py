@@ -56,7 +56,8 @@ def given_example_schedule_exists(user, stamped=True, imported_ago=timedelta(day
 
     return SimpleNamespace(course_group=course_group, course=course, schedule=schedule, category=category,
                            homework=homework, other_course=other_course, other_schedule=other_schedule,
-                           other_category=other_category, other_homework=other_homework, course_reminder=course_reminder, homework_reminder=homework_reminder,
+                           other_category=other_category, other_homework=other_homework,
+                           course_reminder=course_reminder, homework_reminder=homework_reminder,
                            event=event, resource_group=resource_group, resource=resource, note=note,
                            linked_note=linked_note, external_calendar=external_calendar, roots=roots,
                            imported_at=imported_at)

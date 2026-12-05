@@ -1,3 +1,6 @@
+from datetime import datetime
+from typing import Optional
+
 from django.db.models import QuerySet
 from django.utils import timezone
 
@@ -58,6 +61,28 @@ def split_occurrences_by_overdue(homework, tz, now) -> tuple[list, bool]:
     return overdue_starts, any_not_overdue
 
 
+def next_due_occurrence(homework, tz, now) -> Optional[datetime]:
+    """
+    The start of the first occurrence of a repeating homework that isn't overdue at `now`, by :func:`is_overdue`, or,
+    once every occurrence is, the start of its last. Exception dates are skipped.
+
+    :param homework: A repeating Homework.
+    :param tz: A `tzinfo`, the user's time zone.
+    :param now: The aware moment to judge at.
+    :return: The aware UTC start, or None when the series has no occurrence.
+    """
+    start_of_today = datetimeutils.local_midnight_as_utc(now.astimezone(tz).date(), tz)
+    last_start = None
+    for start, end in datetimeutils.expand_recurrence(homework.recurrence_rule, homework.start, homework.end, tz,
+                                                      all_day=homework.all_day,
+                                                      exception_dates=homework.exception_dates):
+        if not is_overdue(False, start, end, homework.all_day, homework.show_end_time, now,
+                          start_of_today):
+            return start
+        last_start = start
+    return last_start
+
+
 def overdue(queryset, tz, overdue=True) -> QuerySet:
     """
     Restrict `queryset` to homework that is overdue now (or, with `overdue` false, that isn't), by
@@ -86,5 +111,6 @@ def num_homework(context, obj, owner) -> int:
     if not hasattr(obj, 'annotated_num_homework'):
         return 0
     if 'extra_series_occurrences' not in context:
-        context['extra_series_occurrences'] = recurrenceservice.get_extra_series_occurrences(context['request'].user.pk)
+        context['extra_series_occurrences'] = recurrenceservice.get_extra_series_occurrences(
+            context['request'].user.pk)
     return obj.annotated_num_homework + context['extra_series_occurrences'][owner][obj.pk]

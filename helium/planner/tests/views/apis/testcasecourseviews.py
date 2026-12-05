@@ -10,7 +10,9 @@ from helium.common import enums
 from helium.common.tests.helpers import commonhelper
 from helium.planner.models import Course, Category
 from helium.planner.services import categoryservice, gradingservice
-from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper, notehelper
+from helium.planner.tests.helpers import (
+    coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper, notehelper
+)
 
 
 class TestCaseCourseViews(APITestCase):
@@ -524,7 +526,8 @@ class TestCaseCourseViews(APITestCase):
         response = self.client.get(
             reverse('planner_coursegroups_courses_list',
                     kwargs={
-                        'course_group': course_group.pk}) + f'?start_date__gte={course2.start_date.isoformat()}&end_date__lte={course3.end_date.isoformat()}')
+                        'course_group': course_group.pk}) + f'?start_date__gte={course2.start_date.isoformat()}'
+                                                            f'&end_date__lte={course3.end_date.isoformat()}')
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 2)

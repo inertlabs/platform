@@ -255,7 +255,8 @@ class TestCasePresenceMetrics(SimpleTestCase):
     @mock.patch('helium.common.utils.metricutils._current_minute')
     @mock.patch('helium.common.utils.metricutils.is_staff_user', return_value=True)
     @mock.patch('helium.common.utils.metricutils.redisutils.get_redis_client')
-    def test_record_presence_keeps_staff_in_their_own_bucket(self, mock_get_client, mock_is_staff, mock_current_minute):
+    def test_record_presence_keeps_staff_in_their_own_bucket(self, mock_get_client, mock_is_staff,
+                                                             mock_current_minute):
         # GIVEN
         mock_current_minute.return_value = datetime(2026, 9, 19, 14, 7, tzinfo=timezone.utc)
         pipe = mock_get_client.return_value.pipeline.return_value

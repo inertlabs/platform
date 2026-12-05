@@ -210,4 +210,3 @@ class RepeatingItemDetailMixin:
         logger.info(f"{self.get_queryset().model.__name__} {kwargs['pk']} deleted for user {request.user.pk}")
 
         return response
-

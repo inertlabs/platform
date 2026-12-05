@@ -10,13 +10,12 @@ class AuthConfig(AppConfig):
     default_auto_field = 'django.db.models.AutoField'
 
     def ready(self):
-        # noinspection PyUnresolvedReferences
-        import helium.auth.handlers
+        import helium.auth.handlers  # noqa: F401
 
         from helium.auth.models import UserOAuthProvider
 
         unknown_providers = set(settings.CONFIGURED_OAUTH_PROVIDERS or []) - {provider for provider, _ in
-                                                                               UserOAuthProvider.PROVIDER_CHOICES}
+                                                                              UserOAuthProvider.PROVIDER_CHOICES}
         if unknown_providers:
             raise ImproperlyConfigured(f"PLATFORM_OAUTH_PROVIDERS has unknown providers: "
                                        f"{', '.join(sorted(unknown_providers))}")

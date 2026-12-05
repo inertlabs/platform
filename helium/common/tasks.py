@@ -84,8 +84,7 @@ def reconcile_show_getting_started_async(instance):
 
     user_id = instance.user_id
     transaction.on_commit(lambda: taskutils.safe_apply_async(reconcile_show_getting_started,
-        args=(user_id,), priority=settings.CELERY_PRIORITY_LOW
-    ))
+                                                             args=(user_id,), priority=settings.CELERY_PRIORITY_LOW))
 
 
 @app.task(bind=True)

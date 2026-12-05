@@ -7,5 +7,4 @@ class FeedConfig(AppConfig):
     default_auto_field = 'django.db.models.AutoField'
 
     def ready(self):
-        # noinspection PyUnresolvedReferences
-        import helium.feed.handlers
+        import helium.feed.handlers  # noqa: F401

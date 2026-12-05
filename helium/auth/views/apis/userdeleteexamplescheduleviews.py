@@ -33,7 +33,8 @@ class UserDeleteExampleScheduleView(HeliumAPIView):
         logger.info(f'User {user.pk} deleted the example schedule')
 
         if partial:
-            return Response({'message': gettext('The example schedule was cleared, except for anything that changed.')},
+            return Response({'message': gettext('The example schedule was cleared, except for anything that '
+                                                'changed.')},
                             status=status.HTTP_200_OK)
 
         return Response(status=status.HTTP_204_NO_CONTENT)

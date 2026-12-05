@@ -17,7 +17,8 @@ class ImportCreateSerializer(serializers.Serializer):
     file = serializers.ListField(
         child=serializers.FileField(),
         required=True,
-        help_text='A previously-exported JSON file, sent as the multipart `file[]` field. Exactly one file per request.'
+        help_text='A previously-exported JSON file, sent as the multipart `file[]` field. '
+                  'Exactly one file per request.'
     )
 
 

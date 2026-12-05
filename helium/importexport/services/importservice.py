@@ -276,7 +276,8 @@ def _import_courses(courses, course_group_remap, existing_course_group_id=None):
             if (existing_course_group_id and template is not None
                     and template in dict(enums.COURSE_GRADE_SCALE_TEMPLATE_CHOICES)
                     and not gradeutils.is_compatible_preset(template, existing_grade_scale)):
-                logger.info(f"Course {course['id']} imported on its group's grade scale; its own doesn't fit the group")
+                logger.info(f"Course {course['id']} imported on its group's grade scale; "
+                            "its own doesn't fit the group")
                 course['grade_scale_template'] = None
 
             serializer = CourseSerializer(data=course)
@@ -444,7 +445,8 @@ def _import_homework(homework, course_remap, category_remap, resource_remap, use
             if h.get('category'):
                 h['category'] = _resolve_parent(category_remap, h.get('category'), 'homework', 'category')
                 if course_by_category.get(h['category']) != course_id:
-                    logger.info(f"Homework {h.get('id')} imported into Uncategorized; its category belongs to another course")
+                    logger.info(f"Homework {h.get('id')} imported into Uncategorized; "
+                                "its category belongs to another course")
                     h['category'] = None
             else:
                 h['category'] = None
@@ -657,7 +659,8 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
                                       request.user) if homework else {}
 
     reminders = data.get('reminders', [])
-    reminders_count = _import_reminders(reminders, request.user, event_remap, homework_remap, course_remap) if reminders else 0
+    reminders_count = _import_reminders(reminders, request.user, event_remap, homework_remap,
+                                        course_remap) if reminders else 0
 
     notes = data.get('notes', [])
     notes_count = import_notes(notes, request.user, homework_remap, event_remap, resource_remap, course_remap,

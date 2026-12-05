@@ -43,7 +43,9 @@ class UserHomeworkApiListView(HeliumCalendarItemAPIView):
     def get_queryset(self):
         if self.has_request_user():
             user = self.request.user
-            return Homework.objects.for_user(user.pk).select_related('category', 'course').prefetch_related('attachments', 'reminders', 'resources', 'notes_set')
+            return (Homework.objects.for_user(user.pk)
+                    .select_related('category', 'course')
+                    .prefetch_related('attachments', 'reminders', 'resources', 'notes_set'))
         else:
             return Homework.objects.none()
 
@@ -75,7 +77,9 @@ class CourseGroupCourseHomeworkApiListView(HeliumCalendarItemAPIView, CreateMode
     def get_queryset(self):
         if self.has_request_user():
             user = self.request.user
-            return Homework.objects.for_user(user.pk).for_course(self.kwargs['course']).select_related('category', 'course').prefetch_related('attachments', 'reminders', 'resources', 'notes_set')
+            return (Homework.objects.for_user(user.pk).for_course(self.kwargs['course'])
+                    .select_related('category', 'course')
+                    .prefetch_related('attachments', 'reminders', 'resources', 'notes_set'))
         else:
             return Homework.objects.none()
 
@@ -191,7 +195,9 @@ class CourseGroupCourseHomeworkApiDetailView(RepeatingItemDetailMixin, Precondit
     def get_queryset(self):
         if self.has_request_user():
             user = self.request.user
-            return Homework.objects.for_user(user.pk).for_course(self.kwargs['course']).select_related('category', 'course').prefetch_related('attachments', 'reminders', 'resources', 'notes_set')
+            return (Homework.objects.for_user(user.pk).for_course(self.kwargs['course'])
+                    .select_related('category', 'course')
+                    .prefetch_related('attachments', 'reminders', 'resources', 'notes_set'))
         else:
             return Homework.objects.none()
 

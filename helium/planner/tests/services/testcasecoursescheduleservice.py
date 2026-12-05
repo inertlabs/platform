@@ -141,7 +141,8 @@ class TestCaseCourseScheduleService(TestCase):
 
         # THEN
         self.assertTrue(events)
-        self.assertEqual({event.url for event in events}, {f'{settings.PROJECT_APP_HOST}/classes/{course.pk}/schedule'})
+        self.assertEqual({event.url for event in events},
+                         {f'{settings.PROJECT_APP_HOST}/classes/{course.pk}/schedule'})
 
     def test_get_comments(self):
         # GIVEN
@@ -603,7 +604,8 @@ class TestCaseCourseScheduleService(TestCase):
         self.assertEqual({event.start.date() for event in events},
                          {datetime.date(2026, 3, 2), datetime.date(2026, 3, 4), datetime.date(2026, 3, 6)})
 
-    def test_course_schedule_to_recurrence_groups_exception_shares_utc_date_with_occurrence_in_positive_offset_tz(self):
+    def test_course_schedule_to_recurrence_groups_exception_shares_utc_date_with_occurrence_in_positive_offset_tz(
+            self):
         # GIVEN
         user = userhelper.given_a_user_exists(time_zone='Asia/Kolkata')
         course_group = coursegrouphelper.given_course_group_exists(user)

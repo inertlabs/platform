@@ -36,5 +36,3 @@ class TestCaseCategory(TestCase):
 
         # THEN
         category.full_clean()
-
-

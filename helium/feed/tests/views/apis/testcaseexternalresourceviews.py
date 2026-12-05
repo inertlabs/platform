@@ -48,7 +48,8 @@ class TestCaseExternalCalendarResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Los_Angeles')
         external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response = self.client.get(
@@ -103,8 +104,8 @@ class TestCaseExternalCalendarResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Los_Angeles')
         external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample_with_recurring.ics'),
-                                                    mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample_with_recurring.ics'), mock_urlopen)
 
         # WHEN
         response = self.client.get(
@@ -240,7 +241,8 @@ class TestCaseExternalCalendarResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response_db = self.client.get(
@@ -272,12 +274,13 @@ class TestCaseExternalCalendarResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response = self.client.get(
             reverse('feed_resource_externalcalendars_events', kwargs={'pk': external_calendar.pk}) +
-            f'?from=2017-01-01T08:00:00Z&to=2017-08-02T19:00:00Z')
+            '?from=2017-01-01T08:00:00Z&to=2017-08-02T19:00:00Z')
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -288,12 +291,13 @@ class TestCaseExternalCalendarResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response = self.client.get(
             reverse('feed_resource_externalcalendars_events', kwargs={'pk': external_calendar.pk}) +
-            f'?from=2020-03-28T18:00:00Z&to=2020-03-28T19:00:00Z')
+            '?from=2020-03-28T18:00:00Z&to=2020-03-28T19:00:00Z')
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -322,7 +326,8 @@ class TestCaseExternalCalendarResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response = self.client.get(
@@ -351,7 +356,8 @@ class TestCaseUserExternalCalendarAsEventsResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response = self.client.get(reverse('feed_externalcalendars_events'))
@@ -368,7 +374,8 @@ class TestCaseUserExternalCalendarAsEventsResourceViews(APITestCase):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         externalcalendarhelper.given_external_calendar_exists(user, title='Visible Calendar', shown_on_calendar=True)
         externalcalendarhelper.given_external_calendar_exists(user, title='Hidden Calendar', shown_on_calendar=False)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response = self.client.get(reverse('feed_externalcalendars_events') + '?shown_on_calendar=true')
@@ -383,7 +390,8 @@ class TestCaseUserExternalCalendarAsEventsResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response = self.client.get(
@@ -398,7 +406,8 @@ class TestCaseUserExternalCalendarAsEventsResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response = self.client.get(reverse('feed_externalcalendars_events') + '?search=test1')
@@ -431,7 +440,8 @@ class TestCaseUserExternalCalendarAsEventsResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Chicago')
         externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response = self.client.get(
@@ -447,7 +457,8 @@ class TestCaseUserExternalCalendarAsEventsResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Chicago')
         externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response = self.client.get(
@@ -463,7 +474,8 @@ class TestCaseUserExternalCalendarAsEventsResourceViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Chicago')
         externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response_date_only = self.client.get(

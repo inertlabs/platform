@@ -18,12 +18,14 @@ from helium.common.utils import datetimeutils
 from helium.planner.tests.helpers import (coursegrouphelper, coursehelper, eventhelper,
                                           homeworkhelper, reminderhelper)
 
+
 def _put_time_zone(client, time_zone):
     return client.put(
         reverse('auth_user_settings_detail'),
         json.dumps({'time_zone': time_zone}),
         content_type='application/json',
     )
+
 
 class TestCaseUserSettingsViews(APITestCase):
     def test_user_settings_login_required(self):
@@ -73,7 +75,8 @@ class TestCaseUserSettingsViews(APITestCase):
     def test_time_zone_change_rolls_back_when_rebase_fails(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Los_Angeles')
-        original_start = datetimeutils.local_midnight_as_utc(datetime.date(2025, 9, 4), ZoneInfo('America/Los_Angeles'))
+        original_start = datetimeutils.local_midnight_as_utc(datetime.date(2025, 9, 4),
+                                                             ZoneInfo('America/Los_Angeles'))
         event = eventhelper.given_event_exists(
             user,
             all_day=True,
@@ -376,7 +379,8 @@ class TestCaseUserSettingsViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         event.refresh_from_db()
         self.assertEqual(
-            event.start, datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 8), ZoneInfo('America/Los_Angeles'))
+            event.start, datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 8),
+                                                             ZoneInfo('America/Los_Angeles'))
         )
         self.assertEqual(
             event.end, datetimeutils.local_midnight_as_utc(datetime.date(2026, 5, 9), ZoneInfo('America/Los_Angeles'))
@@ -621,4 +625,3 @@ class TestCaseUserSettingsViews(APITestCase):
         self.assertEqual(responses[1].data,
                          {'prior_gpa': [{'message': 'Enter the GPA for your prior credits.',
                                          'code': 'prior_gpa_required'}]})
-

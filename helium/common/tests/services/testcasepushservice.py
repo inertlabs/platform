@@ -171,8 +171,10 @@ class TestCasePushService(TestCase):
         pushservice.send_notifications(['t1', 't2'], 'Subject', 'Message', {'id': 1})
 
         # THEN
-        mock_increment.assert_any_call('action.push.failed', value=1, extra_tags=['reason:unavailable', 'operation:notification'])
-        mock_increment.assert_any_call('action.push.failed', value=1, extra_tags=['reason:invalid_argument', 'operation:notification'])
+        mock_increment.assert_any_call('action.push.failed', value=1,
+                                       extra_tags=['reason:unavailable', 'operation:notification'])
+        mock_increment.assert_any_call('action.push.failed', value=1,
+                                       extra_tags=['reason:invalid_argument', 'operation:notification'])
 
     @mock.patch('helium.common.services.pushservice.metricutils.increment')
     @mock.patch('helium.common.services.pushservice.messaging.send_each_for_multicast')
@@ -184,7 +186,8 @@ class TestCasePushService(TestCase):
         pushservice.send_notifications(['t1'], 'Subject', 'Message', {'id': 1})
 
         # THEN
-        mock_increment.assert_any_call('action.push.failed', value=1, extra_tags=['reason:unknown', 'operation:notification'])
+        mock_increment.assert_any_call('action.push.failed', value=1,
+                                       extra_tags=['reason:unknown', 'operation:notification'])
 
 
 class TestCaseTokensFcmRejects(TestCase):

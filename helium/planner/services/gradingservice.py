@@ -12,7 +12,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import F, Count, Q, Case, When, Exists, OuterRef, FloatField, Value
 
 from helium.common import enums
-from helium.common.utils import commonutils, datetimeutils, gradeutils
+from helium.common.utils import commonutils, gradeutils
 from helium.planner.models import CourseGroup, Course, Category, Homework
 from helium.planner.services import recurrenceservice
 
@@ -60,7 +60,8 @@ def get_grade_data(user_id):
                          ),
                          annotated_num_homework_graded=Count(
                              'courses__homework',
-                             filter=Q(courses__homework__completed=True) & ~Q(courses__homework__current_grade=enums.UNGRADED),
+                             filter=(Q(courses__homework__completed=True)
+                                     & ~Q(courses__homework__current_grade=enums.UNGRADED)),
                              distinct=True
                          )
                      )
@@ -98,7 +99,8 @@ def get_grade_data(user_id):
                                        ),
                                        annotated_num_homework_graded=Count(
                                            'homework',
-                                           filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED),
+                                           filter=(Q(homework__completed=True)
+                                                   & ~Q(homework__current_grade=enums.UNGRADED)),
                                            distinct=True
                                        ),
                                        annotated_has_weighted_grading=Exists(
@@ -186,7 +188,8 @@ def get_grade_data(user_id):
 
             for category in course['categories']:
                 category['overall_grade'] = category['average_grade']
-                category['num_homework'] = category['annotated_num_homework'] + extra_occurrences['category'][category['id']]
+                category['num_homework'] = (category['annotated_num_homework']
+                                            + extra_occurrences['category'][category['id']])
                 category['num_homework_completed'] = category['annotated_num_homework_completed']
                 category['num_homework_graded'] = category['annotated_num_homework_graded']
                 # Remove the annotated_ prefixed keys
@@ -376,16 +379,17 @@ def recalculate_course_grade(course_id, grade_scale=None):
     # Also recalculate category weight breakdown
     category_totals = {}
     for category_id, grade, weight in (Homework.objects
-            .for_course(course_id)
-            .graded()
-            .values_list('category_id',
-                         'current_grade',
-                         'category__weight')):
+                                       .for_course(course_id)
+                                       .graded()
+                                       .values_list('category_id',
+                                                    'current_grade',
+                                                    'category__weight')):
         earned, possible = grade.split('/')
         earned = float(earned)
         possible = float(possible)
         if possible <= 0:
-            logger.warning(f'Skipping Homework in category {category_id} with non-positive denominator in current_grade')
+            logger.warning(f'Skipping Homework in category {category_id} with non-positive denominator '
+                           'in current_grade')
             continue
 
         if category_id not in category_totals:

@@ -191,7 +191,8 @@ def _record_bounce(
     if is_hard:
         logger.info(f"Hard bounce for {redact_email(email)} ({email_type}); adding to suppression list")
         add_to_ses_suppression_list(email)
-        metricutils.increment('ses.reputation.suppressed', extra_tags=[f'reason:hard_bounce', f'email_type:{email_type}'])
+        metricutils.increment('ses.reputation.suppressed',
+                              extra_tags=['reason:hard_bounce', f'email_type:{email_type}'])
     else:
         metricutils.increment('ses.reputation.soft_bounce', extra_tags=[f'email_type:{email_type}'])
 
@@ -225,7 +226,8 @@ def _record_complaint(
         )
         return
 
-    metricutils.increment('ses.reputation.complaint', extra_tags=[f'email_type:{email_type}', f'feedback:{feedback_type}'])
+    metricutils.increment('ses.reputation.complaint',
+                          extra_tags=[f'email_type:{email_type}', f'feedback:{feedback_type}'])
 
     if email_type in _NEVER_SUPPRESS_ON_COMPLAINT:
         logger.info(f"Complaint ({email_type}) for {redact_email(email)}; logged only, no suppression")
@@ -234,7 +236,7 @@ def _record_complaint(
     if email_type in _SUPPRESS_ON_FIRST_COMPLAINT:
         logger.info(f"Complaint ({email_type}) for {redact_email(email)}; suppressing immediately")
         add_to_ses_suppression_list(email, reason='COMPLAINT')
-        metricutils.increment('ses.reputation.suppressed', extra_tags=[f'reason:complaint', f'email_type:{email_type}'])
+        metricutils.increment('ses.reputation.suppressed', extra_tags=['reason:complaint', f'email_type:{email_type}'])
         return
 
     from django.conf import settings
@@ -248,7 +250,8 @@ def _record_complaint(
             f"threshold {threshold} reached, suppressing"
         )
         add_to_ses_suppression_list(email, reason='COMPLAINT')
-        metricutils.increment('ses.reputation.suppressed', extra_tags=[f'reason:complaint_threshold', f'email_type:{email_type}'])
+        metricutils.increment('ses.reputation.suppressed',
+                              extra_tags=['reason:complaint_threshold', f'email_type:{email_type}'])
 
 
 def _lookup_user(email: str):

@@ -8,7 +8,9 @@ from django.utils import timezone
 
 from helium.auth.tests.helpers import userhelper
 from helium.feed.services import feedservice
-from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper, eventhelper
+from helium.planner.tests.helpers import (
+    coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper, eventhelper
+)
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +19,7 @@ class TestCaseGetEventsLastModified(TestCase):
     def test_returns_max_timestamp(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        event1 = eventhelper.given_event_exists(user)
+        eventhelper.given_event_exists(user)
         event2 = eventhelper.given_event_exists(user)
         # Make event2 have a later updated_at
         event2.title = 'Updated'
