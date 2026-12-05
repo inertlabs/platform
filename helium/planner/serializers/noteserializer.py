@@ -1,13 +1,17 @@
 import math
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
+from django.utils import timezone
 from django.utils.translation import gettext
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
 from helium.common import errorcodes
 from helium.common.utils.validators import validate_quill_delta
 from helium.planner.models import Course, Event, Homework, Resource, Note
+from helium.planner.utils import homeworkutils
 from helium.planner.utils.quillutils import delta_size, ensure_quill_delta_terminated
 
 
@@ -147,9 +151,13 @@ class NoteSerializer(serializers.ModelSerializer):
 class NoteExtendedSerializer(NoteSerializer):
     linked_entity_type = serializers.ReadOnlyField()
     linked_entity_title = serializers.ReadOnlyField()
-    linked_entity_due = serializers.ReadOnlyField(
-        help_text="When the linked homework is due; null when the note isn't linked to homework, or the "
-                  'homework repeats (each occurrence has its own).')
+    linked_entity_due = serializers.SerializerMethodField(
+        help_text='When the linked homework is due: for homework that repeats, its first occurrence not yet overdue, '
+                  "or its last once every occurrence is; null when the note isn't linked to homework.")
+    linked_entity_repeats = serializers.ReadOnlyField(
+        help_text="Whether the linked homework or event repeats; null when the note isn't linked to either.")
+    linked_entity_all_day = serializers.ReadOnlyField(
+        help_text="Whether the linked homework is all day; null when the note isn't linked to homework.")
     linked_entity_completed = serializers.ReadOnlyField()
     course_color = serializers.ReadOnlyField()
     course_id = serializers.ReadOnlyField()
@@ -157,9 +165,18 @@ class NoteExtendedSerializer(NoteSerializer):
 
     class Meta(NoteSerializer.Meta):
         fields = NoteSerializer.Meta.fields + (
-            'linked_entity_type', 'linked_entity_title', 'linked_entity_due', 'linked_entity_completed',
-            'course_color', 'course_id', 'category_color'
+            'linked_entity_type', 'linked_entity_title', 'linked_entity_due', 'linked_entity_repeats',
+            'linked_entity_all_day', 'linked_entity_completed', 'course_color', 'course_id', 'category_color'
         )
+
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
+    def get_linked_entity_due(self, obj):
+        homework = obj.linked_entity
+        if not isinstance(homework, Homework):
+            return None
+        if not homework.recurrence_rule:
+            return homework.start
+        return homeworkutils.next_due_occurrence(homework, ZoneInfo(obj.user.settings.time_zone), timezone.now())
 
 
 class NoteListSerializer(NoteExtendedSerializer):

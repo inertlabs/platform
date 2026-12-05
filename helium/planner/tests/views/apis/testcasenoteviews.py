@@ -1,5 +1,7 @@
 import datetime
 import json
+from unittest import mock
+from zoneinfo import ZoneInfo
 
 from django.urls import reverse
 from rest_framework import status
@@ -400,11 +402,60 @@ class TestCaseNoteViews(APITestCase):
         self.assertEqual(response.data[0]['linked_entity_due'], homework.start)
         self.assertEqual(response.data[0]['linked_entity_completed'], True)
 
-    def test_get_note_due_null_for_repeating_homework(self):
+    def test_get_note_includes_homework_all_day(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
-        homework = homeworkhelper.given_homework_exists(course, recurrence_rule='FREQ=WEEKLY;COUNT=4')
+        all_day_note = notehelper.given_note_linked_to_homework(
+            user, homeworkhelper.given_homework_exists(course, all_day=True))
+        timed_note = notehelper.given_note_linked_to_homework(user, homeworkhelper.given_homework_exists(course))
+
+        # WHEN
+        response = self.client.get(reverse('planner_notes_list'))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        by_id = {note['id']: note for note in response.data}
+        self.assertEqual(by_id[all_day_note.pk]['linked_entity_all_day'], True)
+        self.assertEqual(by_id[timed_note.pk]['linked_entity_all_day'], False)
+
+    @mock.patch('django.utils.timezone.now')
+    def test_get_note_due_for_repeating_homework_is_first_occurrence_not_yet_overdue(self, mock_now):
+        mock_now.return_value = datetime.datetime(2030, 5, 13, 23, 0, tzinfo=datetime.timezone.utc)
+        for zone, expected in (('Europe/Amsterdam',
+                                datetime.datetime(2030, 5, 19, 22, 0, tzinfo=datetime.timezone.utc)),
+                               ('America/Los_Angeles',
+                                datetime.datetime(2030, 5, 13, 7, 0, tzinfo=datetime.timezone.utc))):
+            with self.subTest(zone=zone):
+                # GIVEN
+                user = userhelper.given_a_user_exists_and_is_authenticated(
+                    self.client, username=zone, email=f'{zone.replace("/", "")}@test.com', time_zone=zone)
+                course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+                first_day = datetime.datetime(2030, 5, 6, tzinfo=ZoneInfo(zone))
+                homework = homeworkhelper.given_homework_exists(course, all_day=True, start=first_day,
+                                                                end=first_day + datetime.timedelta(days=1),
+                                                                recurrence_rule='FREQ=WEEKLY;BYDAY=MO;COUNT=4')
+                notehelper.given_note_linked_to_homework(user, homework)
+
+                # WHEN
+                response = self.client.get(reverse('planner_notes_list'))
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(response.data[0]['linked_entity_due'], expected,
+                                 'May 13 has ended in Amsterdam, so it is overdue, but is still today in Los Angeles')
+                self.assertTrue(response.data[0]['linked_entity_repeats'])
+
+    @mock.patch('django.utils.timezone.now')
+    def test_get_note_due_for_repeating_homework_skips_an_excluded_occurrence(self, mock_now):
+        # GIVEN
+        mock_now.return_value = datetime.datetime(2030, 5, 8, 12, 0, tzinfo=datetime.timezone.utc)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homework = homeworkhelper.given_homework_exists(
+            course, start=datetime.datetime(2030, 5, 6, 15, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2030, 5, 6, 16, 0, tzinfo=datetime.timezone.utc),
+            recurrence_rule='FREQ=WEEKLY;BYDAY=MO;COUNT=4', exception_dates=['2030-05-13T15:00:00Z'])
         notehelper.given_note_linked_to_homework(user, homework)
 
         # WHEN
@@ -412,7 +463,44 @@ class TestCaseNoteViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIsNone(response.data[0]['linked_entity_due'], 'each occurrence has its own due date')
+        self.assertEqual(response.data[0]['linked_entity_due'],
+                         datetime.datetime(2030, 5, 20, 15, 0, tzinfo=datetime.timezone.utc))
+
+    def test_get_note_due_for_repeating_homework_is_last_occurrence_once_all_are_overdue(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homework = homeworkhelper.given_homework_exists(course, recurrence_rule='FREQ=WEEKLY;BYDAY=MO;COUNT=4')
+        notehelper.given_note_linked_to_homework(user, homework)
+
+        # WHEN
+        response = self.client.get(reverse('planner_notes_detail', kwargs={'pk': Note.objects.get().pk}))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['linked_entity_due'],
+                         datetime.datetime(2017, 5, 29, 16, 0, tzinfo=datetime.timezone.utc))
+
+    def test_get_note_repeats_for_each_link_type(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homework_note = notehelper.given_note_linked_to_homework(user, homeworkhelper.given_homework_exists(course))
+        event_note = notehelper.given_note_linked_to_event(user, eventhelper.given_event_exists(user))
+        repeating_event_note = notehelper.given_note_linked_to_event(user, eventhelper.given_weekly_event_exists(user))
+        resource = resourcehelper.given_resource_exists(resourcegrouphelper.given_resource_group_exists(user))
+        resource_note = notehelper.given_note_linked_to_resource(user, resource)
+        course_note = notehelper.given_note_linked_to_course(user, course)
+
+        # WHEN
+        response = self.client.get(reverse('planner_notes_list'))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        by_id = {note['id']: note for note in response.data}
+        self.assertEqual([by_id[note.pk]['linked_entity_repeats']
+                          for note in (homework_note, event_note, repeating_event_note, resource_note, course_note)],
+                         [False, False, True, None, None])
 
     def test_get_note_homework_fields_null_for_non_homework_link(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -421,6 +509,7 @@ class TestCaseNoteViews(APITestCase):
         response = self.client.get(reverse('planner_notes_list'))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsNone(response.data[0]['linked_entity_due'])
+        self.assertIsNone(response.data[0]['linked_entity_all_day'])
         self.assertIsNone(response.data[0]['linked_entity_completed'])
 
     def test_get_note_includes_link_info_with_resource(self):

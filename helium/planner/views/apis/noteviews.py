@@ -49,7 +49,7 @@ class NotesApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
 
     def get_queryset(self):
         if self.has_request_user():
-            queryset = self.request.user.notes.prefetch_related(
+            queryset = self.request.user.notes.select_related('user__settings').prefetch_related(
                 'homework__course',
                 'homework__category',
                 'events',
@@ -120,7 +120,7 @@ class NotesApiDetailView(PreconditionMixin, HeliumAPIView, RetrieveModelMixin, U
 
     def get_queryset(self):
         if self.has_request_user():
-            return self.request.user.notes.prefetch_related(
+            return self.request.user.notes.select_related('user__settings').prefetch_related(
                 'homework__course',
                 'homework__category',
                 'events',

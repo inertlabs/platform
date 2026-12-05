@@ -101,7 +101,7 @@ class TestCaseNote(TestCase):
         self.assertEqual(note.course_id, course.pk)
         self.assertEqual(note.course_color, '#cabdbf')
         self.assertIsNone(note.category_color)
-        self.assertIsNone(note.linked_entity_due)
+        self.assertIsNone(note.linked_entity_all_day)
         self.assertIsNone(note.linked_entity_completed)
         self.assertTrue(note.has_linked_entity())
 
