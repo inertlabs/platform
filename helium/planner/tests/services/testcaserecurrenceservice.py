@@ -30,8 +30,8 @@ class TestCaseRecurrenceService(TestCase):
 class TestCaseRecurrenceServiceOccurrenceReminders(TestCase):
     @mock.patch('helium.common.tasks.send_notifications')
     @mock.patch('django.utils.timezone.now')
-    def test_detaching_an_occurrence_whose_reminder_just_fired_does_not_send_it_again(self, mock_now,
-                                                                                      mock_send_notifications):
+    def test_detaching_an_occurrence_whose_reminder_just_fired_moves_it_without_sending_it_again(
+            self, mock_now, mock_send_notifications):
         for index, (zone, given_series) in enumerate(_zones_and_series()):
             with self.subTest(zone=zone, series=given_series.__name__):
                 # GIVEN
@@ -41,7 +41,7 @@ class TestCaseRecurrenceServiceOccurrenceReminders(TestCase):
                 mock_now.return_value = occurrence - datetime.timedelta(hours=1)
                 user = _given_user_with_push_token(index, zone)
                 series = given_series(user)
-                reminderhelper.given_reminder_exists(user, offset=15, **{_parent_field(series): series})
+                fired = reminderhelper.given_reminder_exists(user, offset=15, **{_parent_field(series): series})
                 mock_now.return_value = occurrence - datetime.timedelta(minutes=14)
                 reminderservice.process_push_reminders()
                 mock_now.return_value = occurrence - datetime.timedelta(minutes=10)
@@ -53,9 +53,11 @@ class TestCaseRecurrenceServiceOccurrenceReminders(TestCase):
 
                 # THEN
                 self.assertEqual(mock_send_notifications.call_count, 1)
-                clone = detached.reminders.get()
-                self.assertTrue(clone.sent)
-                self.assertTrue(clone.dismissed)
+                moved = detached.reminders.get()
+                self.assertEqual(moved.pk, fired.pk,
+                                 'the reminder that fired opens the occurrence it reminded of, now its own item')
+                self.assertTrue(moved.sent)
+                self.assertFalse(moved.dismissed, 'it stays in the notifications it was sent to')
 
     @mock.patch('django.utils.timezone.now')
     def test_moving_a_detached_occurrence_forward_rearms_its_already_fired_reminder(self, mock_now):

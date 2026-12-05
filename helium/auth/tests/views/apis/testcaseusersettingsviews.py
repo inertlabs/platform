@@ -153,7 +153,7 @@ class TestCaseUserSettingsViews(APITestCase):
         self.assertEqual(user.settings.default_reminder_type, enums.PUSH)
 
     @override_settings(DISABLE_PUSH=True)
-    def test_put_default_reminder_type_push_saved_as_email_when_push_disabled(self):
+    def test_put_default_reminder_type_push_stays_push_when_push_disabled(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
@@ -164,22 +164,39 @@ class TestCaseUserSettingsViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['default_reminder_type'], enums.EMAIL)
+        self.assertEqual(response.data['default_reminder_type'], enums.PUSH)
         user.settings.refresh_from_db()
+        self.assertEqual(user.settings.default_reminder_type, enums.PUSH)
+
+    @override_settings(DISABLE_PUSH=False)
+    def test_new_account_default_reminder_type_is_push_when_push_enabled(self):
+        # WHEN
+        user = userhelper.given_a_user_exists()
+
+        # THEN
+        self.assertEqual(user.settings.default_reminder_type, enums.PUSH)
+
+    @override_settings(DISABLE_PUSH=True)
+    def test_new_account_default_reminder_type_is_email_when_push_disabled(self):
+        # WHEN
+        user = userhelper.given_a_user_exists()
+
+        # THEN
         self.assertEqual(user.settings.default_reminder_type, enums.EMAIL)
 
     @override_settings(DISABLE_PUSH=True)
-    def test_get_default_reminder_type_push_returned_as_email_when_push_disabled(self):
+    def test_get_default_reminder_type_push_returned_as_push_when_push_disabled(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
-        self.assertEqual(user.settings.default_reminder_type, enums.PUSH)
+        user.settings.default_reminder_type = enums.PUSH
+        user.settings.save()
 
         # WHEN
         response = self.client.get(reverse('auth_user_detail'))
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['settings']['default_reminder_type'], enums.EMAIL)
+        self.assertEqual(response.data['settings']['default_reminder_type'], enums.PUSH)
 
     def test_put_regional_formats(self):
         # GIVEN

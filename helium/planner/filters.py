@@ -3,12 +3,10 @@ from zoneinfo import ZoneInfo
 
 import django_filters
 from django.db.models import Q
-from django.utils import timezone
 
-from helium.common.utils import datetimeutils
 from helium.common.utils.commonutils import split_csv
 from helium.planner.models import CourseGroup, Course, CourseSchedule, Event, Homework, Reminder, Category, Resource, ResourceGroup, Attachment, Note
-from helium.planner.services import recurrenceservice
+from helium.planner.utils import homeworkutils
 
 logger = logging.getLogger(__name__)
 
@@ -40,10 +38,11 @@ class HomeworkFilter(django_filters.FilterSet):
     )
     overdue = django_filters.BooleanFilter(
         method='filter_overdue',
-        help_text="`true` returns incomplete homework whose `start` is before today, in the user's time zone. "
-                  '`false` returns homework that is completed or whose `start` is today or later. A repeating '
-                  'homework is judged by each occurrence, so one with occurrences both before today and today or '
-                  'later matches both.',
+        help_text='`true` returns incomplete homework that is past due: a timed homework once its `end` has passed '
+                  "when it shows one (`show_end_time`), otherwise its `start`; an all-day homework once its last day "
+                  "has ended in the user's time zone. `false` returns homework that is completed or not yet past due. "
+                  'A repeating homework is judged by each occurrence, so one with occurrences both past due and not '
+                  'yet past due matches both; `overdue_occurrences` names its overdue ones.',
     )
 
     class Meta:
@@ -65,15 +64,7 @@ class HomeworkFilter(django_filters.FilterSet):
         return queryset.filter(course__course_group__shown_on_calendar=value)
 
     def filter_overdue(self, queryset, name, value):
-        tz = ZoneInfo(self.request.user.settings.time_zone)
-        start_of_today = datetimeutils.local_midnight_as_utc(timezone.now().astimezone(tz).date(), tz)
-        repeating_ids = recurrenceservice.series_ids_with_occurrence(queryset, tz, start_of_today, before=value)
-        if value:
-            return queryset.filter(Q(recurrence_rule__isnull=True, completed=False, start__lt=start_of_today) |
-                                   Q(pk__in=repeating_ids))
-        return queryset.filter(Q(completed=True) |
-                               Q(recurrence_rule__isnull=True, start__gte=start_of_today) |
-                               Q(pk__in=repeating_ids))
+        return homeworkutils.overdue(queryset, ZoneInfo(self.request.user.settings.time_zone), overdue=value)
 
 
 class CourseGroupFilter(django_filters.FilterSet):

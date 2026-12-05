@@ -120,8 +120,9 @@ def series_bounds_for_occurrence_move(source, occurrence_start, new_start, new_e
 def detach_occurrence(source, occurrence_start):
     """
     Make one occurrence of a repeating Event or Homework its own item, with the series' content and reminders, and
-    leave it out of the series. The series keeps its note and attachments, unless that was its last remaining
-    occurrence: they then move to the new item and the series is deleted.
+    leave it out of the series. Reminders that already fired for that occurrence move to the new item. The series
+    keeps its note and attachments, unless that was its last remaining occurrence: they then move to the new item
+    and the series is deleted.
 
     :return: The new item.
     :raises ValidationError: if ``source`` does not repeat, or ``occurrence_start`` is not one of its occurrences
@@ -138,8 +139,9 @@ def detach_occurrence(source, occurrence_start):
         detached = type(source).objects.create(start=start, end=end, **values)
         if isinstance(source, Homework):
             detached.resources.set(source.resources.all())
+        reminderservice.move_fired_reminders(source, start, detached)
         reminderservice.clone_reminders(source, detached)
-        detached.reminders.filter(start_of_range__lte=timezone.now()).update(sent=True, dismissed=True)
+        detached.reminders.filter(sent=False, start_of_range__lte=timezone.now()).update(sent=True, dismissed=True)
 
         _exclude(source, occurrence_start)
 
@@ -179,23 +181,18 @@ def exclude_occurrence(source, occurrence_start):
     return source
 
 
-def series_ids_with_occurrence(queryset, tz, boundary, before) -> list:
+def count_occurrences(items, tz) -> int:
     """
-    Return the ids of the repeating rows in ``queryset`` with an occurrence starting before ``boundary`` (``before``),
-    or on or after it (not ``before``). Exception dates are skipped.
+    Count the occurrences of Events or Homework: one each, or each occurrence of a repeating one, its exception dates
+    skipped.
+
+    :param items: The Events or Homework.
+    :param tz: A `tzinfo`, the user's time zone, to expand repeating ones in.
     """
-    series = queryset.filter(recurrence_rule__isnull=False).values(
-        'id', 'start', 'end', 'all_day', 'recurrence_rule', 'exception_dates')
-    matching = []
-    for row in series:
-        occurrences = datetimeutils.expand_recurrence(row['recurrence_rule'], row['start'], row['end'], tz,
-                                                      all_day=row['all_day'],
-                                                      exception_dates=row['exception_dates'],
-                                                      not_before=None if before else boundary)
-        first = next(occurrences, None)
-        if first is not None and (not before or first[0] < boundary):
-            matching.append(row['id'])
-    return matching
+    return sum(sum(1 for _ in datetimeutils.expand_recurrence(item.recurrence_rule, item.start, item.end, tz,
+                                                              all_day=item.all_day,
+                                                              exception_dates=item.exception_dates))
+               if item.recurrence_rule else 1 for item in items)
 
 
 def homework_series_occurrences(user_id, tz) -> list:

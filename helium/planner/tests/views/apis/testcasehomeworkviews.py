@@ -916,12 +916,12 @@ class TestCaseHomeworkViews(APITestCase):
         self.assertEqual(len(response.data), 0)
 
     @mock.patch('django.utils.timezone.now')
-    def test_filter_overdue_is_day_based_in_the_users_time_zone(self, mock_now):
+    def test_filter_overdue_once_due_in_the_users_time_zone(self, mock_now):
         for index, zone in enumerate(('Europe/Amsterdam', 'America/Los_Angeles')):
             with self.subTest(zone=zone):
                 # GIVEN
                 tz = ZoneInfo(zone)
-                mock_now.return_value = datetime.datetime(2026, 3, 10, 9, tzinfo=tz)
+                mock_now.return_value = datetime.datetime(2026, 3, 10, 16, tzinfo=tz)
                 user = userhelper.given_a_user_exists_and_is_authenticated(self.client, username=f'user{index}',
                                                                            email=f'user{index}@test.com',
                                                                            time_zone=zone)
@@ -930,10 +930,10 @@ class TestCaseHomeworkViews(APITestCase):
                                                      datetime.datetime(2026, 3, 9, 23, 59, tzinfo=tz))
                 homeworkhelper.given_homework_due_at(course, 'due yesterday, all day',
                                                      datetime.datetime(2026, 3, 9, tzinfo=tz), all_day=True)
-                homeworkhelper.given_homework_due_at(course, 'completed yesterday',
-                                                     datetime.datetime(2026, 3, 9, 12, tzinfo=tz), completed=True)
-                homeworkhelper.given_homework_due_at(course, 'due at midnight',
-                                                     datetime.datetime(2026, 3, 10, tzinfo=tz))
+                homeworkhelper.given_homework_due_at(course, 'due earlier today',
+                                                     datetime.datetime(2026, 3, 10, 14, tzinfo=tz))
+                homeworkhelper.given_homework_due_at(course, 'completed earlier today',
+                                                     datetime.datetime(2026, 3, 10, 14, tzinfo=tz), completed=True)
                 homeworkhelper.given_homework_due_at(course, 'due today, all day',
                                                      datetime.datetime(2026, 3, 10, tzinfo=tz), all_day=True)
                 homeworkhelper.given_homework_due_at(course, 'due later today',
@@ -945,9 +945,88 @@ class TestCaseHomeworkViews(APITestCase):
 
                 # THEN
                 self.assertEqual(sorted(homework['title'] for homework in overdue.data),
-                                 ['due yesterday', 'due yesterday, all day'])
+                                 ['due earlier today', 'due yesterday', 'due yesterday, all day'])
                 self.assertEqual(sorted(homework['title'] for homework in not_overdue.data),
-                                 ['completed yesterday', 'due at midnight', 'due later today', 'due today, all day'])
+                                 ['completed earlier today', 'due later today', 'due today, all day'])
+
+    @mock.patch('django.utils.timezone.now')
+    def test_filter_overdue_once_its_end_passes_when_it_shows_one(self, mock_now):
+        # GIVEN
+        tz = ZoneInfo('Europe/Amsterdam')
+        mock_now.return_value = datetime.datetime(2026, 3, 10, 14, tzinfo=tz)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homeworkhelper.given_homework_exists(course, title='ends later today', show_end_time=True,
+                                             start=datetime.datetime(2026, 3, 10, 13, tzinfo=tz),
+                                             end=datetime.datetime(2026, 3, 10, 14, 30, tzinfo=tz))
+        homeworkhelper.given_homework_exists(course, title='ended earlier today', show_end_time=True,
+                                             start=datetime.datetime(2026, 3, 10, 12, tzinfo=tz),
+                                             end=datetime.datetime(2026, 3, 10, 13, 30, tzinfo=tz))
+        homeworkhelper.given_homework_exists(course, title='hidden end later today', show_end_time=False,
+                                             start=datetime.datetime(2026, 3, 10, 13, tzinfo=tz),
+                                             end=datetime.datetime(2026, 3, 10, 14, 30, tzinfo=tz))
+
+        # WHEN
+        overdue = self.client.get(reverse('planner_homework_list') + '?overdue=true')
+        not_overdue = self.client.get(reverse('planner_homework_list') + '?overdue=false')
+
+        # THEN
+        self.assertEqual(sorted(homework['title'] for homework in overdue.data),
+                         ['ended earlier today', 'hidden end later today'])
+        self.assertEqual([homework['title'] for homework in not_overdue.data], ['ends later today'])
+
+    @mock.patch('django.utils.timezone.now')
+    def test_filter_overdue_names_the_overdue_occurrences(self, mock_now):
+        # GIVEN
+        tz = ZoneInfo('Europe/Amsterdam')
+        mock_now.return_value = datetime.datetime(2026, 3, 10, 14, tzinfo=tz)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homeworkhelper.given_homework_exists(course, title='repeating', show_end_time=True,
+                                             start=datetime.datetime(2026, 3, 8, 13, tzinfo=tz),
+                                             end=datetime.datetime(2026, 3, 8, 14, 30, tzinfo=tz),
+                                             recurrence_rule='FREQ=DAILY;COUNT=4',
+                                             exception_dates=['2026-03-08T12:00:00Z'])
+        homeworkhelper.given_homework_due_at(course, 'one-time', datetime.datetime(2026, 3, 9, 13, tzinfo=tz))
+
+        # WHEN
+        overdue = self.client.get(reverse('planner_homework_list') + '?overdue=true')
+        unfiltered = self.client.get(reverse('planner_homework_list'))
+
+        # THEN
+        self.assertEqual({homework['title']: homework['overdue_occurrences'] for homework in overdue.data},
+                         {'repeating': ['2026-03-09T12:00:00Z'], 'one-time': ['2026-03-09T12:00:00Z']},
+                         "the 8th is an exception and today's ends at 2:30 PM")
+        self.assertEqual([homework['overdue_occurrences'] for homework in unfiltered.data], [None, None])
+
+    @mock.patch('django.utils.timezone.now')
+    def test_filter_overdue_counts_an_all_day_homework_once_its_last_day_ends(self, mock_now):
+        # GIVEN
+        tz = ZoneInfo('Europe/Amsterdam')
+        mock_now.return_value = datetime.datetime(2026, 3, 10, 0, 30, tzinfo=tz)
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homeworkhelper.given_homework_due_at(course, 'due yesterday, all day', datetime.datetime(2026, 3, 9, tzinfo=tz),
+                                             all_day=True)
+        homeworkhelper.given_homework_exists(course, title='through today, all day',
+                                             start=datetime.datetime(2026, 3, 9, tzinfo=tz),
+                                             end=datetime.datetime(2026, 3, 11, tzinfo=tz), all_day=True)
+        homeworkhelper.given_homework_exists(course, title='yesterday with no length, all day',
+                                             start=datetime.datetime(2026, 3, 9, tzinfo=tz),
+                                             end=datetime.datetime(2026, 3, 9, tzinfo=tz), all_day=True)
+        homeworkhelper.given_homework_exists(course, title='today with no length, all day',
+                                             start=datetime.datetime(2026, 3, 10, tzinfo=tz),
+                                             end=datetime.datetime(2026, 3, 10, tzinfo=tz), all_day=True)
+
+        # WHEN
+        overdue = self.client.get(reverse('planner_homework_list') + '?overdue=true')
+        not_overdue = self.client.get(reverse('planner_homework_list') + '?overdue=false')
+
+        # THEN
+        self.assertEqual(sorted(homework['title'] for homework in overdue.data),
+                         ['due yesterday, all day', 'yesterday with no length, all day'])
+        self.assertEqual(sorted(homework['title'] for homework in not_overdue.data),
+                         ['through today, all day', 'today with no length, all day'])
 
     @mock.patch('django.utils.timezone.now')
     def test_filter_overdue_on_the_day_daylight_saving_time_ends(self, mock_now):
@@ -956,40 +1035,45 @@ class TestCaseHomeworkViews(APITestCase):
         mock_now.return_value = datetime.datetime(2026, 10, 25, 23, 30, tzinfo=tz)
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
         course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
-        homeworkhelper.given_homework_due_at(course, 'due before midnight',
-                                             datetime.datetime(2026, 10, 24, 23, 30, tzinfo=tz))
-        homeworkhelper.given_homework_due_at(course, 'due after midnight',
-                                             datetime.datetime(2026, 10, 25, 0, 30, tzinfo=tz))
+        homeworkhelper.given_homework_exists(course, title='due on the long day, all day',
+                                             start=datetime.datetime(2026, 10, 25, tzinfo=tz),
+                                             end=datetime.datetime(2026, 10, 26, tzinfo=tz), all_day=True)
+        homeworkhelper.given_homework_due_at(course, 'due before now', datetime.datetime(2026, 10, 25, 23, tzinfo=tz))
 
         # WHEN
         overdue = self.client.get(reverse('planner_homework_list') + '?overdue=true')
         not_overdue = self.client.get(reverse('planner_homework_list') + '?overdue=false')
 
         # THEN
-        self.assertEqual([homework['title'] for homework in overdue.data], ['due before midnight'])
-        self.assertEqual([homework['title'] for homework in not_overdue.data], ['due after midnight'])
+        self.assertEqual([homework['title'] for homework in overdue.data], ['due before now'])
+        self.assertEqual([homework['title'] for homework in not_overdue.data], ['due on the long day, all day'],
+                         '25 hours after its start, the day the clocks go back is not over yet')
 
     @mock.patch('django.utils.timezone.now')
     def test_filter_overdue_judges_a_repeating_homework_by_each_occurrence(self, mock_now):
         # GIVEN
         tz = ZoneInfo('Europe/Amsterdam')
-        mock_now.return_value = datetime.datetime(2026, 3, 10, 9, tzinfo=tz)
+        mock_now.return_value = datetime.datetime(2026, 3, 10, 19, tzinfo=tz)
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
         course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
-        homeworkhelper.given_homework_due_at(course, 'before and after today',
+        homeworkhelper.given_homework_due_at(course, 'past due and not yet',
                                              datetime.datetime(2026, 3, 8, 18, tzinfo=tz),
                                              recurrence_rule='FREQ=DAILY;COUNT=5')
-        homeworkhelper.given_homework_due_at(course, 'ended before today', datetime.datetime(2026, 3, 1, 18, tzinfo=tz),
+        homeworkhelper.given_homework_due_at(course, 'ended earlier today',
+                                             datetime.datetime(2026, 3, 8, 18, tzinfo=tz),
                                              recurrence_rule='FREQ=DAILY;COUNT=3')
         homeworkhelper.given_homework_due_at(course, 'past occurrences excepted',
-                                             datetime.datetime(2026, 3, 8, 18, tzinfo=tz),
-                                             recurrence_rule='FREQ=DAILY;COUNT=4',
-                                             exception_dates=['2026-03-08T17:00:00Z', '2026-03-09T17:00:00Z'])
+                                             datetime.datetime(2026, 3, 9, 18, tzinfo=tz),
+                                             recurrence_rule='FREQ=DAILY;COUNT=3',
+                                             exception_dates=['2026-03-09T17:00:00Z', '2026-03-10T17:00:00Z'])
         homeworkhelper.given_homework_due_at(course, 'every occurrence excepted',
                                              datetime.datetime(2026, 3, 8, 18, tzinfo=tz),
                                              recurrence_rule='FREQ=DAILY;COUNT=1',
                                              exception_dates=['2026-03-08T17:00:00Z'])
-        homeworkhelper.given_homework_due_at(course, 'starts today', datetime.datetime(2026, 3, 10, 18, tzinfo=tz),
+        homeworkhelper.given_homework_due_at(course, 'all day, through today', datetime.datetime(2026, 3, 9, tzinfo=tz),
+                                             all_day=True, recurrence_rule='FREQ=DAILY;COUNT=2')
+        homeworkhelper.given_homework_due_at(course, 'starts later today',
+                                             datetime.datetime(2026, 3, 10, 20, tzinfo=tz),
                                              recurrence_rule='FREQ=DAILY;COUNT=2')
 
         # WHEN
@@ -998,9 +1082,10 @@ class TestCaseHomeworkViews(APITestCase):
 
         # THEN
         self.assertEqual(sorted(homework['title'] for homework in overdue.data),
-                         ['before and after today', 'ended before today'])
+                         ['all day, through today', 'ended earlier today', 'past due and not yet'])
         self.assertEqual(sorted(homework['title'] for homework in not_overdue.data),
-                         ['before and after today', 'past occurrences excepted', 'starts today'])
+                         ['all day, through today', 'past due and not yet', 'past occurrences excepted',
+                          'starts later today'])
 
     def test_updated_at_filter(self):
         # GIVEN

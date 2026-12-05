@@ -2,6 +2,7 @@ import datetime
 import logging
 import os
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.core.cache import cache
@@ -402,6 +403,29 @@ class TestCaseCalendarToEvents(TestCase):
 
     def tearDown(self):
         cache.clear()
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
+    def test_repeating_event_is_returned_only_when_an_occurrence_is_in_the_window(self, mock_urlopen):
+        for zone_name in ('Europe/Amsterdam', 'America/Los_Angeles'):
+            with self.subTest(zone=zone_name):
+                # GIVEN
+                user = userhelper.given_a_user_exists(username=f'user_{zone_name}', email=f'{zone_name}@test.com',
+                                                      time_zone=zone_name)
+                external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
+                externalcalendarfetchhelper.given_urlopen_mock_from_file(
+                    os.path.join('resources', 'sample_with_ended_series.ics'), mock_urlopen)
+                _from = datetime.datetime(2017, 5, 29, tzinfo=ZoneInfo(zone_name))
+                to = datetime.datetime(2017, 5, 30, tzinfo=ZoneInfo(zone_name))
+
+                # WHEN
+                parsed = icalexternalcalendarservice.calendar_to_events(external_calendar, _from, to)
+                cached = icalexternalcalendarservice.calendar_to_events(external_calendar, _from, to)
+
+                # THEN
+                self.assertEqual([event.title for event in parsed], ['Ongoing Series'],
+                                 'the ended series has no occurrence in the window')
+                self.assertEqual([event.title for event in cached], ['Ongoing Series'],
+                                 'the cached events filter the same way')
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
     def test_calendar_to_events_returns_events(self, mock_urlopen):

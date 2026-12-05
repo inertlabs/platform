@@ -131,6 +131,10 @@ class HeliumCalendarItemAPIView(HeliumAPIView, ListModelMixin):
             _from = _parse_date_param_to_utc(_from, user_tz_name)
             to = _parse_date_param_to_utc(to, user_tz_name)
             queryset = queryset.filter(self.date_range_filter(_from, to))
+            tz = ZoneInfo(user_tz_name)
+            queryset = queryset.exclude(pk__in=[
+                item.pk for item in queryset.filter(recurrence_rule__isnull=False)
+                if not datetimeutils.event_in_range(item, _from, to, tz)])
 
         for backend in list(self.filter_backends):
             queryset = backend().filter_queryset(self.request, queryset, self)

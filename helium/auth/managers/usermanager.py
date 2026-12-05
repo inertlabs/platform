@@ -69,13 +69,14 @@ class UserQuerySet(models.query.QuerySet):
 
 class UserManager(BaseUserManager):
     @staticmethod
-    def create_references(user):
+    def create_references(user, default_reminder_type):
         """
         Create necessary one-to-one references to settings models for a user.
 
         :param user: the user to create the dependencies for
+        :param default_reminder_type: the reminder type the user's new reminders start on
         """
-        UserSettings.objects.create(user=user)
+        UserSettings.objects.create(user=user, default_reminder_type=default_reminder_type)
 
     def create_user(self, username, email, password=None):  # pragma: no cover
         """

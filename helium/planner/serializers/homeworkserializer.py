@@ -1,7 +1,11 @@
 import logging
+from zoneinfo import ZoneInfo
 
+from django import forms
 from django.db import models as django_models
+from django.utils import timezone
 from django.utils.translation import gettext
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from helium.common import enums, errorcodes
@@ -14,6 +18,7 @@ from helium.planner.serializers.attachmentserializer import AttachmentSerializer
 from helium.planner.serializers.reminderserializer import ReminderSerializer
 from helium.planner.services import recurrenceservice
 from helium.planner.tasks import recalculate_category_grade
+from helium.planner.utils import homeworkutils
 
 logger = logging.getLogger(__name__)
 
@@ -143,3 +148,21 @@ class HomeworkSerializer(serializers.ModelSerializer):
 class HomeworkExtendedSerializer(HomeworkSerializer):
     attachments = AttachmentSerializer(many=True)
     reminders = ReminderSerializer(many=True)
+
+    overdue_occurrences = serializers.SerializerMethodField(
+        help_text='With the `overdue=true` filter, the starts of the occurrences that are overdue (a one-time '
+                  'homework\'s own `start`); otherwise null.')
+
+    class Meta(HomeworkSerializer.Meta):
+        fields = HomeworkSerializer.Meta.fields + ('overdue_occurrences',)
+        read_only_fields = HomeworkSerializer.Meta.read_only_fields + ('overdue_occurrences',)
+
+    @extend_schema_field(serializers.ListField(child=serializers.DateTimeField(), allow_null=True))
+    def get_overdue_occurrences(self, obj):
+        request = self.context.get('request')
+        if request is None or not forms.NullBooleanField().to_python(request.query_params.get('overdue')):
+            return None
+        homework = {field: getattr(obj, field) for field in homeworkutils.OVERDUE_FIELDS}
+        overdue, _ = homeworkutils.split_occurrences_by_overdue(homework, ZoneInfo(request.user.settings.time_zone),
+                                                               timezone.now())
+        return [serializers.DateTimeField().to_representation(start) for start in overdue]

@@ -110,6 +110,7 @@ def record_fetch_success(external_calendar):
 def _get_events_from_cache(external_calendar, cached_value, _from=None, to=None):
     events = []
     invalid_data = False
+    time_zone = ZoneInfo(external_calendar.user.settings.time_zone)
 
     try:
         for event_data in json.loads(cached_value):
@@ -129,7 +130,7 @@ def _get_events_from_cache(external_calendar, cached_value, _from=None, to=None)
                           recurrence_rule=event_data.get('recurrence_rule'),
                           exception_dates=event_data.get('exception_dates'))
 
-            if datetimeutils.event_in_range(event, _from, to):
+            if datetimeutils.event_in_range(event, _from, to, time_zone):
                 events.append(event)
     except (json.JSONDecodeError, KeyError, TypeError):
         invalid_data = True
@@ -169,7 +170,7 @@ def _create_events_from_calendar(external_calendar, calendar, _from=None, to=Non
 
         events.append(event)
 
-        if datetimeutils.event_in_range(event, _from, to):
+        if datetimeutils.event_in_range(event, _from, to, time_zone):
             events_filtered.append(event)
 
         # RDATE: emit one standalone Event per extra occurrence, mirroring the

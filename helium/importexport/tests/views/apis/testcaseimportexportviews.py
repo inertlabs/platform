@@ -242,7 +242,7 @@ class TestCaseImportExportViews(APITestCase):
 
     @override_settings(DISABLE_PUSH=True)
     @mock.patch('helium.feed.services.icalexternalcalendarservice.validate_url')
-    def test_import_push_reminders_saved_as_email_when_push_disabled(self, mock_validate_url):
+    def test_import_push_reminders_stay_push_when_push_disabled(self, mock_validate_url):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
@@ -253,7 +253,7 @@ class TestCaseImportExportViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(Reminder.objects.for_user(user.pk).count(), 2)
-        self.assertFalse(Reminder.objects.for_user(user.pk).with_type(enums.PUSH).exists())
+        self.assertEqual(Reminder.objects.for_user(user.pk).with_type(enums.PUSH).count(), 2)
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.validate_url')
     def test_import_success_from_zip(self, mock_validate_url):
@@ -577,6 +577,23 @@ class TestCaseImportExportViews(APITestCase):
                 'user': user.pk,
             },
         )
+
+    def test_import_counts_each_occurrence_of_a_repeating_event_and_homework(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        eventhelper.given_event_exists(user, recurrence_rule='FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=6',
+                                       exception_dates=['2017-05-10T12:00:00Z'])
+        homeworkhelper.given_homework_exists(course, recurrence_rule='FREQ=DAILY;COUNT=4')
+        export_data = importexporthelper.get_export_data(self)
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, export_data, filename='_occurrence_counts.json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['events'], 5, 'each occurrence counts, the skipped one excepted')
+        self.assertEqual(response.data['homework'], 4, 'each occurrence counts')
 
     def test_import_drops_recurrence_rule_sfcalendar_cannot_expand_instead_of_failing(self):
         # GIVEN

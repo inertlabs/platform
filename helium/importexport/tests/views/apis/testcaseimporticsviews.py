@@ -154,7 +154,7 @@ class TestCaseImportICSViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(1, response.data['homework'])
+        self.assertEqual(4, response.data['homework'], 'each occurrence counts')
         homework = Homework.objects.get(course=course)
         self.assertEqual((homework.title, homework.recurrence_rule), ('Weekly Quiz', 'FREQ=WEEKLY;COUNT=4;BYDAY=TU'))
         self.assertEqual([datetime.date(2017, 1, 10), datetime.date(2017, 1, 17),
@@ -172,7 +172,7 @@ class TestCaseImportICSViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(1, response.data['homework'])
+        self.assertEqual(4, response.data['homework'], 'each occurrence counts')
         uncategorized = Category.objects.get(course=course, title='Uncategorized')
         homework = Homework.objects.for_user(user.pk)
         self.assertTrue(all(h.category_id == uncategorized.pk for h in homework))
@@ -188,7 +188,7 @@ class TestCaseImportICSViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(1, response.data['events'])
+        self.assertEqual(4, response.data['events'], 'each occurrence counts')
         event = Event.objects.for_user(user.pk).get()
         self.assertIsNotNone(event.recurrence_rule)
         self.assertIn('FREQ=WEEKLY', event.recurrence_rule)
@@ -315,7 +315,7 @@ class TestCaseImportICSViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        self.assertEqual(response.data['homework'], 1)
+        self.assertEqual(response.data['homework'], 3, 'each occurrence counts, skipped ones excepted')
         homework = Homework.objects.get(course=course)
         self.assertEqual([datetime.datetime.fromisoformat(iso) for iso in homework.exception_dates],
                          [datetime.datetime(2017, 1, 17, 14, tzinfo=datetime.timezone.utc)])
@@ -333,7 +333,7 @@ class TestCaseImportICSViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        self.assertEqual(response.data['homework'], 1)
+        self.assertEqual(response.data['homework'], 17, 'each occurrence through the class last day counts')
         homework = Homework.objects.get(course=course)
         self.assertEqual(homework.recurrence_rule, 'FREQ=WEEKLY;BYDAY=TU;UNTIL=20170509T065959Z')
         starts = [start for start, _ in homework.occurrences()]
@@ -350,7 +350,7 @@ class TestCaseImportICSViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        self.assertEqual(response.data['homework'], 2)
+        self.assertEqual(response.data['homework'], 3, 'each occurrence, and the standalone extra, counts')
         extra = Homework.objects.get(course=course, start=datetime.datetime(2017, 3, 1, 14, tzinfo=datetime.timezone.utc))
         self.assertIsNone(extra.recurrence_rule)
         series = Homework.objects.get(course=course, recurrence_rule__isnull=False)

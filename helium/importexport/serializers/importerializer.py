@@ -70,9 +70,9 @@ class ImportSerializer(serializers.Serializer):
 
     resources = serializers.IntegerField()
 
-    events = serializers.IntegerField()
+    events = serializers.IntegerField(help_text='Events imported, counting each occurrence of a repeating one.')
 
-    homework = serializers.IntegerField()
+    homework = serializers.IntegerField(help_text='Homework imported, counting each occurrence of a repeating one.')
 
     reminders = serializers.IntegerField()
 

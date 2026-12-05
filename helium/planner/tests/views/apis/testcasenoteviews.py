@@ -399,6 +399,20 @@ class TestCaseNoteViews(APITestCase):
         self.assertEqual(response.data[0]['linked_entity_due'], homework.start)
         self.assertEqual(response.data[0]['linked_entity_completed'], True)
 
+    def test_get_note_due_null_for_repeating_homework(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homework = homeworkhelper.given_homework_exists(course, recurrence_rule='FREQ=WEEKLY;COUNT=4')
+        notehelper.given_note_linked_to_homework(user, homework)
+
+        # WHEN
+        response = self.client.get(reverse('planner_notes_list'))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data[0]['linked_entity_due'], 'each occurrence has its own due date')
+
     def test_get_note_homework_fields_null_for_non_homework_link(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         event = eventhelper.given_event_exists(user)
