@@ -13,7 +13,9 @@ from helium.common import enums
 from helium.planner.models import Course, CourseSchedule, Reminder
 from helium.planner.services import reminderservice
 from helium.planner.tasks import adjust_reminder_times, email_reminders
-from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper, eventhelper, reminderhelper
+from helium.planner.tests.helpers import (
+    coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper, eventhelper, reminderhelper
+)
 
 
 class TestCaseReminderService(TestCase):
@@ -24,10 +26,12 @@ class TestCaseReminderService(TestCase):
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
         homework = homeworkhelper.given_homework_exists(course,
-                                                        start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
+                                                        start=timezone.now() + datetime.timedelta(
+                                                            minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
                                                         end=timezone.now() + datetime.timedelta(minutes=10))
         event1 = eventhelper.given_event_exists(user,
-                                                start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
+                                                start=timezone.now() + datetime.timedelta(
+                                                    minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
                                                 end=timezone.now() + datetime.timedelta(minutes=10))
         event2 = eventhelper.given_event_exists(user,
                                                 start=datetime.datetime.now().replace(
@@ -75,10 +79,12 @@ class TestCaseReminderService(TestCase):
                                                           fri_start_time=datetime.time(10, 0, 0),
                                                           sat_start_time=datetime.time(10, 0, 0))
         homework = homeworkhelper.given_homework_exists(course,
-                                                        start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
+                                                        start=timezone.now() + datetime.timedelta(
+                                                            minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
                                                         end=timezone.now() + datetime.timedelta(minutes=10))
         event1 = eventhelper.given_event_exists(user,
-                                                start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
+                                                start=timezone.now() + datetime.timedelta(
+                                                    minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
                                                 end=timezone.now() + datetime.timedelta(minutes=10))
         event2 = eventhelper.given_event_exists(user,
                                                 start=datetime.datetime.now().replace(
@@ -123,7 +129,8 @@ class TestCaseReminderService(TestCase):
         # GIVEN
         user = userhelper.given_an_inactive_user_exists()
         event = eventhelper.given_event_exists(user,
-                                               start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
+                                               start=timezone.now() + datetime.timedelta(
+                                                   minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
                                                end=timezone.now() + datetime.timedelta(minutes=10))
         reminder = reminderhelper.given_reminder_exists(user, type=enums.EMAIL, event=event)
 
@@ -180,7 +187,8 @@ class TestCaseReminderService(TestCase):
         user = userhelper.given_a_user_exists()
         # No push tokens created for user
         event = eventhelper.given_event_exists(user,
-                                               start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
+                                               start=timezone.now() + datetime.timedelta(
+                                                   minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
                                                end=timezone.now() + datetime.timedelta(minutes=10))
         reminder = reminderhelper.given_reminder_exists(user, type=enums.PUSH, event=event)
 
@@ -199,7 +207,8 @@ class TestCaseReminderService(TestCase):
         user = userhelper.given_a_user_exists()
         userhelper.given_user_push_token_exists(user)
         event = eventhelper.given_event_exists(user,
-                                               start=timezone.now() + datetime.timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
+                                               start=timezone.now() + datetime.timedelta(
+                                                   minutes=settings.REMINDER_SEND_WINDOW_MINUTES),
                                                end=timezone.now() + datetime.timedelta(minutes=10))
         reminder = reminderhelper.given_reminder_exists(user, type=enums.PUSH, event=event)
 
@@ -916,7 +925,7 @@ class TestCaseReminderService(TestCase):
 
     @mock.patch('django.utils.timezone.now')
     def test_heal_orphaned_repeating_reminders_considers_series_whose_course_has_not_ended_everywhere(self,
-                                                                                                    mock_now):
+                                                                                                      mock_now):
         # GIVEN
         mock_now.return_value = datetime.datetime(2026, 9, 24, 6, 0, 0, tzinfo=datetime.timezone.utc)
         ahead = userhelper.given_a_user_exists(username='ahead', email='ahead@test.com',
@@ -1271,7 +1280,7 @@ class TestCaseRecurringEventReminderService(TestCase):
     @mock.patch('helium.common.tasks.send_notifications')
     @mock.patch('django.utils.timezone.now')
     def test_heal_rearms_an_event_series_whose_reminder_missed_its_send_window(self, mock_now,
-                                                                              mock_send_notifications):
+                                                                               mock_send_notifications):
         for index, zone in enumerate(('Europe/Amsterdam', 'America/Los_Angeles')):
             with self.subTest(zone=zone):
                 # GIVEN
@@ -1377,7 +1386,7 @@ class TestCaseRecurringHomeworkReminderService(TestCase):
     @mock.patch('helium.common.tasks.send_notifications')
     @mock.patch('django.utils.timezone.now')
     def test_heal_rearms_a_homework_series_whose_reminder_missed_its_send_window(self, mock_now,
-                                                                              mock_send_notifications):
+                                                                                 mock_send_notifications):
         for index, zone in enumerate(('Europe/Amsterdam', 'America/Los_Angeles')):
             with self.subTest(zone=zone):
                 # GIVEN

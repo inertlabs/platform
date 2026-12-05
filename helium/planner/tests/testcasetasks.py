@@ -550,7 +550,7 @@ class TestCasePlannerTasks(TestCase):
             user, start=timezone.now() + datetime.timedelta(days=1),
             end=timezone.now() + datetime.timedelta(days=1, hours=1))
         reminder = reminderhelper.given_reminder_exists(user, event=event, offset=1, sent=True,
-                                                         dismissed=True)
+                                                        dismissed=True)
         new_start = timezone.now() + datetime.timedelta(minutes=3)
         Event.objects.filter(pk=event.pk).update(
             start=new_start, end=new_start + datetime.timedelta(minutes=30))
@@ -571,7 +571,7 @@ class TestCasePlannerTasks(TestCase):
             user, start=timezone.now() + datetime.timedelta(days=1),
             end=timezone.now() + datetime.timedelta(days=1, hours=1))
         reminder = reminderhelper.given_reminder_exists(user, event=event, offset=1, sent=True,
-                                                         dismissed=True)
+                                                        dismissed=True)
         new_start = timezone.now() - datetime.timedelta(days=2)
         Event.objects.filter(pk=event.pk).update(
             start=new_start, end=new_start + datetime.timedelta(minutes=30))

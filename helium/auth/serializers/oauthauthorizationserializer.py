@@ -13,8 +13,8 @@ class OAuthScopeSerializer(serializers.Serializer):
     description = serializers.CharField(help_text='What the scope allows, shown to the user.')
 
     required = serializers.BooleanField(
-        help_text='Whether granting the scope is required. The User chooses whether to grant one that isn\'t; offer it '
-                  'unselected.')
+        help_text='Whether granting the scope is required. The User chooses whether to grant one that isn\'t; '
+                  'offer it unselected.')
 
 
 class OAuthAuthorizationSerializer(serializers.Serializer):
@@ -41,4 +41,5 @@ class OAuthDecisionSerializer(serializers.Serializer):
 
 
 class OAuthRedirectSerializer(serializers.Serializer):
-    redirect_uri = serializers.CharField(help_text="The client's redirect URI, with the authorization code or the denial.")
+    redirect_uri = serializers.CharField(help_text="The client's redirect URI, with the authorization code or "
+                                                   "the denial.")

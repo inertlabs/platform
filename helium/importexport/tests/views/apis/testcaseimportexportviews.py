@@ -108,11 +108,13 @@ class TestCaseImportExportViews(APITestCase):
                                                                                     'user': user.pk})
         coursehelper.verify_course_matches_data(self, courses[2], {'title': '🧪 Test Course', 'room': '',
                                                                    'credits': 5.0, 'color': '#4986e7',
-                                                                   'website': 'http://mycourse.com', 'is_online': False,
+                                                                   'website': 'http://mycourse.com',
+                                                                   'is_online': False,
                                                                    'current_grade': 66.6667, 'trend': None,
                                                                    'teacher_name': 'My Teacher',
                                                                    'teacher_email': 'teacher@email.com',
-                                                                   'start_date': '2017-01-06', 'end_date': '2017-05-08',
+                                                                   'start_date': '2017-01-06',
+                                                                   'end_date': '2017-05-08',
                                                                    'course_group': course_groups[2].pk})
         coursehelper.verify_course_matches_data(self, courses[3],
                                                 {'title': '🧪 Test Course', 'room': 'DNC 201', 'credits': 5.0,
@@ -248,7 +250,8 @@ class TestCaseImportExportViews(APITestCase):
 
         # WHEN
         response = importexporthelper.post_import_upload(
-            self.client, SimpleUploadedFile('sample.json', importexporthelper.given_resource_upload('sample.json').read()))
+            self.client, SimpleUploadedFile('sample.json',
+                                            importexporthelper.given_resource_upload('sample.json').read()))
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -494,7 +497,8 @@ class TestCaseImportExportViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response['Content-Type'], 'text/calendar; charset=utf-8')
-        self.assertRegex(response['Content-Disposition'], r'^attachment; filename=Helium_user_all_\d{4}-\d{2}-\d{2}\.ics$')
+        self.assertRegex(response['Content-Disposition'],
+                         r'^attachment; filename=Helium_user_all_\d{4}-\d{2}-\d{2}\.ics$')
         calendar = icalendar.Calendar.from_ical(response.content)
         self.assertEqual(str(calendar['X-WR-CALNAME']), 'Helium')
         summaries = [str(component['SUMMARY']) for component in calendar.walk('VEVENT')]
@@ -626,7 +630,8 @@ class TestCaseImportExportViews(APITestCase):
 
         # WHEN
         export_data = importexporthelper.get_export_data(self, verify_status=False)
-        import_response = importexporthelper.post_import(self.client, export_data, filename='_homework_rrule_roundtrip.json')
+        import_response = importexporthelper.post_import(self.client, export_data,
+                                                         filename='_homework_rrule_roundtrip.json')
 
         # THEN
         self.assertEqual(export_data['homework'][0]['recurrence_rule'], 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20170508T235959Z')
@@ -645,7 +650,8 @@ class TestCaseImportExportViews(APITestCase):
         export_data = importexporthelper.get_export_data(self, verify_status=False)
 
         # WHEN
-        import_response = importexporthelper.post_import(self.client, export_data, filename='_unsupported_homework_rrule.json')
+        import_response = importexporthelper.post_import(self.client, export_data,
+                                                         filename='_unsupported_homework_rrule.json')
 
         # THEN
         self.assertEqual(import_response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -662,7 +668,8 @@ class TestCaseImportExportViews(APITestCase):
         export_data = importexporthelper.get_export_data(self, verify_status=False)
 
         # WHEN
-        import_response = importexporthelper.post_import(self.client, export_data, filename='_too_many_occurrences.json')
+        import_response = importexporthelper.post_import(self.client, export_data,
+                                                         filename='_too_many_occurrences.json')
 
         # THEN
         self.assertEqual(import_response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -685,7 +692,8 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(len(export_data['course_schedules']), 2)
 
         # WHEN
-        import_response = importexporthelper.post_import(self.client, export_data, filename='_multi_schedule_roundtrip.json')
+        import_response = importexporthelper.post_import(self.client, export_data,
+                                                         filename='_multi_schedule_roundtrip.json')
 
         # THEN
         self.assertEqual(import_response.status_code, status.HTTP_200_OK)
@@ -709,7 +717,8 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(export_data['notes'][0]['courses'], [course.pk])
 
         # WHEN
-        import_response = importexporthelper.post_import(self.client, export_data, filename='_class_note_roundtrip.json')
+        import_response = importexporthelper.post_import(self.client, export_data,
+                                                         filename='_class_note_roundtrip.json')
 
         # THEN
         self.assertEqual(import_response.status_code, status.HTTP_200_OK)
@@ -879,7 +888,8 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(parse_datetime(export_data['homework'][0]['completed_at']), original_completed_at)
 
         # WHEN
-        import_response = importexporthelper.post_import(self.client, export_data, filename='_completed_at_roundtrip.json')
+        import_response = importexporthelper.post_import(self.client, export_data,
+                                                         filename='_completed_at_roundtrip.json')
 
         # THEN
         self.assertEqual(import_response.status_code, status.HTTP_200_OK)
@@ -1034,7 +1044,7 @@ class TestCaseImportExportViews(APITestCase):
 
     def test_import_notes_with_direct_entity_links(self):
         # GIVEN
-        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
         import_data = {
             'course_groups': [{
@@ -1642,7 +1652,7 @@ class TestCaseImportExportViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(Reminder.objects.filter(course__isnull=False, sent=False,
-                                                  dismissed=False).count(), 1)
+                                                 dismissed=False).count(), 1)
 
     def test_import_course_series_with_distinct_offsets_are_both_kept(self):
         # GIVEN
@@ -1661,7 +1671,7 @@ class TestCaseImportExportViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(Reminder.objects.filter(course__isnull=False, sent=False,
-                                                  dismissed=False).count(), 2)
+                                                 dismissed=False).count(), 2)
 
     def test_import_round_trips_a_custom_grade_scale(self):
         # GIVEN
@@ -1817,4 +1827,3 @@ class TestCaseImportExportViews(APITestCase):
                          Course.objects.exclude(pk=course.pk).get(course_group__user=user)):
             self.assertFalse(imported.share_enabled)
             self.assertRegex(imported.share_token, r'^[0-9a-f]{32}$')
-

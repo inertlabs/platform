@@ -114,7 +114,8 @@ class UserDeleteResourceView(HeliumAPIView):
         # Only require password verification if user has a usable password
         if user.has_usable_password():
             if 'password' not in request.data:
-                raise ValidationError({'password': [Field.default_error_messages['required']]}, code=errorcodes.REQUIRED)
+                raise ValidationError({'password': [Field.default_error_messages['required']]},
+                                      code=errorcodes.REQUIRED)
 
             if not user.check_password(request.data['password']):
                 raise ValidationError({'password': [gettext('The password is incorrect.')]},
@@ -157,11 +158,13 @@ class UserDeleteInactiveResourceView(HeliumAPIView):
         user = self.get_object()
 
         if user.is_active:
-            raise ValidationError({'non_field_errors': ['This endpoint can only be used to clean up user accounts that '
-                                                  'were never activated.']}, code=errorcodes.USER_ALREADY_ACTIVE)
+            raise ValidationError({'non_field_errors': ['This endpoint can only be used to clean up user accounts '
+                                                        'that were never activated.']},
+                                  code=errorcodes.USER_ALREADY_ACTIVE)
 
         if not user.check_password(request.data['password']):
-            raise AuthenticationFailed({'password': ['The password is incorrect.']}, code=errorcodes.PASSWORD_INCORRECT)
+            raise AuthenticationFailed({'password': ['The password is incorrect.']},
+                                       code=errorcodes.PASSWORD_INCORRECT)
 
         logger.info(f'User {user.pk} will be deleted')
 

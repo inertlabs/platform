@@ -1,0 +1,9 @@
+[tool.flake8]
+max-line-length = 119
+statistics = true
+exclude = "venv/*,build/*,*/migrations/*"
+per-file-ignores = "__init__.py:F401"
+ignore-names = """
+    setUp,tearDown,setUpClass,tearDownClass,setUpModule,tearDownModule,asyncSetUp,asyncTearDown,setUpTestData,
+    failureException,longMessage,maxDiff,
+    UserModel,User,Category,Course,CourseGroup,MaterialGroup,Note,ResourceCourseThrough,HomeworkResourceThrough"""

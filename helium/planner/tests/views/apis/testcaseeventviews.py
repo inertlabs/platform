@@ -195,8 +195,10 @@ class TestCaseEventViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Event.objects.count(), 1)
         event = Event.objects.get(pk=response.data['id'])
-        self.assertEqual(event.start.isoformat(), parser.parse(data['start']).astimezone(datetime.timezone.utc).isoformat())
-        self.assertEqual(event.end.isoformat(), parser.parse(data['end']).astimezone(datetime.timezone.utc).isoformat())
+        self.assertEqual(event.start.isoformat(),
+                         parser.parse(data['start']).astimezone(datetime.timezone.utc).isoformat())
+        self.assertEqual(event.end.isoformat(),
+                         parser.parse(data['end']).astimezone(datetime.timezone.utc).isoformat())
 
     def test_create_rejects_naive_datetime(self):
         # GIVEN
@@ -298,8 +300,10 @@ class TestCaseEventViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         event.refresh_from_db()
-        self.assertEqual(event.start.isoformat(), parser.parse(data['start']).astimezone(datetime.timezone.utc).isoformat())
-        self.assertEqual(event.end.isoformat(), parser.parse(data['end']).astimezone(datetime.timezone.utc).isoformat())
+        self.assertEqual(event.start.isoformat(),
+                         parser.parse(data['start']).astimezone(datetime.timezone.utc).isoformat())
+        self.assertEqual(event.end.isoformat(),
+                         parser.parse(data['end']).astimezone(datetime.timezone.utc).isoformat())
 
     def test_patch_rejects_naive_datetime(self):
         # GIVEN
@@ -758,11 +762,15 @@ class TestCaseEventViews(APITestCase):
                                        start=datetime.datetime(2017, 5, 8, 16, 0, 0, tzinfo=datetime.timezone.utc),
                                        end=datetime.datetime(2017, 5, 8, 16, 59, 0, tzinfo=datetime.timezone.utc))
         event2 = eventhelper.given_event_exists(user,
-                                                start=datetime.datetime(2017, 5, 8, 17, 0, 0, tzinfo=datetime.timezone.utc),
-                                                end=datetime.datetime(2017, 5, 8, 18, 0, 0, tzinfo=datetime.timezone.utc))
+                                                start=datetime.datetime(2017, 5, 8, 17, 0, 0,
+                                                                        tzinfo=datetime.timezone.utc),
+                                                end=datetime.datetime(2017, 5, 8, 18, 0, 0,
+                                                                      tzinfo=datetime.timezone.utc))
         event4 = eventhelper.given_event_exists(user,
-                                                start=datetime.datetime(2017, 5, 8, 19, 30, 0, tzinfo=datetime.timezone.utc),
-                                                end=datetime.datetime(2017, 5, 8, 20, 0, 0, tzinfo=datetime.timezone.utc))
+                                                start=datetime.datetime(2017, 5, 8, 19, 30, 0,
+                                                                        tzinfo=datetime.timezone.utc),
+                                                end=datetime.datetime(2017, 5, 8, 20, 0, 0,
+                                                                      tzinfo=datetime.timezone.utc))
         eventhelper.given_event_exists(user,
                                        start=datetime.datetime(2017, 5, 8, 20, 1, 0, tzinfo=datetime.timezone.utc),
                                        end=datetime.datetime(2017, 5, 8, 21, 0, 0, tzinfo=datetime.timezone.utc))
@@ -786,7 +794,7 @@ class TestCaseEventViews(APITestCase):
         # WHEN
         response = self.client.get(
             reverse(
-                'planner_events_list') + f'?from=2025-11-01T00:00:00Z&to=2025-11-02T00:00:00Z')
+                'planner_events_list') + '?from=2025-11-01T00:00:00Z&to=2025-11-02T00:00:00Z')
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -943,7 +951,8 @@ class TestCaseEventOccurrenceViews(APITestCase):
         excluded = datetime.datetime(2030, 5, 13, 9, 0, tzinfo=tz)
         series.exception_dates = [datetimeutils.as_utc_iso(excluded)]
         series.save()
-        single = eventhelper.given_event_exists(user, start=datetime.datetime(2030, 5, 6, 7, 0, tzinfo=datetime.timezone.utc))
+        single = eventhelper.given_event_exists(
+            user, start=datetime.datetime(2030, 5, 6, 7, 0, tzinfo=datetime.timezone.utc))
         cases = (
             (series, occurrencehelper.occurrence_query(datetime.datetime(2030, 5, 7, 9, 0, tzinfo=tz)),
              'occurrence_start'),

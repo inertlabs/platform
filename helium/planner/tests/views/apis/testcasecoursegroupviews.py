@@ -287,7 +287,8 @@ class TestCaseCourseGroupViews(APITestCase):
 
         response = self.client.get(
             reverse(
-                'planner_coursegroups_list') + f'?start_date__gte={course_group2.start_date.isoformat()}&end_date__lte={course_group3.end_date.isoformat()}')
+                'planner_coursegroups_list') + f'?start_date__gte={course_group2.start_date.isoformat()}'
+                                               f'&end_date__lte={course_group3.end_date.isoformat()}')
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 2)

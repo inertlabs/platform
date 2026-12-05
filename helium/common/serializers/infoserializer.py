@@ -25,7 +25,6 @@ class InfoSerializer(serializers.Serializer):
         help_text='Lifetime, in minutes, of an `access` token. Clients should refresh before this expires.'
     )
 
-
     refresh_token_lifetime_days = serializers.IntegerField(
         help_text='Lifetime, in days, of a `refresh` token. Once expired, the user must log in again.'
     )

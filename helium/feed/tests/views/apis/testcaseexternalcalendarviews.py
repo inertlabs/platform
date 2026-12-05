@@ -284,7 +284,8 @@ class TestCaseExternalCalendarViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         external_calendar = externalcalendarhelper.given_external_calendar_exists(user)
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'sample.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'sample.ical'), mock_urlopen)
 
         # WHEN
         response = self.client.patch(

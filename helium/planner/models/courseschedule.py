@@ -11,17 +11,18 @@ from helium.planner.managers.courseschedulemanager import CourseScheduleManager
 
 
 class CourseSchedule(BaseModel):
-    days_of_week = models.CharField(help_text='Seven booleans (0 or 1) indicating which days of the week the course is '
-                                              'on (week starts on Sunday). Authoritative — a `0` short-circuits event '
-                                              'generation regardless of the per-day time fields.',
+    days_of_week = models.CharField(help_text='Seven booleans (0 or 1) indicating which days of the week the course '
+                                              'is on (week starts on Sunday). Authoritative — a `0` short-circuits '
+                                              'event generation regardless of the per-day time fields.',
                                     max_length=7, default='0000000', validators=[
-            validators.RegexValidator(r'^[0-1]+$',
-                                      'Seven booleans (0 or 1) indicating which days of the week the course is on '
-                                      '(week starts on Sunday).',
-                                      'invalid'),
-            validators.MinLengthValidator(7,
-                                          'Seven booleans (0 or 1) indicating which days of the week the course is on '
-                                          '(week starts on Sunday).')])
+                                        validators.RegexValidator(r'^[0-1]+$',
+                                                                  'Seven booleans (0 or 1) indicating which days of '
+                                                                  'the week the course is on (week starts on Sunday).',
+                                                                  'invalid'),
+                                        validators.MinLengthValidator(7,
+                                                                      'Seven booleans (0 or 1) indicating which days '
+                                                                      'of the week the course is on (week starts on '
+                                                                      'Sunday).')])
     sun_start_time = models.TimeField(help_text='An ISO-8601 time.',
                                       default=datetime.time(12, 0, 0))
     sun_end_time = models.TimeField(help_text='An ISO-8601 time.',

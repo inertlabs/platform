@@ -5,7 +5,6 @@ from django.apps import apps
 from django.test import TestCase
 
 from helium.auth.tests.helpers import userhelper
-from helium.planner.models import Event
 from helium.planner.tests.helpers import eventhelper
 
 migration = importlib.import_module('helium.planner.migrations.0072_normalize_event_recurrence_rules')

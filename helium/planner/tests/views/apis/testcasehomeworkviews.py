@@ -6,7 +6,6 @@ from zoneinfo import ZoneInfo
 
 from dateutil import parser
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -49,7 +48,7 @@ class TestCaseHomeworkViews(APITestCase):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
-        homework = homeworkhelper.given_homework_exists(course)
+        homeworkhelper.given_homework_exists(course)
 
         # WHEN
         response = self.client.get(reverse('planner_homework_list'))
@@ -161,7 +160,7 @@ class TestCaseHomeworkViews(APITestCase):
         # GIVEN
         user1 = userhelper.given_a_user_exists(username='user1', email='test1@email.com')
         user2 = userhelper.given_a_user_exists_and_is_authenticated(self.client, username='user2',
-                                                                   email='test2@email.com')
+                                                                    email='test2@email.com')
         course_group = coursegrouphelper.given_course_group_exists(user2)
         course = coursehelper.given_course_exists(course_group)
         other_resource_group = resourcegrouphelper.given_resource_group_exists(user1)
@@ -241,8 +240,8 @@ class TestCaseHomeworkViews(APITestCase):
         resource_group = resourcegrouphelper.given_resource_group_exists(user)
         resource = resourcehelper.given_resource_exists(resource_group)
         source = homeworkhelper.given_homework_exists(course, title='Quiz', category=category,
-                                                     resources=[resource], current_grade='25/30',
-                                                     completed=True)
+                                                      resources=[resource], current_grade='25/30',
+                                                      completed=True)
         reminderhelper.given_reminder_exists(user, message='15 min before', offset=15,
                                              offset_type=enums.MINUTES, type=enums.PUSH, homework=source)
         reminderhelper.given_reminder_exists(user, message='1 hour before', offset=1,
@@ -360,8 +359,10 @@ class TestCaseHomeworkViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Homework.objects.count(), 1)
         homework = Homework.objects.get(pk=response.data['id'])
-        self.assertEqual(homework.start.isoformat(), parser.parse(data['start']).astimezone(datetime.timezone.utc).isoformat())
-        self.assertEqual(homework.end.isoformat(), parser.parse(data['end']).astimezone(datetime.timezone.utc).isoformat())
+        self.assertEqual(homework.start.isoformat(),
+                         parser.parse(data['start']).astimezone(datetime.timezone.utc).isoformat())
+        self.assertEqual(homework.end.isoformat(),
+                         parser.parse(data['end']).astimezone(datetime.timezone.utc).isoformat())
 
     def test_create_rejects_naive_datetime(self):
         # GIVEN
@@ -488,8 +489,10 @@ class TestCaseHomeworkViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         homework.refresh_from_db()
-        self.assertEqual(homework.start.isoformat(), parser.parse(data['start']).astimezone(datetime.timezone.utc).isoformat())
-        self.assertEqual(homework.end.isoformat(), parser.parse(data['end']).astimezone(datetime.timezone.utc).isoformat())
+        self.assertEqual(homework.start.isoformat(),
+                         parser.parse(data['start']).astimezone(datetime.timezone.utc).isoformat())
+        self.assertEqual(homework.end.isoformat(),
+                         parser.parse(data['end']).astimezone(datetime.timezone.utc).isoformat())
 
     def test_patch_rejects_naive_datetime(self):
         # GIVEN
@@ -756,7 +759,8 @@ class TestCaseHomeworkViews(APITestCase):
 
         response = self.client.get(
             reverse(
-                'planner_homework_list') + f'?from={quote(homework2.start.isoformat())}&to={quote(homework4.end.isoformat())}')
+                'planner_homework_list') + f'?from={quote(homework2.start.isoformat())}'
+                                           f'&to={quote(homework4.end.isoformat())}')
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 2)
@@ -773,7 +777,7 @@ class TestCaseHomeworkViews(APITestCase):
 
         response = self.client.get(
             reverse(
-                'planner_homework_list') + f'?from=2025-11-01T00:00:00Z&to=2025-11-02T00:00:00Z')
+                'planner_homework_list') + '?from=2025-11-01T00:00:00Z&to=2025-11-02T00:00:00Z')
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
@@ -810,10 +814,12 @@ class TestCaseHomeworkViews(APITestCase):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
-        in_range = homeworkhelper.given_homework_exists(course, title='Quiz', start=datetime.datetime(2017, 5, 8, 12, 0, tzinfo=datetime.timezone.utc),
-                                                        end=datetime.datetime(2017, 5, 8, 14, 0, tzinfo=datetime.timezone.utc))
-        homeworkhelper.given_homework_exists(course, title='Quiz', start=datetime.datetime(2017, 6, 8, 12, 0, tzinfo=datetime.timezone.utc),
-                                             end=datetime.datetime(2017, 6, 8, 14, 0, tzinfo=datetime.timezone.utc))
+        in_range = homeworkhelper.given_homework_exists(
+            course, title='Quiz', start=datetime.datetime(2017, 5, 8, 12, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2017, 5, 8, 14, 0, tzinfo=datetime.timezone.utc))
+        homeworkhelper.given_homework_exists(
+            course, title='Quiz', start=datetime.datetime(2017, 6, 8, 12, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2017, 6, 8, 14, 0, tzinfo=datetime.timezone.utc))
 
         # WHEN
         response = self.client.get(reverse('planner_homework_list') + '?search=quiz&from=2017-05-01&to=2017-05-31')
@@ -1006,7 +1012,8 @@ class TestCaseHomeworkViews(APITestCase):
         mock_now.return_value = datetime.datetime(2026, 3, 10, 0, 30, tzinfo=tz)
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
         course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
-        homeworkhelper.given_homework_due_at(course, 'due yesterday, all day', datetime.datetime(2026, 3, 9, tzinfo=tz),
+        homeworkhelper.given_homework_due_at(course, 'due yesterday, all day',
+                                             datetime.datetime(2026, 3, 9, tzinfo=tz),
                                              all_day=True)
         homeworkhelper.given_homework_exists(course, title='through today, all day',
                                              start=datetime.datetime(2026, 3, 9, tzinfo=tz),
@@ -1070,7 +1077,8 @@ class TestCaseHomeworkViews(APITestCase):
                                              datetime.datetime(2026, 3, 8, 18, tzinfo=tz),
                                              recurrence_rule='FREQ=DAILY;COUNT=1',
                                              exception_dates=['2026-03-08T17:00:00Z'])
-        homeworkhelper.given_homework_due_at(course, 'all day, through today', datetime.datetime(2026, 3, 9, tzinfo=tz),
+        homeworkhelper.given_homework_due_at(course, 'all day, through today',
+                                             datetime.datetime(2026, 3, 9, tzinfo=tz),
                                              all_day=True, recurrence_rule='FREQ=DAILY;COUNT=2')
         homeworkhelper.given_homework_due_at(course, 'starts later today',
                                              datetime.datetime(2026, 3, 10, 20, tzinfo=tz),
@@ -1123,21 +1131,21 @@ class TestCaseHomeworkViews(APITestCase):
         course = coursehelper.given_course_exists(course_group)
 
         # Item 1 minute BEFORE from boundary: Feb 2 05:59 UTC = Feb 1 11:59pm Chicago
-        homework_before_from = homeworkhelper.given_homework_exists(
+        homeworkhelper.given_homework_exists(
             course,
             title='before_from',
             start=datetime.datetime(2026, 2, 2, 5, 59, 0, tzinfo=datetime.timezone.utc),
             end=datetime.datetime(2026, 2, 2, 5, 59, 30, tzinfo=datetime.timezone.utc))
 
         # Item exactly AT from boundary: Feb 2 06:00 UTC = Feb 2 00:00 Chicago
-        homework_at_from = homeworkhelper.given_homework_exists(
+        homeworkhelper.given_homework_exists(
             course,
             title='at_from',
             start=datetime.datetime(2026, 2, 2, 6, 0, 0, tzinfo=datetime.timezone.utc),
             end=datetime.datetime(2026, 2, 2, 6, 30, 0, tzinfo=datetime.timezone.utc))
 
         # Item 1 minute AFTER from boundary: Feb 2 06:01 UTC = Feb 2 00:01 Chicago
-        homework_after_from = homeworkhelper.given_homework_exists(
+        homeworkhelper.given_homework_exists(
             course,
             title='after_from',
             start=datetime.datetime(2026, 2, 2, 6, 1, 0, tzinfo=datetime.timezone.utc),
@@ -1162,21 +1170,21 @@ class TestCaseHomeworkViews(APITestCase):
         course = coursehelper.given_course_exists(course_group)
 
         # Item 1 minute BEFORE to boundary: Feb 3 05:59 UTC = Feb 2 11:59pm Chicago
-        homework_before_to = homeworkhelper.given_homework_exists(
+        homeworkhelper.given_homework_exists(
             course,
             title='before_to',
             start=datetime.datetime(2026, 2, 3, 5, 59, 0, tzinfo=datetime.timezone.utc),
             end=datetime.datetime(2026, 2, 3, 5, 59, 30, tzinfo=datetime.timezone.utc))
 
         # Item exactly AT to boundary: Feb 3 06:00 UTC = Feb 3 00:00 Chicago
-        homework_at_to = homeworkhelper.given_homework_exists(
+        homeworkhelper.given_homework_exists(
             course,
             title='at_to',
             start=datetime.datetime(2026, 2, 3, 6, 0, 0, tzinfo=datetime.timezone.utc),
             end=datetime.datetime(2026, 2, 3, 6, 30, 0, tzinfo=datetime.timezone.utc))
 
         # Item 1 minute AFTER to boundary: Feb 3 06:01 UTC = Feb 3 00:01 Chicago
-        homework_after_to = homeworkhelper.given_homework_exists(
+        homeworkhelper.given_homework_exists(
             course,
             title='after_to',
             start=datetime.datetime(2026, 2, 3, 6, 1, 0, tzinfo=datetime.timezone.utc),
@@ -1288,7 +1296,8 @@ class TestCaseHomeworkOccurrenceViews(APITestCase):
                 homework = Homework.objects.get(pk=response.data['id'])
                 self.assertEqual(homework.recurrence_rule, expected_rule)
                 self.assertEqual(response.data['recurrence_rule'], expected_rule)
-                self.assertEqual([occurrence_start.astimezone(tz).date() for occurrence_start, _ in homework.occurrences()],
+                self.assertEqual([occurrence_start.astimezone(tz).date()
+                                  for occurrence_start, _ in homework.occurrences()],
                                  expected_dates)
 
     def test_create_repeating_homework_beyond_the_occurrence_cap_returns_400(self):

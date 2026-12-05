@@ -159,7 +159,8 @@ class UserSerializer(serializers.ModelSerializer):
                 instance.email_changing = new_email
                 instance.verification_code = generate_verification_code()
 
-                taskutils.safe_apply_async(send_verification_email,
+                taskutils.safe_apply_async(
+                    send_verification_email,
                     args=(instance.email_changing, instance.verification_code),
                     kwargs={'clear_suppression': True},
                     critical=True,
@@ -207,7 +208,8 @@ class UserSerializer(serializers.ModelSerializer):
 
             self._save_settings(instance, user_settings)
 
-        taskutils.safe_apply_async(send_verification_email,
+        taskutils.safe_apply_async(
+            send_verification_email,
             args=(instance.email, instance.verification_code),
             kwargs={'clear_suppression': True},
             critical=True,

@@ -57,8 +57,8 @@ class CourseSerializer(serializers.ModelSerializer):
             # Property fields (which should also be declared as read-only)
             'has_weighted_grading', 'num_homework', 'num_homework_completed', 'num_homework_graded',)
         read_only_fields = (
-            'share_token', 'course_group', 'notes', 'current_grade', 'grade_point', 'trend', 'created_at', 'updated_at',
-            'has_weighted_grading', 'num_homework', 'num_homework_completed', 'num_homework_graded',)
+            'share_token', 'course_group', 'notes', 'current_grade', 'grade_point', 'trend', 'created_at',
+            'updated_at', 'has_weighted_grading', 'num_homework', 'num_homework_completed', 'num_homework_graded',)
 
     def create(self, validated_data):
         # `None` means the field was omitted; a provided template can be `0` (a falsy enum value), so

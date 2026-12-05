@@ -109,6 +109,7 @@ check: install-dev
 		set -e; \
 		source $(PLATFORM_VENV)/bin/activate; \
 		ENVIRONMENT=local python manage.py checkmigrations; \
+		flake8; \
 		cd helium; \
 		catalog=locale/en/LC_MESSAGES/django.po; \
 		saved="$$(mktemp)"; \

@@ -41,7 +41,8 @@ class HomeworkSerializer(serializers.ModelSerializer):
                                           help_text=Homework._meta.get_field('exception_dates').help_text)
 
     calendar_item_type = serializers.ChoiceField(choices=enums.CALENDAR_ITEM_TYPE_CHOICES, read_only=True,
-                                                 help_text='Which kind of calendar item this is; a client can key rendering off it without inspecting the URL it came from.')
+                                                 help_text='Which kind of calendar item this is; a client can key '
+                                                           'rendering off it without inspecting the URL it came from.')
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -134,7 +135,7 @@ class HomeworkSerializer(serializers.ModelSerializer):
                 validated_data.get('course', instance.course))
 
         old_category = self.instance.category if 'category' in validated_data and self.instance.category_id != \
-                                                                                  validated_data['category'] else None
+            validated_data['category'] else None
 
         instance = super().update(instance, validated_data)
 
@@ -164,5 +165,5 @@ class HomeworkExtendedSerializer(HomeworkSerializer):
             return None
         homework = {field: getattr(obj, field) for field in homeworkutils.OVERDUE_FIELDS}
         overdue, _ = homeworkutils.split_occurrences_by_overdue(homework, ZoneInfo(request.user.settings.time_zone),
-                                                               timezone.now())
+                                                                timezone.now())
         return [serializers.DateTimeField().to_representation(start) for start in overdue]

@@ -40,13 +40,16 @@ class Reminder(BaseModel):
 
     dismissed = models.BooleanField(help_text='Whether the reminder has been dismissed.', default=False)
 
-    homework = models.ForeignKey('Homework', help_text='The homework with which to associate (mutually exclusive with `event` and `course`).',
+    homework = models.ForeignKey('Homework', help_text='The homework with which to associate '
+                                                       '(mutually exclusive with `event` and `course`).',
                                  related_name='reminders', blank=True, null=True, on_delete=models.CASCADE)
 
-    event = models.ForeignKey('Event', help_text='The event with which to associate (mutually exclusive with `homework` and `course`).',
+    event = models.ForeignKey('Event', help_text='The event with which to associate '
+                                                 '(mutually exclusive with `homework` and `course`).',
                               related_name='reminders', blank=True, null=True, on_delete=models.CASCADE)
 
-    course = models.ForeignKey('Course', help_text='The course with which to associate (mutually exclusive with `homework` and `event`).',
+    course = models.ForeignKey('Course', help_text='The course with which to associate '
+                                                   '(mutually exclusive with `homework` and `event`).',
                                related_name='reminders', blank=True, null=True, on_delete=models.CASCADE)
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='reminders', on_delete=models.CASCADE)
@@ -140,7 +143,8 @@ class Reminder(BaseModel):
         if after_datetime is not None:
             not_before = max(not_before, after_datetime + timedelta(microseconds=1))
 
-        return next((occurrence_start for occurrence_start, _ in self.calendar_item.occurrences(not_before=not_before)),
+        return next((occurrence_start
+                     for occurrence_start, _ in self.calendar_item.occurrences(not_before=not_before)),
                     None)
 
     def get_user(self):
@@ -197,7 +201,7 @@ class Reminder(BaseModel):
             candidates = []
             for course_schedule in course_schedules:
                 for start_time, _end_time in schedule_meeting_times_for_day(course_schedule, day, exceptions,
-                                                                             group_exceptions):
+                                                                            group_exceptions):
                     local_start = datetime.datetime.combine(day, start_time).replace(tzinfo=user_tz)
 
                     if use_window_check:

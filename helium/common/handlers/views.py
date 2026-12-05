@@ -18,5 +18,6 @@ def handler_404(request, exception):
 
 
 def handler_500(request):
-    return JsonResponse(detail_body(request, gettext("Server error. Please try again later."), errorcodes.SERVER_ERROR),
+    return JsonResponse(detail_body(request, gettext("Server error. Please try again later."),
+                                    errorcodes.SERVER_ERROR),
                         status=500)

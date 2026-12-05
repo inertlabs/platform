@@ -86,5 +86,6 @@ def num_homework(context, obj, owner) -> int:
     if not hasattr(obj, 'annotated_num_homework'):
         return 0
     if 'extra_series_occurrences' not in context:
-        context['extra_series_occurrences'] = recurrenceservice.get_extra_series_occurrences(context['request'].user.pk)
+        context['extra_series_occurrences'] = recurrenceservice.get_extra_series_occurrences(
+            context['request'].user.pk)
     return obj.annotated_num_homework + context['extra_series_occurrences'][owner][obj.pk]

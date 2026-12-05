@@ -444,7 +444,7 @@ class TestCaseCategoryViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         course_group, course, category1 = coursehelper.given_course_with_category_exists(user)
-        category2 = categoryhelper.given_category_exists(course, title='Test Category 2')
+        categoryhelper.given_category_exists(course, title='Test Category 2')
         hw = homeworkhelper.given_homework_exists(course, category=category1)
 
         # WHEN

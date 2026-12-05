@@ -33,8 +33,12 @@ class CourseGroupsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
             user = self.request.user
             return user.course_groups.all().annotate(
                 annotated_num_homework=Count('courses__homework', distinct=True),
-                annotated_num_homework_completed=Count('courses__homework', filter=Q(courses__homework__completed=True), distinct=True),
-                annotated_num_homework_graded=Count('courses__homework', filter=Q(courses__homework__completed=True) & ~Q(courses__homework__current_grade=enums.UNGRADED), distinct=True)
+                annotated_num_homework_completed=Count('courses__homework',
+                                                       filter=Q(courses__homework__completed=True), distinct=True),
+                annotated_num_homework_graded=Count('courses__homework',
+                                                    filter=Q(courses__homework__completed=True)
+                                                    & ~Q(courses__homework__current_grade=enums.UNGRADED),
+                                                    distinct=True)
             )
         else:
             return CourseGroup.objects.none()
@@ -70,6 +74,7 @@ class CourseGroupsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
 
         return response
 
+
 @extend_schema(
     tags=['planner.coursegroup']
 )
@@ -83,8 +88,12 @@ class CourseGroupsApiDetailView(PreconditionMixin, HeliumAPIView, RetrieveModelM
             user = self.request.user
             return user.course_groups.all().annotate(
                 annotated_num_homework=Count('courses__homework', distinct=True),
-                annotated_num_homework_completed=Count('courses__homework', filter=Q(courses__homework__completed=True), distinct=True),
-                annotated_num_homework_graded=Count('courses__homework', filter=Q(courses__homework__completed=True) & ~Q(courses__homework__current_grade=enums.UNGRADED), distinct=True)
+                annotated_num_homework_completed=Count('courses__homework',
+                                                       filter=Q(courses__homework__completed=True), distinct=True),
+                annotated_num_homework_graded=Count('courses__homework',
+                                                    filter=Q(courses__homework__completed=True)
+                                                    & ~Q(courses__homework__current_grade=enums.UNGRADED),
+                                                    distinct=True)
             )
         else:
             return CourseGroup.objects.none()

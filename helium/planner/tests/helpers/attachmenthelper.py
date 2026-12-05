@@ -9,8 +9,6 @@ tmp_files = []
 
 
 def given_file_exists(ext='.txt'):
-    global tmp_files
-
     tmp_file = NamedTemporaryFile(suffix=ext, delete=False)
     tmp_file.write("Attachment File".encode())
     tmp_file.close()

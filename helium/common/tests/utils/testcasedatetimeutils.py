@@ -99,9 +99,12 @@ class TestCaseExpandRecurrence(TestCase):
 
         # THEN
         self.assertEqual(occurrences, [
-            (local_midnight_as_utc(datetime.date(2026, 10, 24), tz), local_midnight_as_utc(datetime.date(2026, 10, 26), tz)),
-            (local_midnight_as_utc(datetime.date(2026, 10, 25), tz), local_midnight_as_utc(datetime.date(2026, 10, 27), tz)),
-            (local_midnight_as_utc(datetime.date(2026, 10, 26), tz), local_midnight_as_utc(datetime.date(2026, 10, 28), tz)),
+            (local_midnight_as_utc(datetime.date(2026, 10, 24), tz),
+             local_midnight_as_utc(datetime.date(2026, 10, 26), tz)),
+            (local_midnight_as_utc(datetime.date(2026, 10, 25), tz),
+             local_midnight_as_utc(datetime.date(2026, 10, 27), tz)),
+            (local_midnight_as_utc(datetime.date(2026, 10, 26), tz),
+             local_midnight_as_utc(datetime.date(2026, 10, 28), tz)),
         ])
         self.assertEqual(occurrences[1][1] - occurrences[1][0], datetime.timedelta(hours=49))
 

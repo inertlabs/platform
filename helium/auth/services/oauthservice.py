@@ -63,8 +63,8 @@ class ConsentAccountChangedError(APIException):
     switches Helium accounts in another tab after the consent screen loaded.
     """
     status_code = status.HTTP_409_CONFLICT
-    default_detail = gettext_lazy("You switched Helium accounts since this page loaded. Reload it to see which account "
-                                  "you're connecting.")
+    default_detail = gettext_lazy("You switched Helium accounts since this page loaded. Reload it to see which "
+                                  "account you're connecting.")
     default_code = errorcodes.CONSENT_ACCOUNT_CHANGED
 
 
@@ -82,7 +82,8 @@ class HeliumCIMDMetadataFetcher(SafeMetadataFetcher):
         auth_methods = oauth2_settings.OAUTH2_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED
         if (metadata.get('token_endpoint_auth_method') not in auth_methods
                 and isinstance(metadata.get('token_endpoint_auth_methods_supported'), list)):
-            offered = [method for method in metadata['token_endpoint_auth_methods_supported'] if method in auth_methods]
+            offered = [method for method in metadata['token_endpoint_auth_methods_supported']
+                       if method in auth_methods]
             if offered:
                 metadata['token_endpoint_auth_method'] = offered[0]
         return metadata, max_age

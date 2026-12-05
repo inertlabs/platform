@@ -304,7 +304,8 @@ class TestCaseSharedScheduleViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertRegex(response['Content-Disposition'], r'^attachment; filename=Helium_shared_\d{4}-\d{2}-\d{2}\.json$')
+        self.assertRegex(response['Content-Disposition'],
+                         r'^attachment; filename=Helium_shared_\d{4}-\d{2}-\d{2}\.json$')
         self.assertNotIn(b'student@school.edu', response.content)
         self.assertEqual(json.loads(response.content)['courses'][0]['title'], course.title)
 

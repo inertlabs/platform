@@ -13,8 +13,8 @@ from helium.planner.utils.quillutils import delta_size, ensure_quill_delta_termi
 
 class NoteSerializer(serializers.ModelSerializer):
     """
-    A user-owned note with optional rich-text `content` ([Quill Delta](https://quilljs.com/docs/delta/) JSON). May be optionally
-    linked to exactly one entity — a single homework, event, resource, or course.
+    A user-owned note with optional rich-text `content` ([Quill Delta](https://quilljs.com/docs/delta/) JSON). May be
+    optionally linked to exactly one entity — a single homework, event, resource, or course.
     """
 
     class Meta:
@@ -81,7 +81,8 @@ class NoteSerializer(serializers.ModelSerializer):
 
         if homework and len(homework) > 1:
             raise ValidationError(
-                gettext('A note can only be linked to one homework assignment.'), code=errorcodes.NOTE_MULTIPLE_ENTITIES
+                gettext('A note can only be linked to one homework assignment.'),
+                code=errorcodes.NOTE_MULTIPLE_ENTITIES
             )
         if events and len(events) > 1:
             raise ValidationError(
@@ -162,7 +163,10 @@ class NoteExtendedSerializer(NoteSerializer):
 
 
 class NoteListSerializer(NoteExtendedSerializer):
-    """Compact note representation used in list responses; the full `content` field is omitted to keep payloads small."""
+    """
+    Compact note representation used in list responses; the full `content` field is omitted to keep payloads
+    small.
+    """
 
     class Meta(NoteExtendedSerializer.Meta):
         fields = tuple(f for f in NoteExtendedSerializer.Meta.fields if f != 'content')

@@ -5,7 +5,9 @@ import django_filters
 from django.db.models import Q
 
 from helium.common.utils.commonutils import split_csv
-from helium.planner.models import CourseGroup, Course, CourseSchedule, Event, Homework, Reminder, Category, Resource, ResourceGroup, Attachment, Note
+from helium.planner.models import (
+    CourseGroup, Course, CourseSchedule, Event, Homework, Reminder, Category, Resource, ResourceGroup, Attachment, Note
+)
 from helium.planner.utils import homeworkutils
 
 logger = logging.getLogger(__name__)
@@ -271,5 +273,5 @@ class NoteFilter(django_filters.FilterSet):
         has_matching_course = Q(courses__course_group__shown_on_calendar=value)
         no_group = Q(homework__isnull=True, resources__isnull=True, courses__isnull=True)
 
-        return queryset.filter(has_matching_homework | has_matching_resource | has_matching_course | no_group).distinct()
-
+        return queryset.filter(has_matching_homework | has_matching_resource | has_matching_course |
+                               no_group).distinct()

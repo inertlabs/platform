@@ -27,7 +27,8 @@ _SUBJECTS = {
                                             '%(title)s in %(course)s in %(count)s days', 'count'),
     ('homework', enums.WEEKS): ngettext_lazy('%(title)s in %(course)s in %(count)s week',
                                              '%(title)s in %(course)s in %(count)s weeks', 'count'),
-    ('event', enums.MINUTES): ngettext_lazy('%(title)s in %(count)s minute', '%(title)s in %(count)s minutes', 'count'),
+    ('event', enums.MINUTES): ngettext_lazy('%(title)s in %(count)s minute',
+                                            '%(title)s in %(count)s minutes', 'count'),
     ('event', enums.HOURS): ngettext_lazy('%(title)s in %(count)s hour', '%(title)s in %(count)s hours', 'count'),
     ('event', enums.DAYS): ngettext_lazy('%(title)s in %(count)s day', '%(title)s in %(count)s days', 'count'),
     ('event', enums.WEEKS): ngettext_lazy('%(title)s in %(count)s week', '%(title)s in %(count)s weeks', 'count'),
@@ -45,7 +46,8 @@ def _push_body(reminder):
         local_time = timezone.localtime(reminder.occurrence_bounds()[0])
         all_day = reminder.calendar_item.all_day
     elif reminder.course:
-        class_start = reminder.start_of_range + datetimeutils.offset_to_timedelta(reminder.offset, reminder.offset_type)
+        class_start = reminder.start_of_range + datetimeutils.offset_to_timedelta(reminder.offset,
+                                                                                  reminder.offset_type)
         local_time = timezone.localtime(class_start)
     else:
         return reminder.message
@@ -541,7 +543,8 @@ def process_email_reminder(reminder_id):
 
             # Never critical: the synchronous fallback risks re-sending a message the broker
             # already accepted.
-            taskutils.safe_apply_async(send_email_reminder,
+            taskutils.safe_apply_async(
+                send_email_reminder,
                 args=send_args,
                 priority=settings.CELERY_PRIORITY_HIGH,
             )
@@ -577,7 +580,8 @@ def process_push_reminder(reminder_id, mark_sent_only=False):
                                   extra_tags=['name:reminder.queue.push'])
 
             # Never critical, for the same reason as the email send above
-            taskutils.safe_apply_async(send_pushes,
+            taskutils.safe_apply_async(
+                send_pushes,
                 args=send_args,
                 priority=settings.CELERY_PRIORITY_HIGH,
             )

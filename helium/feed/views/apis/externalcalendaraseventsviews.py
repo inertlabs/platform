@@ -59,7 +59,8 @@ class UserExternalCalendarAsEventsListView(HeliumCalendarItemAPIView):
                               .for_user(user.pk)
                               .select_related('user', 'user__settings'))
         if 'shown_on_calendar' in request.query_params:
-            external_calendars = external_calendars.filter(shown_on_calendar=request.query_params['shown_on_calendar'].lower() == 'true')
+            external_calendars = external_calendars.filter(
+                shown_on_calendar=request.query_params['shown_on_calendar'].lower() == 'true')
 
         user_tz_name = user.settings.time_zone
         _from = _parse_date_param_to_utc(request.query_params["from"], user_tz_name) \

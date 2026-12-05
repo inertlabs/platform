@@ -4,7 +4,9 @@ from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse
 from rest_framework import filters
 from rest_framework import status
-from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, DestroyModelMixin, CreateModelMixin, UpdateModelMixin
+from rest_framework.mixins import (
+    ListModelMixin, RetrieveModelMixin, DestroyModelMixin, CreateModelMixin, UpdateModelMixin
+)
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -74,7 +76,8 @@ class NotesApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
                 name='include_content',
                 type=bool,
                 description='By default the `content` field is omitted from list responses to keep them light. '
-                            'Pass `true` to include the full [Quill Delta](https://quilljs.com/docs/delta/) JSON of each note.',
+                            'Pass `true` to include the full [Quill Delta](https://quilljs.com/docs/delta/) JSON of '
+                            'each note.',
             ),
         ],
     )
@@ -141,8 +144,8 @@ class NotesApiDetailView(PreconditionMixin, HeliumAPIView, RetrieveModelMixin, U
     @extend_schema(summary='Update a Note', parameters=[IF_MATCH_PARAMETER], responses={
         200: NoteExtendedSerializer,
         204: OpenApiResponse(description='Returned in place of the updated note when a linked note has its '
-                                          'content cleared with no title and is therefore deleted (see endpoint '
-                                          'description).'),
+                                         'content cleared with no title and is therefore deleted (see endpoint '
+                                         'description).'),
     })
     def put(self, request, *args, **kwargs):
         """
@@ -169,8 +172,8 @@ class NotesApiDetailView(PreconditionMixin, HeliumAPIView, RetrieveModelMixin, U
     @extend_schema(summary='Partially update a Note', parameters=[IF_MATCH_PARAMETER], responses={
         200: NoteExtendedSerializer,
         204: OpenApiResponse(description='Returned in place of the updated note when a linked note has its '
-                                          'content cleared with no title and is therefore deleted (see endpoint '
-                                          'description).'),
+                                         'content cleared with no title and is therefore deleted (see endpoint '
+                                         'description).'),
     })
     def patch(self, request, *args, **kwargs):
         """

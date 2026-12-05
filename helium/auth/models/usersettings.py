@@ -98,8 +98,9 @@ class UserSettings(BaseModel):
         default=10, validators=[MaxValueValidator(100)])
 
     prior_credits = models.DecimalField(
-        help_text='Credits earned before the user\'s course groups in Helium. They count toward `cumulative_gpa` in the '
-                  'grades API, at `prior_gpa`, once a course group outside the example schedule has a grade scale.',
+        help_text='Credits earned before the user\'s course groups in Helium. They count toward `cumulative_gpa` '
+                  'in the grades API, at `prior_gpa`, once a course group outside the example schedule has a grade '
+                  'scale.',
         max_digits=5, decimal_places=2, default=0, validators=[MinValueValidator(0)])
 
     prior_gpa = models.DecimalField(
@@ -139,7 +140,8 @@ class UserSettings(BaseModel):
         blank=True, null=True)
 
     review_prompts_requested = models.PositiveIntegerField(
-        help_text='The number of times the system has requested a review prompt from the native OS (not guaranteed to have shown a prompt).',
+        help_text='The number of times the system has requested a review prompt from the native OS (not guaranteed '
+                  'to have shown a prompt).',
         default=0)
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, related_name='settings', on_delete=models.CASCADE)

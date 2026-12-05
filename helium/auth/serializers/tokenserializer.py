@@ -162,7 +162,8 @@ class TokenRefreshSerializer(jwt_serializers.TokenRefreshSerializer):
 
         if api_settings.ROTATE_REFRESH_TOKENS:
             if api_settings.BLACKLIST_AFTER_ROTATION:
-                taskutils.safe_apply_async(blacklist_refresh_token,
+                taskutils.safe_apply_async(
+                    blacklist_refresh_token,
                     (refresh.token,),
                     critical=True,
                     countdown=settings.REFRESH_TOKEN_GRACE_PERIOD_SECONDS,

@@ -13,7 +13,6 @@ from corsheaders.defaults import default_headers
 from django.core.exceptions import ImproperlyConfigured
 
 from conf.configcache import config
-from conf.settings import PROJECT_ID
 from conf.utils import strip_www
 from helium.common import enums
 
@@ -31,9 +30,15 @@ AWS_REGION = config('AWS_REGION', 'us-east-1')
 PROJECT_NAME = 'Helium'
 PROJECT_TAGLINE = 'Student Planner & Academic Calendar App'
 
-PROJECT_APP_HOST = config('PROJECT_FLUTTER_APP_HOST', 'http://localhost:8080' if 'local' in ENVIRONMENT else f'https://app.{ENVIRONMENT_PREFIX}heliumedu.com')
-PROJECT_API_HOST = config('PROJECT_API_HOST', 'http://localhost:8000' if 'local' in ENVIRONMENT else f'https://api.{ENVIRONMENT_PREFIX}heliumedu.com')
-PROJECT_CONNECTOR_HOST = config('PROJECT_CONNECTOR_HOST', 'http://localhost:8001' if 'local' in ENVIRONMENT else f'https://mcp.{ENVIRONMENT_PREFIX}heliumedu.com')
+PROJECT_APP_HOST = config('PROJECT_FLUTTER_APP_HOST',
+                          'http://localhost:8080' if 'local' in ENVIRONMENT
+                          else f'https://app.{ENVIRONMENT_PREFIX}heliumedu.com')
+PROJECT_API_HOST = config('PROJECT_API_HOST',
+                          'http://localhost:8000' if 'local' in ENVIRONMENT
+                          else f'https://api.{ENVIRONMENT_PREFIX}heliumedu.com')
+PROJECT_CONNECTOR_HOST = config('PROJECT_CONNECTOR_HOST',
+                                'http://localhost:8001' if 'local' in ENVIRONMENT
+                                else f'https://mcp.{ENVIRONMENT_PREFIX}heliumedu.com')
 DOCS_API_HOST = PROJECT_API_HOST if 'local' not in ENVIRONMENT else 'https://api.heliumedu.com'
 
 # Version information
@@ -76,7 +81,7 @@ OAUTH_TOKEN_ENCRYPTION_KEY = config('PLATFORM_OAUTH_TOKEN_ENCRYPTION_KEY', defau
 
 _oauth_providers = config('PLATFORM_OAUTH_PROVIDERS', None)
 CONFIGURED_OAUTH_PROVIDERS = None if _oauth_providers is None else [provider.strip() for provider in
-                                                                     _oauth_providers.split(',') if provider.strip()]
+                                                                    _oauth_providers.split(',') if provider.strip()]
 OAUTH_PROVIDERS = CONFIGURED_OAUTH_PROVIDERS
 
 #############################
@@ -240,8 +245,10 @@ LOGOUT_REDIRECT_URL = '/admin/'
 ROOT_URLCONF = 'conf.urls'
 WSGI_APPLICATION = 'conf.wsgi.application'
 
-SUPPORT_URL = f"https://www.{ENVIRONMENT_PREFIX}heliumedu.com/support/" if 'local' not in ENVIRONMENT else "https://www.heliumedu.com/support/"
-STATUS_URL = f"https://status.{ENVIRONMENT_PREFIX}heliumedu.com" if 'local' not in ENVIRONMENT else f"{PROJECT_API_HOST}/status"
+SUPPORT_URL = (f"https://www.{ENVIRONMENT_PREFIX}heliumedu.com/support/" if 'local' not in ENVIRONMENT
+               else "https://www.heliumedu.com/support/")
+STATUS_URL = (f"https://status.{ENVIRONMENT_PREFIX}heliumedu.com" if 'local' not in ENVIRONMENT
+              else f"{PROJECT_API_HOST}/status")
 
 # Healthcheck
 
@@ -281,7 +288,8 @@ REST_FRAMEWORK = {
         'support': '30/hour',
         'credential': '5/hour',
     },
-    'DEFAULT_FILTER_BACKENDS': ('django_filters.rest_framework.DjangoFilterBackend', 'helium.common.search.HeliumSearchFilter',),
+    'DEFAULT_FILTER_BACKENDS': ('django_filters.rest_framework.DjangoFilterBackend',
+                                'helium.common.search.HeliumSearchFilter',),
     'DEFAULT_SCHEMA_CLASS': 'helium.common.utils.openapiutils.HeliumAutoSchema',
     'DEFAULT_PAGINATION_CLASS': 'helium.common.pagination.DefaultPageNumberPagination',
 }
@@ -397,16 +405,23 @@ SPECTACULAR_SETTINGS = {
         '<table class="vocabulary">\n'
         '<thead><tr><th>Wire (API)</th><th>User-facing</th><th>Notes</th></tr></thead>\n'
         '<tbody>\n'
-        '<tr><td><code>course_group</code></td><td><strong>class group</strong> (semester / quarter / term)</td><td>Container for the classes a user is taking in a given period.</td></tr>\n'
-        '<tr><td><code>course</code></td><td><strong>class</strong></td><td>A single class within a class group. The API uses <code>course</code> to avoid the reserved word <code>class</code>.</td></tr>\n'
-        '<tr><td><code>homework</code></td><td><strong>assignment</strong></td><td>A graded item for a class.</td></tr>\n'
-        '<tr><td><code>calendar</code></td><td><strong>Planner</strong></td><td>Fields named for the calendar (<code>calendar_item_type</code>, <code>shown_on_calendar</code>) refer to the Planner: its calendar, plus its Todos list of assignments.</td></tr>\n'
+        '<tr><td><code>course_group</code></td><td><strong>class group</strong> (semester / quarter / term)</td>'
+        '<td>Container for the classes a user is taking in a given period.</td></tr>\n'
+        '<tr><td><code>course</code></td><td><strong>class</strong></td><td>A single class within a class group. '
+        'The API uses <code>course</code> to avoid the reserved word <code>class</code>.</td></tr>\n'
+        '<tr><td><code>homework</code></td><td><strong>assignment</strong></td>'
+        '<td>A graded item for a class.</td></tr>\n'
+        '<tr><td><code>calendar</code></td><td><strong>Planner</strong></td><td>Fields named for the calendar '
+        '(<code>calendar_item_type</code>, <code>shown_on_calendar</code>) refer to the Planner: its calendar, '
+        'plus its Todos list of assignments.</td></tr>\n'
         '</tbody>\n'
         '</table>\n\n'
         "Integrations that surface these to end users should use the user-facing terms "
         f"to match the {PROJECT_NAME} App.\n\n"
         "## Importing a schedule from a syllabus\n\n"
-        f"Helium's Support Portal documents an [LLM-assisted workflow for importing a syllabus into a schedule]({SUPPORT_URL}getting-started/where-to-start-with-helium/#use-ai-as-a-scheduling-assistant) using the bulk import below.\n\n"
+        "Helium's Support Portal documents an [LLM-assisted workflow for importing a syllabus into a schedule]"
+        f"({SUPPORT_URL}getting-started/where-to-start-with-helium/#use-ai-as-a-scheduling-assistant) "
+        "using the bulk import below.\n\n"
         "GET `/auth/user/` first and read `settings.time_zone` (an IANA name like "
         "`America/Los_Angeles`); every `start` / `end` you send needs an offset consistent with "
         "that zone.\n\n"
@@ -425,7 +440,8 @@ SPECTACULAR_SETTINGS = {
         "fields. A Course may have more than one schedule (e.g. lecture plus lab), though all of a "
         "Course's schedules share its grade and categories — use separate Courses for independently-graded "
         "parts. See the "
-        "[create-schedule endpoint](#tag/planner.courseschedule/operation/planner_coursegroups_courses_courseschedules_create) "
+        "[create-schedule endpoint]"
+        "(#tag/planner.courseschedule/operation/planner_coursegroups_courses_courseschedules_create) "
         "for the full field set and templates.\n\n"
         "Set the course group's grade scale from the syllabus with `grade_scale_template` (a preset) or "
         "`grade_scale` (custom bands) on the CourseGroup; when both are omitted, a new course group copies the "
@@ -531,7 +547,8 @@ SPECTACULAR_SETTINGS = {
                 'Graded calendar items — assignments, quizzes, exams. Tied to a course and '
                 'a category; `current_grade` rolls up into course and course group grades. '
                 'Ungraded calendar items live under `Event`. See '
-                f'[this article]({SUPPORT_URL}grades-and-progress/setting-up-weighted-grading-assignment-categories/) for more info on grading.'
+                f'[this article]({SUPPORT_URL}grades-and-progress/'
+                'setting-up-weighted-grading-assignment-categories/) for more info on grading.'
             ),
         },
         {
@@ -629,7 +646,8 @@ AUTHENTICATION_BACKENDS = ['django.contrib.auth.backends.AllowAllUsersModelBacke
 ADMIN_ALLOWED_DOMAINS = [d.strip() for d in
                          config('ADMIN_ALLOWED_DOMAINS', default='heliumedu.com,heliumedu.dev').split(',')]
 
-ADMIN_ENFORCE_2FA = (config('PLATFORM_ADMIN_ENFORCE_2FA', default=None) or ('False' if 'local' in ENVIRONMENT else 'True')) == 'True'
+ADMIN_ENFORCE_2FA = (config('PLATFORM_ADMIN_ENFORCE_2FA', default=None)
+                     or ('False' if 'local' in ENVIRONMENT else 'True')) == 'True'
 
 TWO_FACTOR_PATCH_ADMIN = False
 TWO_FACTOR_REMEMBER_COOKIE_AGE = 60 * 60 * 24 * 90

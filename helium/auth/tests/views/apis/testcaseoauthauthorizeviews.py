@@ -137,7 +137,7 @@ class TestCaseOAuthAuthorizeViews(APITestCase):
 
         # WHEN
         response = self.client.post(url, {'allow': True,
-                                           'scopes': ['planner:read', 'planner:notes:read', 'planner:import']},
+                                          'scopes': ['planner:read', 'planner:notes:read', 'planner:import']},
                                     format='json')
 
         # THEN
@@ -165,7 +165,8 @@ class TestCaseOAuthAuthorizeViews(APITestCase):
 
         # WHEN
         response = self.client.post(self.authorize_url(),
-                                    {'allow': True, 'scopes': ['planner:read', 'planner:notes:read', 'planner:import']},
+                                    {'allow': True,
+                                     'scopes': ['planner:read', 'planner:notes:read', 'planner:import']},
                                     format='json')
 
         # THEN
@@ -575,7 +576,8 @@ class TestCaseOAuthServerMetadata(APITestCase):
         self.assertEqual(metadata['token_endpoint_auth_methods_supported'], ['none'])
         self.assertTrue(metadata['client_id_metadata_document_supported'])
         self.assertTrue(metadata['authorization_response_iss_parameter_supported'])
-        self.assertEqual(sorted(metadata['scopes_supported']), ['planner:import', 'planner:notes:read', 'planner:read'])
+        self.assertEqual(sorted(metadata['scopes_supported']),
+                         ['planner:import', 'planner:notes:read', 'planner:read'])
         self.assertNotIn('registration_endpoint', metadata)
         self.assertNotIn('introspection_endpoint', metadata)
 

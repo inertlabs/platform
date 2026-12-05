@@ -208,8 +208,9 @@ class TestCaseNoteViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         notehelper.given_note_exists(
-            user, title='Formatted', content={'ops': [{'insert': 'text', 'attributes': {'bold': True, 'list': 'bullet'}},
-                                                     {'insert': '\n'}]})
+            user, title='Formatted',
+            content={'ops': [{'insert': 'text', 'attributes': {'bold': True, 'list': 'bullet'}},
+                             {'insert': '\n'}]})
 
         # WHEN
         responses = {delta_token: self.client.get(reverse('planner_notes_list') + f'?search={delta_token}')

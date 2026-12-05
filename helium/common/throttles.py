@@ -23,7 +23,8 @@ logger = logging.getLogger(__name__)
 
 class ThrottleSubject:
     """
-    Who a request is for, as far as rate limiting can tell. One subject per request; each part is resolved on first use.
+    Who a request is for, as far as rate limiting can tell. One subject per request; each part is resolved on first
+    use.
     """
 
     def __init__(self, request, view):
@@ -41,8 +42,8 @@ class ThrottleSubject:
     @cached_property
     def verified_identity(self):
         """
-        The signed-in user's id, or the identity an unauthenticated view returns from ``get_throttle_identity(request)``
-        once it has verified who the request is for. ``None`` when neither applies.
+        The signed-in user's id, or the identity an unauthenticated view returns from
+        ``get_throttle_identity(request)`` once it has verified who the request is for. ``None`` when neither applies.
         """
         user = self.request.user
         if user and user.is_authenticated:

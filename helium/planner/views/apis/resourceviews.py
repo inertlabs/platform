@@ -27,7 +27,8 @@ class UserResourcesApiListView(HeliumAPIView, ListModelMixin):
     def get_queryset(self):
         if self.has_request_user():
             user = self.request.user
-            resources = Resource.objects.for_user(user.pk).select_related('resource_group').prefetch_related('courses', 'notes_set')
+            resources = (Resource.objects.for_user(user.pk).select_related('resource_group')
+                         .prefetch_related('courses', 'notes_set'))
             # We do this here because the django-filters doesn't handle ManyToMany 'in' lookups well
             if 'courses' in self.request.query_params:
                 resources = resources.with_courses(self.request.query_params.getlist('courses'))
@@ -67,7 +68,8 @@ class ResourceGroupResourcesApiListView(HeliumAPIView, CreateModelMixin, ListMod
     def get_queryset(self):
         if self.has_request_user():
             user = self.request.user
-            return Resource.objects.for_user(user.pk).for_resource_group(self.kwargs['resource_group']).select_related('resource_group').prefetch_related('courses', 'notes_set')
+            return (Resource.objects.for_user(user.pk).for_resource_group(self.kwargs['resource_group'])
+                    .select_related('resource_group').prefetch_related('courses', 'notes_set'))
         else:
             return Resource.objects.none()
 
@@ -103,7 +105,8 @@ class ResourceGroupResourcesApiListView(HeliumAPIView, CreateModelMixin, ListMod
         response = self.create(request, *args, **kwargs)
 
         logger.info(
-            f"Resource {response.data['id']} created in ResourceGroup {kwargs['resource_group']} for user {request.user.pk}")
+            f"Resource {response.data['id']} created in ResourceGroup {kwargs['resource_group']} "
+            f"for user {request.user.pk}")
 
         return response
 
@@ -120,7 +123,8 @@ class ResourceGroupResourcesApiDetailView(PreconditionMixin, HeliumAPIView, Retr
     def get_queryset(self):
         if self.has_request_user():
             user = self.request.user
-            return Resource.objects.for_user(user.pk).for_resource_group(self.kwargs['resource_group']).select_related('resource_group').prefetch_related('courses', 'notes_set')
+            return (Resource.objects.for_user(user.pk).for_resource_group(self.kwargs['resource_group'])
+                    .select_related('resource_group').prefetch_related('courses', 'notes_set'))
         else:
             return Resource.objects.none()
 
@@ -163,6 +167,7 @@ class ResourceGroupResourcesApiDetailView(PreconditionMixin, HeliumAPIView, Retr
         response = self.destroy(request, *args, **kwargs)
 
         logger.info(
-            f"Resource {kwargs['pk']} deleted from ResourceGroup {kwargs['resource_group']} for user {request.user.pk}")
+            f"Resource {kwargs['pk']} deleted from ResourceGroup {kwargs['resource_group']} "
+            f"for user {request.user.pk}")
 
         return response

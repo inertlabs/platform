@@ -229,8 +229,8 @@ class TestCaseTokenViews(APITestCase):
 
         # WHEN
         response = self.client.post(reverse('auth_token_blacklist'),
-                                          json.dumps({"refresh": user.refresh}),
-                                          content_type='application/json')
+                                    json.dumps({"refresh": user.refresh}),
+                                    content_type='application/json')
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -295,5 +295,3 @@ class TestCaseTokenViews(APITestCase):
         # THEN
         self.assertEqual(response1.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertEqual(response2.status_code, status.HTTP_200_OK)
-
-

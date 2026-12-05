@@ -31,6 +31,7 @@ class UserReviewPromptAckView(HeliumAPIView):
         user_settings.save(update_fields=['prompt_for_review', 'review_prompts_requested', 'next_review_prompt_date'])
 
         logger.info(
-            f'User {request.user.pk} acknowledged review prompt (shown {user_settings.review_prompts_requested} time(s))')
+            f'User {request.user.pk} acknowledged review prompt '
+            f'(shown {user_settings.review_prompts_requested} time(s))')
 
         return Response(status=status.HTTP_204_NO_CONTENT)

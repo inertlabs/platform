@@ -33,7 +33,9 @@ class UserCategoriesApiListView(HeliumAPIView, ListModelMixin):
             return Category.objects.for_user(user.pk).select_related('course').annotate(
                 annotated_num_homework=Count('homework'),
                 annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED))
+                annotated_num_homework_graded=Count('homework',
+                                                    filter=Q(homework__completed=True) &
+                                                    ~Q(homework__current_grade=enums.UNGRADED))
             )
         else:
             return Category.objects.none()
@@ -59,11 +61,14 @@ class CourseGroupCourseCategoriesApiListView(HeliumAPIView, ListModelMixin, Crea
     def get_queryset(self):
         if self.has_request_user():
             user = self.request.user
-            return Category.objects.for_user(user.pk).for_course(self.kwargs['course']).select_related('course').annotate(
-                annotated_num_homework=Count('homework'),
-                annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED))
-            )
+            return (Category.objects.for_user(user.pk).for_course(self.kwargs['course']).select_related('course')
+                    .annotate(
+                        annotated_num_homework=Count('homework'),
+                        annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
+                        annotated_num_homework_graded=Count('homework',
+                                                            filter=Q(homework__completed=True) &
+                                                            ~Q(homework__current_grade=enums.UNGRADED))
+                    ))
         else:
             return Category.objects.none()
 
@@ -126,11 +131,14 @@ class CourseGroupCourseCategoriesApiDetailView(PreconditionMixin, HeliumAPIView,
     def get_queryset(self):
         if self.has_request_user():
             user = self.request.user
-            return Category.objects.for_user(user.pk).for_course(self.kwargs['course']).select_related('course').annotate(
-                annotated_num_homework=Count('homework'),
-                annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
-                annotated_num_homework_graded=Count('homework', filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED))
-            )
+            return (Category.objects.for_user(user.pk).for_course(self.kwargs['course']).select_related('course')
+                    .annotate(
+                        annotated_num_homework=Count('homework'),
+                        annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
+                        annotated_num_homework_graded=Count('homework',
+                                                            filter=Q(homework__completed=True) &
+                                                            ~Q(homework__current_grade=enums.UNGRADED))
+                    ))
         else:
             return Category.objects.none()
 
@@ -146,7 +154,8 @@ class CourseGroupCourseCategoriesApiDetailView(PreconditionMixin, HeliumAPIView,
     @extend_schema(summary='Update a Category', parameters=[IF_MATCH_PARAMETER])
     def put(self, request, *args, **kwargs):
         """
-        Update the given category instance. The course's `Uncategorized` category cannot be renamed or given a new weight.
+        Update the given category instance. The course's `Uncategorized` category cannot be renamed or given a new
+        weight.
         """
         response = self.update(request, *args, **kwargs)
 
@@ -181,7 +190,8 @@ class CourseGroupCourseCategoriesApiDetailView(PreconditionMixin, HeliumAPIView,
 
         if len(homework) > 0:
             if not uncategorized:
-                logger.info(f"Creating 'Uncategorized' to move Homework out of category being deleted for {request.user.pk}")
+                logger.info("Creating 'Uncategorized' to move Homework out of category being deleted for "
+                            f"{request.user.pk}")
                 uncategorized = Category.objects.get_uncategorized(category.course_id)
 
             # One statement, so the move doesn't recalculate the course once per homework

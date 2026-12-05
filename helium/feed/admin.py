@@ -16,7 +16,8 @@ def force_reindex_calendars(modeladmin, request, queryset):
     queryset.update(etag=None, last_modified_header=None)
     calendar_ids = list(queryset.values_list('id', flat=True))
     for calendar_id in calendar_ids:
-        taskutils.safe_apply_async(reindex_external_calendars,
+        taskutils.safe_apply_async(
+            reindex_external_calendars,
             kwargs={'calendar_id': calendar_id},
             priority=settings.CELERY_PRIORITY_LOW,
         )
@@ -65,8 +66,8 @@ class ExternalCalendarAdmin(ObjectActionsMixin, BaseModelAdmin):
 
         if obj:
             return readonly_fields + self.readonly_fields + ('user', 'etag', 'last_modified_header',
-                                                                'last_index', 'last_sync_error',
-                                                                'consecutive_failures',)
+                                                             'last_index', 'last_sync_error',
+                                                             'consecutive_failures',)
 
         return readonly_fields + self.readonly_fields
 

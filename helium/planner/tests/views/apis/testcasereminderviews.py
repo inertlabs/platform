@@ -16,7 +16,9 @@ from helium.common import enums
 from helium.common.tests.helpers import commonhelper
 from helium.planner.models import Reminder
 from helium.planner.services import reminderservice
-from helium.planner.tests.helpers import coursegrouphelper, coursehelper, homeworkhelper, eventhelper, reminderhelper, courseschedulehelper
+from helium.planner.tests.helpers import (
+    coursegrouphelper, coursehelper, homeworkhelper, eventhelper, reminderhelper, courseschedulehelper
+)
 
 
 class TestCaseReminderViews(APITestCase):
@@ -430,7 +432,7 @@ class TestCaseReminderViews(APITestCase):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         event = eventhelper.given_event_exists(user)
         email_reminder = reminderhelper.given_reminder_exists(user, event=event, sent=True,
-                                                               type=enums.EMAIL)
+                                                              type=enums.EMAIL)
         userhelper.given_user_push_token_exists(user)
 
         # WHEN
@@ -727,7 +729,7 @@ class TestCaseReminderViews(APITestCase):
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
         homework = homeworkhelper.given_homework_exists(course)
-        reminder = reminderhelper.given_reminder_exists(user, homework=homework)
+        reminderhelper.given_reminder_exists(user, homework=homework)
 
         # WHEN
         response = self.client.get(reverse('planner_reminders_list'))
@@ -775,7 +777,7 @@ class TestCaseReminderViews(APITestCase):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         course_group, course, category = coursehelper.given_course_with_category_exists(user)
         homework = homeworkhelper.given_homework_exists(course, category=category)
-        reminder = reminderhelper.given_reminder_exists(user, homework=homework)
+        reminderhelper.given_reminder_exists(user, homework=homework)
 
         # WHEN
         response = self.client.get(reverse('planner_reminders_list'))
@@ -1334,9 +1336,9 @@ class TestCaseReminderViews(APITestCase):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         event = eventhelper.given_event_exists(user)
         sent_reminder = reminderhelper.given_reminder_exists(user, event=event, sent=True,
-                                                              type=enums.PUSH)
+                                                             type=enums.PUSH)
         unsent_reminder = reminderhelper.given_reminder_exists(user, event=event, sent=False,
-                                                                type=enums.PUSH)
+                                                               type=enums.PUSH)
         userhelper.given_user_push_token_exists(user, token='tok_phone', device_id='phone')
 
         # WHEN
@@ -1426,8 +1428,8 @@ class TestCaseReminderViews(APITestCase):
         course = coursehelper.given_course_exists(course_group)
         courseschedulehelper.given_course_schedule_exists(course)
         reminderhelper.given_reminder_exists(user, course=course, type=enums.PUSH, offset=30,
-                                              offset_type=enums.MINUTES, sent=True,
-                                              start_of_range=timezone.now() - timedelta(days=1))
+                                             offset_type=enums.MINUTES, sent=True,
+                                             start_of_range=timezone.now() - timedelta(days=1))
 
         # WHEN
         response = self.client.post(
@@ -1461,7 +1463,7 @@ class TestCaseReminderViews(APITestCase):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         event = eventhelper.given_event_exists(user)
         unsent = reminderhelper.given_reminder_exists(user, event=event, sent=False,
-                                                       type=enums.PUSH)
+                                                      type=enums.PUSH)
         userhelper.given_user_push_token_exists(user, token='tok', device_id='phone')
 
         # WHEN
@@ -1527,8 +1529,9 @@ class TestCaseRecurringEventReminderViews(APITestCase):
         mock_now.return_value = datetime.datetime(2030, 5, 6, 8, 0, tzinfo=datetime.timezone.utc)
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
         recurring = eventhelper.given_weekly_event_exists(user)
-        single = eventhelper.given_event_exists(user, start=datetime.datetime(2030, 6, 1, 7, 0, tzinfo=datetime.timezone.utc),
-                                                end=datetime.datetime(2030, 6, 1, 8, 0, tzinfo=datetime.timezone.utc))
+        single = eventhelper.given_event_exists(
+            user, start=datetime.datetime(2030, 6, 1, 7, 0, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2030, 6, 1, 8, 0, tzinfo=datetime.timezone.utc))
         payload = {'message': 'Lecture soon', 'type': enums.PUSH, 'offset': 30, 'offset_type': enums.MINUTES}
         for event in (recurring, single):
             self.assertEqual(self.client.post(reverse('planner_reminders_list'), {**payload, 'event': event.pk},

@@ -15,6 +15,7 @@ from helium.planner.tests.helpers import coursegrouphelper, coursehelper, course
 
 logger = logging.getLogger(__name__)
 
+
 class TestCaseFeedViews(TestCase):
     def test_events_feed(self):
         # GIVEN
@@ -528,7 +529,7 @@ class TestCaseFeedViews(TestCase):
         # GIVEN
         user = userhelper.given_a_user_exists()
         user.settings.enable_private_slug()
-        event = eventhelper.given_event_exists(user)
+        eventhelper.given_event_exists(user)
 
         # WHEN
         response = self.client.get(
@@ -539,7 +540,8 @@ class TestCaseFeedViews(TestCase):
         self.assertIn('ETag', response)
         self.assertIn('Last-Modified', response)
         self.assertIn('Cache-Control', response)
-        self.assertEqual(response['Cache-Control'], f'private, max-age={settings.FEED_ICS_MAX_AGE_SECONDS}, must-revalidate')
+        self.assertEqual(response['Cache-Control'],
+                         f'private, max-age={settings.FEED_ICS_MAX_AGE_SECONDS}, must-revalidate')
         self.assertIn(str(user.pk), response['ETag'])
 
     def test_events_feed_returns_etag_without_last_modified_when_empty(self):
@@ -636,7 +638,8 @@ class TestCaseFeedViews(TestCase):
         self.assertIn('ETag', response)
         self.assertIn('Last-Modified', response)
         self.assertIn('Cache-Control', response)
-        self.assertEqual(response['Cache-Control'], f'private, max-age={settings.FEED_ICS_MAX_AGE_SECONDS}, must-revalidate')
+        self.assertEqual(response['Cache-Control'],
+                         f'private, max-age={settings.FEED_ICS_MAX_AGE_SECONDS}, must-revalidate')
 
     def test_homework_feed_returns_304_on_matching_etag(self):
         # GIVEN
@@ -721,7 +724,8 @@ class TestCaseFeedViews(TestCase):
         self.assertIn('ETag', response)
         self.assertIn('Last-Modified', response)
         self.assertIn('Cache-Control', response)
-        self.assertEqual(response['Cache-Control'], f'private, max-age={settings.FEED_ICS_MAX_AGE_SECONDS}, must-revalidate')
+        self.assertEqual(response['Cache-Control'],
+                         f'private, max-age={settings.FEED_ICS_MAX_AGE_SECONDS}, must-revalidate')
 
     def test_courseschedules_feed_returns_304_on_matching_etag(self):
         # GIVEN

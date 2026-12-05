@@ -97,9 +97,12 @@ class TestCaseLegacyImportParity(SimpleTestCase):
         # THEN
         self.assertNotIn('comments', upgraded['homework'][0])
         self.assertNotIn('details', upgraded['resources'][0])
-        self.assertEqual([(n['id'], n.get('homework'), n.get('events'), n.get('resources')) for n in upgraded['notes']],
-                         [('7', None, None, None), (8, [20], None, None), (9, None, [30], None), (10, None, None, [10])])
-        self.assertEqual(upgraded['notes'][1]['content']['ops'][1], {'insert': 'midnight', 'attributes': {'bold': True}})
+        self.assertEqual([(n['id'], n.get('homework'), n.get('events'), n.get('resources'))
+                          for n in upgraded['notes']],
+                         [('7', None, None, None), (8, [20], None, None), (9, None, [30], None),
+                          (10, None, None, [10])])
+        self.assertEqual(upgraded['notes'][1]['content']['ops'][1],
+                         {'insert': 'midnight', 'attributes': {'bold': True}})
         self.assertEqual(upgraded['notes'][1]['title'], '')
 
     def test_legacy_text_is_dropped_when_the_file_already_links_a_note_to_the_item(self):

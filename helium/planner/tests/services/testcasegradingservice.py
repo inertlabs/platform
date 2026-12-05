@@ -478,12 +478,14 @@ class TestCaseGradingService(TestCase):
         homework1_1_1 = homeworkhelper.given_homework_exists(course1, category=category1_1, completed=True,
                                                              start=datetime.datetime(2017, 4, 8, 20, 0,
                                                                                      tzinfo=datetime.timezone.utc),
-                                                             end=datetime.datetime(2017, 4, 8, 20, 30, tzinfo=datetime.timezone.utc),
+                                                             end=datetime.datetime(2017, 4, 8, 20, 30,
+                                                                                   tzinfo=datetime.timezone.utc),
                                                              current_grade='25/60')
         homework2_1_2 = homeworkhelper.given_homework_exists(course1, category=category1_2, completed=True,
                                                              start=datetime.datetime(2017, 4, 9, 20, 0,
                                                                                      tzinfo=datetime.timezone.utc),
-                                                             end=datetime.datetime(2017, 4, 9, 20, 30, tzinfo=datetime.timezone.utc),
+                                                             end=datetime.datetime(2017, 4, 9, 20, 30,
+                                                                                   tzinfo=datetime.timezone.utc),
                                                              current_grade='75/80')
         homework3_1_3 = homeworkhelper.given_homework_exists(course1, category=category1_3, completed=True,
                                                              start=datetime.datetime(2017, 4, 10, 20, 0,
@@ -506,12 +508,14 @@ class TestCaseGradingService(TestCase):
         homework6_2_1 = homeworkhelper.given_homework_exists(course2, category=category2_1, completed=True,
                                                              start=datetime.datetime(2017, 4, 8, 21, 0,
                                                                                      tzinfo=datetime.timezone.utc),
-                                                             end=datetime.datetime(2017, 4, 8, 21, 30, tzinfo=datetime.timezone.utc),
+                                                             end=datetime.datetime(2017, 4, 8, 21, 30,
+                                                                                   tzinfo=datetime.timezone.utc),
                                                              current_grade='25/60')
         homework7_2_2 = homeworkhelper.given_homework_exists(course2, category=category2_2, completed=True,
                                                              start=datetime.datetime(2017, 4, 9, 17, 0,
                                                                                      tzinfo=datetime.timezone.utc),
-                                                             end=datetime.datetime(2017, 4, 9, 17, 30, tzinfo=datetime.timezone.utc),
+                                                             end=datetime.datetime(2017, 4, 9, 17, 30,
+                                                                                   tzinfo=datetime.timezone.utc),
                                                              current_grade='75/80')
         homework8_2_1 = homeworkhelper.given_homework_exists(course2, category=category2_1, completed=True,
                                                              start=datetime.datetime(2017, 4, 10, 19, 0,
@@ -579,24 +583,34 @@ class TestCaseGradingService(TestCase):
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2')
         category3 = categoryhelper.given_category_exists(course, title='Test Category 3')
         homework1 = homeworkhelper.given_homework_exists(course, category=category1, completed=True,
-                                                         start=datetime.datetime(2017, 4, 8, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 8, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 8, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 8, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='25/100')
         homework2 = homeworkhelper.given_homework_exists(course, category=category2, completed=True,
-                                                         start=datetime.datetime(2017, 4, 9, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 9, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 9, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 9, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='75/100')
         homework3 = homeworkhelper.given_homework_exists(course, category=category3, completed=True,
-                                                         start=datetime.datetime(2017, 4, 10, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 10, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 10, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 10, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='50/100')
         homework4 = homeworkhelper.given_homework_exists(course, category=category1, completed=True,
-                                                         start=datetime.datetime(2017, 4, 11, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 11, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 11, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 11, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='60/80')
         homework5 = homeworkhelper.given_homework_exists(course, category=category3,
-                                                         start=datetime.datetime(2017, 4, 12, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 12, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 12, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 12, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          completed=True, current_grade='4/5')
         # Incomplete homework with a real grade are excluded from both graded and ungraded series
         homeworkhelper.given_homework_exists(course, category=category1,
@@ -658,16 +672,22 @@ class TestCaseGradingService(TestCase):
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2', weight=50)
         category3 = categoryhelper.given_category_exists(course, title='Test Category 3', weight=20)
         homework1 = homeworkhelper.given_homework_exists(course, category=category1, completed=True,
-                                                         start=datetime.datetime(2017, 4, 8, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 8, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 8, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 8, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='80/100')
         homework2 = homeworkhelper.given_homework_exists(course, category=category2, completed=True,
-                                                         start=datetime.datetime(2017, 4, 9, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 9, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 9, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 9, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='90/100')
         homework3 = homeworkhelper.given_homework_exists(course, category=category3, completed=True,
-                                                         start=datetime.datetime(2017, 4, 10, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 10, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 10, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 10, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='72/100')
         course.refresh_from_db()
 
@@ -708,24 +728,34 @@ class TestCaseGradingService(TestCase):
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2', weight=50)
         category3 = categoryhelper.given_category_exists(course, title='Test Category 3', weight=20)
         homework1 = homeworkhelper.given_homework_exists(course, category=category1, completed=True,
-                                                         start=datetime.datetime(2017, 4, 8, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 8, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 8, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 8, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='25/100')
         homework2 = homeworkhelper.given_homework_exists(course, category=category2, completed=True,
-                                                         start=datetime.datetime(2017, 4, 9, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 9, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 9, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 9, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='75/100')
         homework3 = homeworkhelper.given_homework_exists(course, category=category3, completed=True,
-                                                         start=datetime.datetime(2017, 4, 10, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 10, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 10, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 10, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='50/100')
         homework4 = homeworkhelper.given_homework_exists(course, category=category1, completed=True,
-                                                         start=datetime.datetime(2017, 4, 11, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 11, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 11, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 11, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='60/80')
         homework5 = homeworkhelper.given_homework_exists(course, category=category3,
-                                                         start=datetime.datetime(2017, 4, 12, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 12, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 12, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 12, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          completed=True, current_grade='4/5')
         # Incomplete homework with a real grade are excluded from both graded and ungraded series
         homeworkhelper.given_homework_exists(course, category=category1,
@@ -786,12 +816,16 @@ class TestCaseGradingService(TestCase):
             user, category_kwargs={'weight': 30})
         category2 = categoryhelper.given_category_exists(course, title='Test Category 2', weight=50)
         homework1 = homeworkhelper.given_homework_exists(course, category=category1, completed=True,
-                                                         start=datetime.datetime(2017, 4, 8, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 8, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 8, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 8, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='80/100')
         homework2 = homeworkhelper.given_homework_exists(course, category=category2, completed=True,
-                                                         start=datetime.datetime(2017, 4, 9, 20, 0, tzinfo=datetime.timezone.utc),
-                                                         end=datetime.datetime(2017, 4, 9, 20, 30, tzinfo=datetime.timezone.utc),
+                                                         start=datetime.datetime(2017, 4, 9, 20, 0,
+                                                                                 tzinfo=datetime.timezone.utc),
+                                                         end=datetime.datetime(2017, 4, 9, 20, 30,
+                                                                               tzinfo=datetime.timezone.utc),
                                                          current_grade='90/100')
         course.refresh_from_db()
 
@@ -1147,7 +1181,7 @@ class TestCaseGradingService(TestCase):
         course_group, course, category = coursehelper.given_course_with_category_exists(user)
         homeworkhelper.given_homework_exists(course, category=category, completed=True, current_grade='80/100')
         poisoned = homeworkhelper.given_homework_exists(course, category=category, completed=True,
-                                                       current_grade='50/100')
+                                                        current_grade='50/100')
         Homework.objects.filter(pk=poisoned.pk).update(current_grade='5/0')
 
         # WHEN
@@ -1210,8 +1244,10 @@ class TestCaseGradingService(TestCase):
         start_a = datetime.datetime(2026, 5, 10, tzinfo=datetime.timezone.utc)
         start_b = datetime.datetime(2026, 5, 20, tzinfo=datetime.timezone.utc)
         raw_ungraded = [
-            {'id': 1, 'title': 'Assignment A', 'start': start_a, 'course_id': 1, 'category_id': 10, 'current_grade': '-1/100'},
-            {'id': 2, 'title': 'Assignment B', 'start': start_b, 'course_id': 1, 'category_id': 10, 'current_grade': '-1/100'},
+            {'id': 1, 'title': 'Assignment A', 'start': start_a, 'course_id': 1, 'category_id': 10,
+             'current_grade': '-1/100'},
+            {'id': 2, 'title': 'Assignment B', 'start': start_b, 'course_id': 1, 'category_id': 10,
+             'current_grade': '-1/100'},
         ]
 
         # WHEN
@@ -1245,8 +1281,10 @@ class TestCaseGradingService(TestCase):
             20: {'weight': 60.0, 'earned': 70.0, 'possible': 100.0},
         }
         raw_ungraded = [
-            {'id': 1, 'title': 'Low Impact', 'start': start_early, 'course_id': 1, 'category_id': 10, 'current_grade': '-1/100'},
-            {'id': 2, 'title': 'High Impact', 'start': start_late, 'course_id': 1, 'category_id': 20, 'current_grade': '-1/100'},
+            {'id': 1, 'title': 'Low Impact', 'start': start_early, 'course_id': 1, 'category_id': 10,
+             'current_grade': '-1/100'},
+            {'id': 2, 'title': 'High Impact', 'start': start_late, 'course_id': 1, 'category_id': 20,
+             'current_grade': '-1/100'},
         ]
 
         # WHEN

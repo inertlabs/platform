@@ -261,7 +261,8 @@ class TestCaseReindexStaleFeedCaches(TestCase):
         self.assertIsNotNone(external_calendar.last_sync_error)
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.urlopen_secure')
-    @override_settings(EXTERNAL_CALENDAR_CACHE_REFRESH_TTL_SECONDS=0, EXTERNAL_CALENDAR_CONSECUTIVE_FAILURE_THRESHOLD=3)
+    @override_settings(EXTERNAL_CALENDAR_CACHE_REFRESH_TTL_SECONDS=0,
+                       EXTERNAL_CALENDAR_CONSECUTIVE_FAILURE_THRESHOLD=3)
     def test_reindex_disables_calendar_after_threshold(self, mock_urlopen):
         # GIVEN
         external_calendar = externalcalendarhelper.given_external_calendar_exists(self.user)
@@ -384,7 +385,8 @@ class TestCaseReindexSweepResilience(TestCase):
         external_calendar = externalcalendarhelper.given_external_calendar_exists(self.user)
         ExternalCalendar.objects.filter(pk=external_calendar.pk).update(
             last_index=timezone.now() - timezone.timedelta(hours=5))
-        externalcalendarfetchhelper.given_urlopen_mock_from_file(os.path.join('resources', 'no_dtstart.ical'), mock_urlopen)
+        externalcalendarfetchhelper.given_urlopen_mock_from_file(
+            os.path.join('resources', 'no_dtstart.ical'), mock_urlopen)
 
         # WHEN
         icalexternalcalendarservice.reindex_stale_caches()

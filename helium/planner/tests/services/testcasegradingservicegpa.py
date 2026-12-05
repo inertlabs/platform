@@ -211,7 +211,8 @@ class TestCaseGradingServiceGpa(TestCase):
             {'id': 1, 'start_date': datetime.date(2024, 1, 1), 'example_schedule': False, 'grade_scale': us_4},
             {'id': 2, 'start_date': datetime.date(2025, 1, 1), 'example_schedule': False, 'grade_scale': us_4},
             {'id': 3, 'start_date': datetime.date(2026, 1, 1), 'example_schedule': False, 'grade_scale': []},
-            {'id': 4, 'start_date': datetime.date(2026, 6, 1), 'example_schedule': True, 'grade_scale': _ONE_TO_FIVE_PASS_75},
+            {'id': 4, 'start_date': datetime.date(2026, 6, 1), 'example_schedule': True,
+             'grade_scale': _ONE_TO_FIVE_PASS_75},
         ]
 
         # WHEN
@@ -241,7 +242,7 @@ class TestCaseGradingServiceGpa(TestCase):
         # WHEN
         on_group_scale = coursehelper.given_graded_course_exists(course_group, 91, credits=3)
         whole_letter = coursehelper.given_graded_course_exists(course_group, 91, credits=3,
-                                                                grade_scale_template=enums.GRADE_SCALE_4_0)
+                                                               grade_scale_template=enums.GRADE_SCALE_4_0)
 
         # THEN
         on_group_scale.refresh_from_db()

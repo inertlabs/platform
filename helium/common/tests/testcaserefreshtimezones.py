@@ -8,6 +8,7 @@ _spec = importlib.util.spec_from_file_location("refresh_timezones", _SCRIPT)
 refresh_timezones = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(refresh_timezones)
 
+
 class TestCaseResolveAliases(SimpleTestCase):
     def test_alias_resolves_to_its_link_target(self):
         # GIVEN
@@ -64,6 +65,7 @@ class TestCaseResolveAliases(SimpleTestCase):
 
         # THEN
         self.assertEqual(resolved, {})
+
 
 class TestCaseExtractAliasPairs(SimpleTestCase):
     def test_retired_link_is_carried_forward(self):

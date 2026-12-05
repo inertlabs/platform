@@ -73,7 +73,8 @@ class CourseScheduleSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'days_of_week', 'sun_start_time', 'sun_end_time', 'mon_start_time', 'mon_end_time', 'tue_start_time',
             'tue_end_time', 'wed_start_time', 'wed_end_time', 'thu_start_time', 'thu_end_time', 'fri_start_time',
-            'fri_end_time', 'sat_start_time', 'sat_end_time', 'course', 'course_group', 'cycle_length', 'anchor_date', 'cycle_slots',
+            'fri_end_time', 'sat_start_time', 'sat_end_time',
+            'course', 'course_group', 'cycle_length', 'anchor_date', 'cycle_slots',
             'is_week_based', 'week_offset', 'start_date', 'end_date', 'template', 'exceptions', 'recurrence_groups',
             'created_at', 'updated_at',)
         read_only_fields = ('course', 'created_at', 'updated_at',)
@@ -250,7 +251,8 @@ class CourseScheduleSerializer(serializers.ModelSerializer):
                 end_time = getattr(self.instance, end_key)
 
             if start_time and end_time and start_time > end_time:
-                raise ValidationError(gettext("The 'start_time' of '%(day)s' must be before 'end_time'") % {'day': day},
+                raise ValidationError(gettext("The 'start_time' of '%(day)s' must be before "
+                                              "'end_time'") % {'day': day},
                                       code=errorcodes.START_TIME_AFTER_END_TIME)
 
             if days_of_week and days_of_week[i] == '1' and (start_time == _MIDNIGHT or end_time == _MIDNIGHT):

@@ -159,7 +159,8 @@ def generate_unique_username_from_email(email):
 
 def dormant_warning_subject(warning_number, days_remaining):
     if warning_number == 1:
-        return ngettext('Your Account Will Be Deleted in %(days)s Day', 'Your Account Will Be Deleted in %(days)s Days',
+        return ngettext('Your Account Will Be Deleted in %(days)s Day',
+                        'Your Account Will Be Deleted in %(days)s Days',
                         days_remaining) % {'days': days_remaining}
     if warning_number == 2:
         return ngettext('Reminder: %(days)s Day Until Account Deletion',

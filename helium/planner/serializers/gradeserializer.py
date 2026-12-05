@@ -90,8 +90,8 @@ class GradeSerializer(serializers.Serializer):
         7, 4, coerce_to_string=False,
         help_text='The credit-weighted GPA across every group outside the example schedule on the same grade scale '
                   'as the most recent group with one, plus the user\'s `prior_credits` at `prior_gpa` from their '
-                  'settings, or `-1` when no such group exists, or none has a graded course with credits and there are '
-                  'no prior credits.')
+                  'settings, or `-1` when no such group exists, or none has a graded course with credits and there '
+                  'are no prior credits.')
 
 
 class NeededGradeTargetSerializer(serializers.Serializer):
@@ -110,8 +110,8 @@ class NeededGradeSerializer(serializers.Serializer):
         help_text='`achievable`: the desired grade can be reached. `above_target`: the course is already there. '
                   '`unachievable`: it would take more than 100%. `target_category_has_no_weight`: the category '
                   'doesn\'t count toward the course grade. '
-                  '`gpa_unreachable`: even the top band of the course\'s grade scale can\'t bring the course group\'s GPA to '
-                  '`desired_gpa`.')
+                  '`gpa_unreachable`: even the top band of the course\'s grade scale can\'t bring '
+                  'the course group\'s GPA to `desired_gpa`.')
     needed_grade = serializers.FloatField(
         help_text='The percentage needed on `assignment`, or as the `category` average when there\'s no '
                   '`assignment`, with the course\'s other ungraded work scoring as the course does now. `0` with '

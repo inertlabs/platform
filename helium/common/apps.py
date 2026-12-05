@@ -33,8 +33,7 @@ class CommonConfig(AppConfig):
         plugin_dir.register(type("TaskProcessing", (IdentifiedCeleryHealthCheck,), {'queue': 'celery'}))
         plugin_dir.register(IdentifiedCeleryBeatHealthCheck)
 
-        # noinspection PyUnresolvedReferences
-        import helium.common.handlers
+        import helium.common.handlers  # noqa: F401
 
     def init_time_zones(self):
         zoneinfo.reset_tzpath([])

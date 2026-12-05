@@ -42,7 +42,7 @@ class TestCaseEmailTasks(TestCase):
     @mock.patch('helium.planner.tasks.commonutils.send_multipart_email')
     @mock.patch('helium.auth.tasks.commonutils.send_multipart_email')
     def test_emails_to_an_account_with_the_default_language_are_english(self, mock_send, mock_send_reminder,
-                                                                          mock_clear):
+                                                                        mock_clear):
         # GIVEN
         sent = commonhelper.given_sent_emails_are_recorded(mock_send, mock_send_reminder)
         user = userhelper.given_a_user_exists()
@@ -104,7 +104,8 @@ class TestCaseEmailTasks(TestCase):
                           'Your Account Will Be Deleted in %(days)s Days', 30) % {'days': 30}, 'es'),
                 (ngettext('Reminder: %(days)s Day Until Account Deletion',
                           'Reminder: %(days)s Days Until Account Deletion', 14) % {'days': 14}, 'es'),
-                (ngettext('Reminder: Only %(days)s Day Left', 'Reminder: Only %(days)s Days Left', 7) % {'days': 7}, 'es'),
+                (ngettext('Reminder: Only %(days)s Day Left',
+                          'Reminder: Only %(days)s Days Left', 7) % {'days': 7}, 'es'),
                 (gettext('Final Notice: Account Deletion Tomorrow'), 'es'),
             ])
 

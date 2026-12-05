@@ -77,7 +77,8 @@ def save_course(sender, instance, **kwargs):
 
     if not Reminder.objects.for_calendar_item(instance.pk, enums.COURSE).exists():
         return
-    taskutils.safe_apply_async(adjust_reminder_times,
+    taskutils.safe_apply_async(
+        adjust_reminder_times,
         args=(instance.pk, enums.COURSE), priority=settings.CELERY_PRIORITY_LOW
     )
 
@@ -97,7 +98,8 @@ def save_course_schedule(sender, instance, **kwargs):
 
     if not Reminder.objects.for_calendar_item(instance.course.pk, enums.COURSE).exists():
         return
-    taskutils.safe_apply_async(adjust_reminder_times,
+    taskutils.safe_apply_async(
+        adjust_reminder_times,
         args=(instance.course.pk, enums.COURSE), priority=settings.CELERY_PRIORITY_LOW
     )
 
@@ -133,7 +135,8 @@ def delete_homework(sender, instance, **kwargs):
 def save_event(sender, instance, **kwargs):
     if not Reminder.objects.for_calendar_item(instance.pk, instance.calendar_item_type).exists():
         return
-    taskutils.safe_apply_async(adjust_reminder_times,
+    taskutils.safe_apply_async(
+        adjust_reminder_times,
         args=(instance.pk, instance.calendar_item_type), priority=settings.CELERY_PRIORITY_LOW
     )
 
@@ -145,7 +148,8 @@ def save_homework(sender, instance, **kwargs):
 
     if not Reminder.objects.for_calendar_item(instance.pk, instance.calendar_item_type).exists():
         return
-    taskutils.safe_apply_async(adjust_reminder_times,
+    taskutils.safe_apply_async(
+        adjust_reminder_times,
         args=(instance.pk, instance.calendar_item_type), priority=settings.CELERY_PRIORITY_LOW
     )
 

@@ -305,7 +305,7 @@ class TestCaseUserViews(APITestCase):
         # GIVEN
         user1 = userhelper.given_a_user_exists()
         userhelper.given_a_user_exists_and_is_authenticated(self.client, username='user2',
-                                                                    email='test2@email.com')
+                                                            email='test2@email.com')
 
         # WHEN
         data = {
@@ -599,7 +599,7 @@ class TestCaseUserViews(APITestCase):
         mock_send_analytics.assert_called_once()
         self.assertEqual(mock_send_analytics.call_args[1]['args'], (user.pk, 'helium_onboarding_complete'))
         self.assertIn('onboarding_duration_seconds',
-                       mock_send_analytics.call_args[1]['kwargs']['user_properties'])
+                      mock_send_analytics.call_args[1]['kwargs']['user_properties'])
         onboarding_calls = [c for c in mock_timing.call_args_list if c[0][0] == 'onboarding.duration']
         self.assertEqual(len(onboarding_calls), 1)
         self.assertIsInstance(onboarding_calls[0][0][1], int)

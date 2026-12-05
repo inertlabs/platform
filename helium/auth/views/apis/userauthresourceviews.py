@@ -1,6 +1,5 @@
 import logging
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse
 from rest_framework.mixins import CreateModelMixin
@@ -62,7 +61,8 @@ class UserVerifyResourceView(ViewSet, HeliumAPIView):
         summary='Verify a User email',
         parameters=[
             OpenApiParameter('email', description="The user's email address.", required=True),
-            OpenApiParameter('code', description=get_user_model()._meta.get_field('verification_code').help_text, required=True)
+            OpenApiParameter('code', description=get_user_model()._meta.get_field('verification_code').help_text,
+                             required=True)
         ],
         responses={
             202: TokenResponseFieldsMixin
@@ -95,10 +95,10 @@ class UserResendVerificationResourceView(ViewSet, HeliumAPIView):
         ],
         responses={
             202: OpenApiResponse(description='Verification email queued. Returned whether or not the submitted '
-                                              'address is registered, so callers cannot use this endpoint to '
-                                              'probe account existence.'),
+                                             'address is registered, so callers cannot use this endpoint to '
+                                             'probe account existence.'),
             429: OpenApiResponse(description='Throttled. Only one resend per submitted email is allowed '
-                                              'within the cooldown window.'),
+                                             'within the cooldown window.'),
         },
         auth=[],
     )

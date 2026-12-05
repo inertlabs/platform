@@ -15,7 +15,8 @@ def _migrate(targets):
     executor.migrate(targets)
     executor.loader.build_graph()
     graph = executor.loader.graph
-    return executor.loader.project_state([key for key in executor.loader.applied_migrations if key in graph.nodes]).apps
+    return executor.loader.project_state([key for key in executor.loader.applied_migrations
+                                          if key in graph.nodes]).apps
 
 
 class TestCaseRemoveCommentsAndDetails(TransactionTestCase):

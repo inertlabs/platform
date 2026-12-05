@@ -31,7 +31,7 @@ def recalculate_course_group_grade(self, course_group_id, retries=0):
         metricutils.task_stop(metrics, value=1)
     except (IntegrityError, OperationalError) as ex:  # pragma: no cover
         taskutils.retry_on_db_error(ex, metrics,
-                           recalculate_course_group_grade, (course_group_id, retries + 1), retries)
+                                    recalculate_course_group_grade, (course_group_id, retries + 1), retries)
     except ObjectDoesNotExist:
         logger.info(f"CourseGroup {course_group_id}, or an associated resource, does not exist. Nothing to do.")
         metricutils.task_stop(metrics, value=0)
@@ -49,7 +49,7 @@ def recalculate_course_group_gpa(self, course_group_id, retries=0):
         metricutils.task_stop(metrics, value=1)
     except (IntegrityError, OperationalError) as ex:  # pragma: no cover
         taskutils.retry_on_db_error(ex, metrics,
-                           recalculate_course_group_gpa, (course_group_id, retries + 1), retries)
+                                    recalculate_course_group_gpa, (course_group_id, retries + 1), retries)
     except ObjectDoesNotExist:
         logger.info(f"CourseGroup {course_group_id}, or an associated resource, does not exist. Nothing to do.")
         metricutils.task_stop(metrics, value=0)
@@ -73,8 +73,8 @@ def recalculate_course_grade(self, course_id, retries=0, recalculate_group=True)
         metricutils.task_stop(metrics, value=1)
     except (IntegrityError, OperationalError) as ex:  # pragma: no cover
         taskutils.retry_on_db_error(ex, metrics,
-                           recalculate_course_grade, (course_id, retries + 1), retries,
-                           kwargs={'recalculate_group': recalculate_group})
+                                    recalculate_course_grade, (course_id, retries + 1), retries,
+                                    kwargs={'recalculate_group': recalculate_group})
     except ObjectDoesNotExist:
         logger.info(f"Course {course_id}, or an associated resource, does not exist. Nothing to do.")
         metricutils.task_stop(metrics, value=0)
@@ -83,7 +83,8 @@ def recalculate_course_grade(self, course_id, retries=0, recalculate_group=True)
 @app.task(bind=True)
 def recalculate_course_grades_for_course_group(self, course_group_id):
     published_at_ms = metricutils.get_published_at_ms(self)
-    metrics = metricutils.task_start("grade.recalculate.course-group-all", priority="low", published_at_ms=published_at_ms)
+    metrics = metricutils.task_start("grade.recalculate.course-group-all", priority="low",
+                                     published_at_ms=published_at_ms)
 
     # Each course's grade must still be recalculated individually, but the course-group-wide grade only
     # needs to be recalculated once, after all courses are up to date, rather than once per course
@@ -114,8 +115,8 @@ def recalculate_category_grade(self, category_id, retries=0, recalculate_course=
         metricutils.task_stop(metrics, value=1)
     except (IntegrityError, OperationalError) as ex:  # pragma: no cover
         taskutils.retry_on_db_error(ex, metrics,
-                           recalculate_category_grade, (category_id, retries + 1), retries,
-                           kwargs={'recalculate_course': recalculate_course})
+                                    recalculate_category_grade, (category_id, retries + 1), retries,
+                                    kwargs={'recalculate_course': recalculate_course})
     except ObjectDoesNotExist:
         logger.info(f"Category {category_id}, or an associated resource, does not exist. Nothing to do.")
         metricutils.task_stop(metrics, value=0)
@@ -124,7 +125,8 @@ def recalculate_category_grade(self, category_id, retries=0, recalculate_course=
 @app.task(bind=True)
 def recalculate_category_grades_for_course(self, course_id):
     published_at_ms = metricutils.get_published_at_ms(self)
-    metrics = metricutils.task_start("grade.recalculate.course-categories", priority="low", published_at_ms=published_at_ms)
+    metrics = metricutils.task_start("grade.recalculate.course-categories", priority="low",
+                                     published_at_ms=published_at_ms)
 
     # Each category's grade must still be recalculated individually, but the course-wide grade only
     # needs to be recalculated once, after all categories are up to date, rather than once per category
@@ -177,8 +179,8 @@ def adjust_reminder_times(self, calendar_item_id, calendar_item_type, retries=0)
         metricutils.task_stop(metrics, value=count)
     except (IntegrityError, OperationalError) as ex:  # pragma: no cover
         taskutils.retry_on_db_error(ex, metrics,
-                           adjust_reminder_times, (calendar_item_id, calendar_item_type, retries + 1),
-                           retries)
+                                    adjust_reminder_times, (calendar_item_id, calendar_item_type, retries + 1),
+                                    retries)
 
 
 @app.task(bind=True)

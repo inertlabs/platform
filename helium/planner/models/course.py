@@ -42,9 +42,9 @@ class Course(BaseModel):
         max_digits=5, default=enums.NO_GRADE, decimal_places=2)
 
     grade_scale_template = models.PositiveSmallIntegerField(
-        help_text="A preset grade scale for this course, when its syllabus grades differently from its group: one whose "
-                  "grades (grade point and label) the group's `grade_scale` also awards. Null to use the group's "
-                  "`grade_scale`.",
+        help_text="A preset grade scale for this course, when its syllabus grades differently from its group: one "
+                  "whose grades (grade point and label) the group's `grade_scale` also awards. Null to use the "
+                  "group's `grade_scale`.",
         choices=enums.COURSE_GRADE_SCALE_TEMPLATE_CHOICES, default=None, blank=True, null=True)
 
     trend = models.FloatField(default=None, blank=True, null=True)

@@ -19,8 +19,8 @@ class InfoResourceView(GenericViewSet, HeliumAPIView):
     @extend_schema(summary='Retrieve API runtime info and limits')
     def info(self, request, *args, **kwargs):
         """
-        Return runtime configuration: version, upload limits, token lifetimes, accepted file types, supported OAuth providers,
-        deliverable reminder types.
+        Return runtime configuration: version, upload limits, token lifetimes, accepted file types, supported OAuth
+        providers, deliverable reminder types.
         """
         serializer = InfoSerializer({
             'name': settings.PROJECT_NAME,

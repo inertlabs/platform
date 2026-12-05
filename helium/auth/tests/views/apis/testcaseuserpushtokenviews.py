@@ -49,7 +49,7 @@ class TestCasePushTokenViews(APITestCase):
 
         # WHEN
         response1 = self.client.get(reverse('auth_user_pushtoken_list'))
-        response2 = self.client.get(reverse('auth_user_pushtoken_list') + f'?device_id=device2')
+        response2 = self.client.get(reverse('auth_user_pushtoken_list') + '?device_id=device2')
 
         # THEN
         self.assertEqual(response1.status_code, status.HTTP_200_OK)

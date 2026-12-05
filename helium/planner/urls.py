@@ -1,8 +1,8 @@
 from django.urls import path
 
 from helium.planner.views.apis.attachmentviews import AttachmentsApiListView, AttachmentsApiDetailView
-from helium.planner.views.apis.categoryviews import UserCategoriesApiListView, CourseGroupCourseCategoriesApiListView, \
-    CourseGroupCourseCategoriesApiDetailView
+from helium.planner.views.apis.categoryviews import UserCategoriesApiListView, \
+    CourseGroupCourseCategoriesApiListView, CourseGroupCourseCategoriesApiDetailView
 from helium.planner.views.apis.coursegroupviews import CourseGroupsApiDetailView, CourseGroupsApiRotateShareTokenView
 from helium.planner.views.apis.coursegroupviews import CourseGroupsApiListView
 from helium.planner.views.apis.coursescheduleviews import CourseGroupCourseCourseSchedulesApiDetailView, \

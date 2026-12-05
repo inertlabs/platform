@@ -26,7 +26,8 @@ class EventSerializer(serializers.ModelSerializer):
                                           help_text=Event._meta.get_field('exception_dates').help_text)
     notes = serializers.PrimaryKeyRelatedField(source='notes_set', many=True, read_only=True)
     calendar_item_type = serializers.ChoiceField(choices=enums.CALENDAR_ITEM_TYPE_CHOICES, read_only=True,
-                                                 help_text='Which kind of calendar item this is; a client can key rendering off it without inspecting the URL it came from.')
+                                                 help_text='Which kind of calendar item this is; a client can key '
+                                                           'rendering off it without inspecting the URL it came from.')
 
     class Meta:
         model = Event
