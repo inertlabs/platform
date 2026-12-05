@@ -9,6 +9,7 @@ from helium.common import errorcodes
 from helium.common.errormessages import category_title_duplicate_message
 from helium.common.utils.openapiutils import help_text_with_support_article
 from helium.planner.models.category import Category
+from helium.planner.utils import homeworkutils
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +39,7 @@ class CategorySerializer(serializers.ModelSerializer):
         }
 
     def get_num_homework(self, obj) -> int:
-        # Use annotated value if available, otherwise default to 0
-        # (avoids N+1 queries; newly created categories have no homework anyway)
-        return getattr(obj, 'annotated_num_homework', 0)
+        return homeworkutils.num_homework(self.context, obj, 'category')
 
     def get_num_homework_completed(self, obj) -> int:
         # Use annotated value if available, otherwise default to 0

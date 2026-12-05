@@ -461,6 +461,22 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(data['categories'][1]['num_homework_completed'], 0)
         self.assertEqual(data['categories'][1]['num_homework_graded'], 0)
 
+    def test_export_counts_each_occurrence_of_a_repeating_homework(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        category = categoryhelper.given_category_exists(course)
+        homeworkhelper.given_single_and_repeating_homework_exist(course, category=category)
+
+        # WHEN
+        response = self.client.get(reverse('importexport_export'))
+
+        # THEN
+        data = json.loads(response.content.decode('utf-8'))
+        self.assertEqual(data['course_groups'][0]['num_homework'], 7)
+        self.assertEqual(data['courses'][0]['num_homework'], 7)
+        self.assertEqual(next(item for item in data['categories'] if item['id'] == category.pk)['num_homework'], 7)
+
     def test_export_ics_holds_every_calendar(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)

@@ -1,7 +1,9 @@
 import itertools
 import logging
+from collections import Counter
 from zoneinfo import ZoneInfo
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext, ngettext
@@ -175,6 +177,66 @@ def exclude_occurrence(source, occurrence_start):
             return None
 
     return source
+
+
+def series_ids_with_occurrence(queryset, tz, boundary, before) -> list:
+    """
+    Return the ids of the repeating rows in ``queryset`` with an occurrence starting before ``boundary`` (``before``),
+    or on or after it (not ``before``). Exception dates are skipped.
+    """
+    series = queryset.filter(recurrence_rule__isnull=False).values(
+        'id', 'start', 'end', 'all_day', 'recurrence_rule', 'exception_dates')
+    matching = []
+    for row in series:
+        occurrences = datetimeutils.expand_recurrence(row['recurrence_rule'], row['start'], row['end'], tz,
+                                                      all_day=row['all_day'],
+                                                      exception_dates=row['exception_dates'],
+                                                      not_before=None if before else boundary)
+        first = next(occurrences, None)
+        if first is not None and (not before or first[0] < boundary):
+            matching.append(row['id'])
+    return matching
+
+
+def homework_series_occurrences(user_id, tz) -> list:
+    """
+    Return each of the user's repeating homework as a ``(row, starts)`` pair: its values, and its occurrence starts
+    expanded in ``tz``, exception dates skipped.
+    """
+    series = (Homework.objects.for_user(user_id)
+              .filter(recurrence_rule__isnull=False)
+              .values('id', 'title', 'start', 'end', 'all_day', 'recurrence_rule', 'exception_dates', 'course_id',
+                      'category_id', 'current_grade', 'course__course_group_id'))
+    return [(row, [start for start, _ in datetimeutils.expand_recurrence(
+        row['recurrence_rule'], row['start'], row['end'], tz, all_day=row['all_day'],
+        exception_dates=row['exception_dates'])]) for row in series]
+
+
+def count_extra_occurrences(series_occurrences) -> dict:
+    """
+    Count how many occurrences beyond its first each series adds. A repeating series is one row, but `num_homework`
+    counts each of its occurrences.
+
+    :param series_occurrences: ``(row, starts)`` pairs, as :func:`homework_series_occurrences` returns them.
+    :return: `Counter`s of the added occurrences, keyed `course_group`, `course` and `category`, each by id.
+    """
+    extra = {'course_group': Counter(), 'course': Counter(), 'category': Counter()}
+    for series, starts in series_occurrences:
+        extra['course_group'][series['course__course_group_id']] += len(starts) - 1
+        extra['course'][series['course_id']] += len(starts) - 1
+        extra['category'][series['category_id']] += len(starts) - 1
+    return extra
+
+
+def get_extra_series_occurrences(user_id) -> dict:
+    """
+    Count how many occurrences beyond its first each of the user's repeating homework adds.
+
+    :param user_id: The user's id.
+    :return: As :func:`count_extra_occurrences` returns it.
+    """
+    time_zone = get_user_model().objects.select_related('settings').get(pk=user_id).settings.time_zone
+    return count_extra_occurrences(homework_series_occurrences(user_id, ZoneInfo(time_zone)))
 
 
 def _exclude(source, occurrence_start):

@@ -207,6 +207,24 @@ class TestCaseCourseViews(APITestCase):
         course.refresh_from_db()
         self.assertEqual(course_grade, (course.current_grade, course.trend))
 
+    def test_num_homework_counts_each_occurrence_of_a_repeating_homework(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        homeworkhelper.given_single_and_repeating_homework_exist(course)
+
+        # WHEN
+        listed = self.client.get(reverse('planner_courses_list'))
+        detail = self.client.get(reverse('planner_coursegroups_courses_detail',
+                                         kwargs={'course_group': course_group.pk, 'pk': course.pk}))
+
+        # THEN
+        self.assertEqual(listed.data[0]['num_homework'], 7)
+        self.assertEqual(detail.data['num_homework'], 7)
+        self.assertEqual(detail.data['num_homework_completed'], 0)
+        self.assertEqual(detail.data['num_homework_graded'], 0)
+
     def test_get_course_by_id(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
