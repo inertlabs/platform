@@ -11,7 +11,8 @@ from helium.common.tests.helpers import commonhelper
 from helium.planner.models import Course, Category
 from helium.planner.services import categoryservice, gradingservice
 from helium.planner.tests.helpers import (
-    coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper, notehelper
+    coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper, notehelper, resourcegrouphelper,
+    resourcehelper
 )
 
 
@@ -226,6 +227,28 @@ class TestCaseCourseViews(APITestCase):
         self.assertEqual(detail.data['num_homework'], 7)
         self.assertEqual(detail.data['num_homework_completed'], 0)
         self.assertEqual(detail.data['num_homework_graded'], 0)
+
+    def test_num_resources_counts_resources_linked_to_the_course_or_its_homework_once(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        other_course = coursehelper.given_course_exists(course_group)
+        resource_group = resourcegrouphelper.given_resource_group_exists(user)
+        linked = resourcehelper.given_resource_exists(resource_group, courses=[course])
+        only_via_homework = resourcehelper.given_resource_exists(resource_group)
+        resourcehelper.given_resource_exists(resource_group, courses=[other_course])
+        homeworkhelper.given_homework_exists(course, resources=[linked, only_via_homework])
+
+        # WHEN
+        listed = self.client.get(reverse('planner_courses_list'))
+        detail = self.client.get(reverse('planner_coursegroups_courses_detail',
+                                         kwargs={'course_group': course_group.pk, 'pk': course.pk}))
+
+        # THEN
+        self.assertEqual({item['id']: item['num_resources'] for item in listed.data},
+                         {course.pk: 2, other_course.pk: 1})
+        self.assertEqual(detail.data['num_resources'], 2)
 
     def test_get_course_by_id(self):
         # GIVEN

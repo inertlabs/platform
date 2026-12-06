@@ -13,7 +13,7 @@ from helium.common.utils.openapiutils import support_article_url
 from helium.planner.models import Category, Course, CourseGroup
 from helium.planner.serializers.coursescheduleserializer import CourseScheduleSerializer
 from helium.planner.services import categoryservice
-from helium.planner.utils import homeworkutils
+from helium.planner.utils import homeworkutils, shareutils
 
 logger = logging.getLogger(__name__)
 
@@ -35,9 +35,13 @@ class CourseSerializer(serializers.ModelSerializer):
         choices=enums.CATEGORY_TEMPLATE_CHOICES, required=False, write_only=True,
         help_text='The set of default categories to provision on the new course.')
     teacher_email = serializers.EmailField(required=False, allow_blank=True, allow_null=True, default='')
-    num_homework = serializers.SerializerMethodField()
-    num_homework_completed = serializers.SerializerMethodField()
-    num_homework_graded = serializers.SerializerMethodField()
+    num_homework = serializers.SerializerMethodField(
+        help_text='The number of homework, counting each occurrence of a repeating one.')
+    num_homework_completed = serializers.SerializerMethodField(help_text='The number of completed homework.')
+    num_homework_graded = serializers.SerializerMethodField(
+        help_text='The number of completed homework with a grade.')
+    num_resources = serializers.SerializerMethodField(
+        help_text='The number of resources linked directly or through homework, each counted once.')
     has_weighted_grading = serializers.SerializerMethodField()
     notes = serializers.PrimaryKeyRelatedField(source='notes_set', many=True, read_only=True)
 
@@ -55,10 +59,12 @@ class CourseSerializer(serializers.ModelSerializer):
             'teacher_name', 'teacher_email', 'start_date', 'end_date', 'exceptions', 'schedules', 'template',
             'share_token', 'share_enabled', 'course_group', 'notes', 'created_at', 'updated_at',
             # Property fields (which should also be declared as read-only)
-            'has_weighted_grading', 'num_homework', 'num_homework_completed', 'num_homework_graded',)
+            'has_weighted_grading', 'num_homework', 'num_homework_completed', 'num_homework_graded',
+            'num_resources',)
         read_only_fields = (
             'share_token', 'course_group', 'notes', 'current_grade', 'grade_point', 'trend', 'created_at',
-            'updated_at', 'has_weighted_grading', 'num_homework', 'num_homework_completed', 'num_homework_graded',)
+            'updated_at', 'has_weighted_grading', 'num_homework', 'num_homework_completed', 'num_homework_graded',
+            'num_resources',)
 
     def create(self, validated_data):
         # `None` means the field was omitted; a provided template can be `0` (a falsy enum value), so
@@ -108,6 +114,9 @@ class CourseSerializer(serializers.ModelSerializer):
         # Use annotated value if available, otherwise default to 0
         # (avoids N+1 queries; newly created courses have no homework anyway)
         return getattr(obj, 'annotated_num_homework_graded', 0)
+
+    def get_num_resources(self, obj) -> int:
+        return shareutils.num_resources(self.context, obj, 'course')
 
     @extend_schema_field(serializers.BooleanField(
         help_text=(

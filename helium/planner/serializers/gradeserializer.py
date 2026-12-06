@@ -3,6 +3,7 @@ import logging
 from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
+from helium.planner.serializers.courseserializer import CourseSerializer
 from helium.planner.serializers.gradescaleserializer import GradeScaleBandSerializer
 
 logger = logging.getLogger(__name__)
@@ -34,9 +35,11 @@ class GradeHolderSerializer(serializers.Serializer):
     color = serializers.CharField(required=False)
     grade_by_weight = serializers.DecimalField(7, 4, coerce_to_string=False, required=False)
     trend = serializers.FloatField()
-    num_homework = serializers.IntegerField()
-    num_homework_completed = serializers.IntegerField()
-    num_homework_graded = serializers.IntegerField()
+    num_homework = serializers.IntegerField(help_text=CourseSerializer._declared_fields['num_homework'].help_text)
+    num_homework_completed = serializers.IntegerField(
+        help_text=CourseSerializer._declared_fields['num_homework_completed'].help_text)
+    num_homework_graded = serializers.IntegerField(
+        help_text=CourseSerializer._declared_fields['num_homework_graded'].help_text)
     has_weighted_grading = serializers.BooleanField(required=False)
     homework_series = HomeworkSeriesItemSerializer(many=True, required=False)
 

@@ -62,6 +62,25 @@ class TestCaseSharedScheduleViews(APITestCase):
         self.assertEqual(len(schedule['homework']), 1)
         self.assertNotIn('publisher@school.edu', json.dumps(schedule))
 
+    def test_preview_share_counts_each_occurrence_and_each_resource_once(self):
+        # GIVEN
+        publisher, course_group, course = self._given_a_publishers_course()
+        homeworkhelper.given_single_and_repeating_homework_exist(coursehelper.given_course_exists(course_group))
+        resourcehelper.given_resource_exists(resourcegrouphelper.given_resource_group_exists(publisher),
+                                             courses=list(course_group.courses.all()))
+        shared = sharelinkhelper.given_sharing(course_group)
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self.client.get(reverse('importexport_share_detail',
+                                           kwargs={'share_token': shared.share_token}))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data['schedule']['homework']), 4)
+        self.assertEqual(response.data['num_homework'], 8)
+        self.assertEqual(response.data['num_resources'], 2)
+
     def test_a_disabled_or_rotated_link_looks_the_same_as_one_that_never_existed(self):
         # GIVEN
         publisher, course_group, course = self._given_a_publishers_course()

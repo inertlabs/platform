@@ -9,15 +9,19 @@ from helium.common import errorcodes
 from helium.common.errormessages import category_title_duplicate_message
 from helium.common.utils.openapiutils import help_text_with_support_article
 from helium.planner.models.category import Category
+from helium.planner.serializers.courseserializer import CourseSerializer
 from helium.planner.utils import homeworkutils
 
 logger = logging.getLogger(__name__)
 
 
 class CategorySerializer(serializers.ModelSerializer):
-    num_homework = serializers.SerializerMethodField()
-    num_homework_completed = serializers.SerializerMethodField()
-    num_homework_graded = serializers.SerializerMethodField()
+    num_homework = serializers.SerializerMethodField(
+        help_text=CourseSerializer._declared_fields['num_homework'].help_text)
+    num_homework_completed = serializers.SerializerMethodField(
+        help_text=CourseSerializer._declared_fields['num_homework_completed'].help_text)
+    num_homework_graded = serializers.SerializerMethodField(
+        help_text=CourseSerializer._declared_fields['num_homework_graded'].help_text)
 
     course_group = serializers.IntegerField(source='course.course_group_id', read_only=True)
 

@@ -10,9 +10,10 @@ from helium.common.serializers.validation import validate_date_range_and_excepti
 from helium.common.utils import gradeutils
 from helium.common.utils.openapiutils import support_article_url
 from helium.planner.models import CourseGroup
+from helium.planner.serializers.courseserializer import CourseSerializer
 from helium.planner.serializers.gradescaleserializer import GradeScaleField
 from helium.planner.services import gradingservice
-from helium.planner.utils import homeworkutils
+from helium.planner.utils import homeworkutils, shareutils
 
 logger = logging.getLogger(__name__)
 
@@ -24,9 +25,14 @@ logger = logging.getLogger(__name__)
 ))
 class CourseGroupSerializer(serializers.ModelSerializer):
 
-    num_homework = serializers.SerializerMethodField()
-    num_homework_completed = serializers.SerializerMethodField()
-    num_homework_graded = serializers.SerializerMethodField()
+    num_homework = serializers.SerializerMethodField(
+        help_text=CourseSerializer._declared_fields['num_homework'].help_text)
+    num_homework_completed = serializers.SerializerMethodField(
+        help_text=CourseSerializer._declared_fields['num_homework_completed'].help_text)
+    num_homework_graded = serializers.SerializerMethodField(
+        help_text=CourseSerializer._declared_fields['num_homework_graded'].help_text)
+    num_resources = serializers.SerializerMethodField(
+        help_text=CourseSerializer._declared_fields['num_resources'].help_text)
     grade_scale = GradeScaleField(
         required=False,
         help_text='The bands that map a course grade to a grade point: none for no grade scale, or 2 to 20 in '
@@ -45,10 +51,10 @@ class CourseGroupSerializer(serializers.ModelSerializer):
             'grade_scale_template', 'gpa', 'exceptions', 'example_schedule', 'share_token', 'share_enabled', 'user',
             'created_at', 'updated_at',
             # Property fields (which should also be declared as read-only)
-            'num_homework', 'num_homework_completed', 'num_homework_graded',)
+            'num_homework', 'num_homework_completed', 'num_homework_graded', 'num_resources',)
         read_only_fields = (
             'overall_grade', 'trend', 'gpa', 'example_schedule', 'share_token', 'user', 'created_at', 'updated_at',
-            'num_homework', 'num_homework_completed', 'num_homework_graded',)
+            'num_homework', 'num_homework_completed', 'num_homework_graded', 'num_resources',)
 
     def get_num_homework(self, obj) -> int:
         return homeworkutils.num_homework(self.context, obj, 'course_group')
@@ -62,6 +68,9 @@ class CourseGroupSerializer(serializers.ModelSerializer):
         # Use annotated value if available, otherwise default to 0
         # (avoids N+1 queries; newly created course groups have no homework anyway)
         return getattr(obj, 'annotated_num_homework_graded', 0)
+
+    def get_num_resources(self, obj) -> int:
+        return shareutils.num_resources(self.context, obj, 'course_group')
 
     def validate(self, attrs):
         validate_date_range_and_exceptions(attrs, self.instance, EXCEPTION_DATES_OUTSIDE_GROUP_MESSAGE)

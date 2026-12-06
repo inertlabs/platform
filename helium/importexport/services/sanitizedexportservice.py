@@ -1,7 +1,6 @@
 import logging
 from typing import Any, Dict, NamedTuple, Tuple, Union
 
-from django.db.models import Q
 from django.utils.translation import gettext
 from rest_framework.exceptions import ValidationError
 
@@ -14,6 +13,8 @@ from helium.planner.serializers.courseserializer import CourseSerializer
 from helium.planner.serializers.homeworkserializer import HomeworkSerializer
 from helium.planner.serializers.resourcegroupserializer import ResourceGroupSerializer
 from helium.planner.serializers.resourceserializer import ResourceSerializer
+from helium.planner.services import recurrenceservice
+from helium.planner.utils import shareutils
 
 logger = logging.getLogger(__name__)
 
@@ -120,8 +121,7 @@ def sanitize_for_share(scope) -> dict:
         courses = [scope]
         user = scope.course_group.user
 
-    resources = list(Resource.objects.filter(Q(courses__in=courses) | Q(homework__course__in=courses))
-                     .distinct().order_by('pk').prefetch_related('courses'))
+    resources = list(shareutils.shared_resources(courses).order_by('pk').prefetch_related('courses'))
     resource_groups = list(ResourceGroup.objects.filter(resources__in=resources).distinct().order_by('pk'))
     categories = list(Category.objects.filter(course__in=courses).order_by('pk'))
     course_schedules = list(CourseSchedule.objects.filter(course__in=courses).order_by('pk'))
@@ -155,6 +155,20 @@ def sanitize_for_share(scope) -> dict:
     logger.info(f"Sanitized export of {len(courses)} courses and {len(homework)} homework for user {user.pk}")
 
     return data
+
+
+def count_shared_homework(scope) -> int:
+    """
+    :param scope: The course group or course shared.
+    :return: The number of homework a share of `scope` carries, counting a repeating homework once per occurrence,
+             as `num_homework` does.
+    """
+    if isinstance(scope, CourseGroup):
+        owner, user, homework = 'course_group', scope.user, Homework.objects.filter(course__course_group=scope)
+    else:
+        owner, user, homework = 'course', scope.course_group.user, Homework.objects.filter(course=scope)
+
+    return homework.count() + recurrenceservice.get_extra_series_occurrences(user.pk)[owner][scope.pk]
 
 
 def _synthetic_ids(instances):
