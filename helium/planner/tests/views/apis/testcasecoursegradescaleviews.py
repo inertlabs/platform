@@ -68,7 +68,7 @@ class TestCaseCourseGradeScaleViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('grade_scale_template', response.data)
-        self.assertIn('Compatible presets: 4.0.', str(response.data['grade_scale_template']))
+        self.assertIn('Compatible scales: 4.0.', str(response.data['grade_scale_template']))
         self.assertFalse(Course.objects.exists())
 
     def test_create_with_a_preset_when_the_group_has_no_scale_is_rejected(self):
@@ -81,7 +81,8 @@ class TestCaseCourseGradeScaleViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('The group has no grade scale.', str(response.data['grade_scale_template']))
+        self.assertIn("This grade scale doesn't fit the group's grade scale.",
+                      str(response.data['grade_scale_template']))
 
     def test_create_with_the_none_preset_is_rejected(self):
         # GIVEN

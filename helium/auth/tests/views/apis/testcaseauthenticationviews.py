@@ -364,7 +364,7 @@ class TestCaseAuthenticationViews(TestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         user = get_user_model().objects.get(email=user.email)
-        self.assertEqual("'email' and 'code' must be given as query parameters", response.data[0]['message'])
+        self.assertEqual("`email` and `code` must be given as query parameters.", response.data[0]['message'])
         self.assertFalse(user.is_active)
 
     def test_verification_not_found(self):

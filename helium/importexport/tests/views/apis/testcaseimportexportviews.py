@@ -340,7 +340,7 @@ class TestCaseImportExportViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('Invalid JSON', response.data['details']['message'])
+        self.assertIn("doesn't look like a Helium export file.", response.data['details']['message'])
         importexporthelper.verify_nothing_imported(self)
 
     def test_import_multiple_files_rejected(self):
@@ -655,8 +655,7 @@ class TestCaseImportExportViews(APITestCase):
 
         # THEN
         self.assertEqual(import_response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn(f"homework id {export_data['homework'][0]['id']}, recurrence_rule",
-                      str(import_response.data['homework']))
+        self.assertIn(f'Assignment "{export_data["homework"][0]["title"]}": ', str(import_response.data['homework']))
         self.assertEqual(Homework.objects.for_user(user.pk).count(), 1)
 
     def test_import_with_a_homework_repeating_too_often_names_the_homework(self):
@@ -673,8 +672,9 @@ class TestCaseImportExportViews(APITestCase):
 
         # THEN
         self.assertEqual(import_response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual([f"homework id {export_data['homework'][0]['id']}, recurrence_rule: It repeats more than "
-                          f"366 times."], [error['message'] for error in import_response.data['homework']])
+        self.assertEqual([f'Assignment "{export_data["homework"][0]["title"]}": An assignment can repeat at most '
+                          f'{enums.MAX_OCCURRENCES} times.'],
+                         [error['message'] for error in import_response.data['homework']])
         self.assertEqual(Homework.objects.for_user(user.pk).count(), 1)
 
     def test_export_import_preserves_multiple_schedules_per_course(self):
@@ -1334,8 +1334,8 @@ class TestCaseImportExportViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(2, len(response.data['courses']))
-        self.assertTrue(response.data['courses'][0]['message'].startswith('courses id 1, credits: '))
-        self.assertTrue(response.data['courses'][1]['message'].startswith('courses id 2, credits: '))
+        self.assertTrue(response.data['courses'][0]['message'].startswith('Class "C": '))
+        self.assertTrue(response.data['courses'][1]['message'].startswith('Class "C": '))
         self.assertFalse(Course.objects.exists())
 
     def test_rejected_import_adds_structured_row_errors_when_asked(self):
@@ -1350,11 +1350,11 @@ class TestCaseImportExportViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertTrue(response.data['courses'][0]['message'].startswith('courses id 1, credits: '))
+        self.assertTrue(response.data['courses'][0]['message'].startswith('Class "C": '))
         self.assertEqual(1, len(response.data['row_errors']))
         row_error = response.data['row_errors'][0]
         self.assertEqual(('courses', 1, 'credits'), (row_error['section'], row_error['id'], row_error['field']))
-        self.assertEqual(response.data['courses'][0]['message'], f"courses id 1, credits: {row_error['message']}")
+        self.assertEqual(response.data['courses'][0]['message'], f'Class "C": {row_error["message"]}')
 
     def test_rejected_import_reports_a_non_field_row_error_without_a_field(self):
         # GIVEN
@@ -1383,10 +1383,10 @@ class TestCaseImportExportViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual("courses id 1: The 'start_date' must be before the 'end_date'",
+        self.assertEqual('Class "C": The `start_date` must be before the `end_date`.',
                          response.data['courses'][0]['message'])
         self.assertEqual([{'section': 'courses', 'id': 1, 'field': None,
-                           'message': "The 'start_date' must be before the 'end_date'"}], response.data['row_errors'])
+                           'message': 'The `start_date` must be before the `end_date`.'}], response.data['row_errors'])
 
     def test_rejected_import_leaves_row_errors_out_unless_asked(self):
         # GIVEN
@@ -1427,7 +1427,7 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('notes', response.data)
         self.assertIsInstance(response.data['notes'], list)
-        self.assertIn('notes id 1: ', str(response.data['notes'][0]))
+        self.assertIn('Note "Bad": ', str(response.data['notes'][0]))
         self.assertEqual(CourseGroup.objects.count(), 0)
         self.assertEqual(Course.objects.count(), 0)
         self.assertEqual(Homework.objects.count(), 0)
@@ -1487,7 +1487,7 @@ class TestCaseImportExportViews(APITestCase):
         self.assertIn('course_schedules', response.data)
         self.assertIn('Unresolved `course`', str(response.data['course_schedules']))
 
-    def test_import_row_field_error_names_section_and_id(self):
+    def test_import_row_field_error_names_the_item(self):
         # GIVEN
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
         payload = self._minimal_import_payload()
@@ -1501,8 +1501,7 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('courses', response.data)
         errors = [error['message'] for error in response.data['courses']]
-        self.assertIn('courses id 1, start_date: This field is required.', errors)
-        self.assertIn('courses id 1, end_date: This field is required.', errors)
+        self.assertEqual(['Class "C": This field is required.'] * 2, errors)
         self.assertEqual(CourseGroup.objects.count(), 0)
         self.assertEqual(Course.objects.count(), 0)
 
@@ -1738,7 +1737,7 @@ class TestCaseImportExportViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('courses id 1, grade_scale_template', str(response.data))
+        self.assertIn('Class "C": This grade scale doesn', str(response.data))
         self.assertFalse(CourseGroup.objects.exists())
 
     def test_import_into_an_existing_group_uses_its_grade_scale_when_a_class_scale_does_not_fit(self):

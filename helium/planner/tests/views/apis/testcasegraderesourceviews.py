@@ -285,7 +285,7 @@ class TestCaseGradeResourceViews(APITestCase):
                          responses[0].data['target']['message'])
         self.assertEqual('Select an ungraded assignment in this class.', responses[1].data['target']['message'])
         self.assertEqual('Enter a valid grade between 0 and 100.', responses[2].data['desired_grade']['message'])
-        self.assertEqual(["'course', 'target', 'desired_grade', and 'desired_gpa' must be given as numbers"],
+        self.assertEqual(['`course`, `target`, `desired_grade`, and `desired_gpa` must be given as numbers.'],
                          [error['message'] for error in responses[3].data])
 
     def test_needed_grade_for_a_gpa_solves_for_the_lowest_band_that_reaches_it(self):
@@ -397,9 +397,9 @@ class TestCaseGradeResourceViews(APITestCase):
         self.assertEqual('Add credits to this class to plan for a GPA.', responses[0].data['desired_gpa']['message'])
         self.assertEqual("Set a grade scale on the class's group to plan for a GPA.",
                          responses[1].data['desired_gpa']['message'])
-        self.assertEqual(["Only one of 'desired_grade' or 'desired_gpa' may be given."],
+        self.assertEqual(['Only one of `desired_grade` or `desired_gpa` may be given.'],
                          [error['message'] for error in responses[2].data])
-        self.assertEqual(["One of 'desired_grade' or 'desired_gpa' must be given."],
+        self.assertEqual(['One of `desired_grade` or `desired_gpa` must be given.'],
                          [error['message'] for error in responses[3].data])
         self.assertEqual('Enter a valid GPA.', responses[4].data['desired_gpa']['message'])
         self.assertEqual('Enter a valid GPA.', responses[5].data['desired_gpa']['message'])

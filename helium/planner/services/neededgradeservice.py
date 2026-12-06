@@ -132,10 +132,10 @@ def get_needed_grade(user_id, course_id, target_id, desired_grade=None, desired_
         band when even it falls short).
     """
     if desired_grade is None and desired_gpa is None:
-        raise ValidationError(gettext("One of 'desired_grade' or 'desired_gpa' must be given."),
+        raise ValidationError(gettext("One of `desired_grade` or `desired_gpa` must be given."),
                               code=errorcodes.NEEDED_GRADE_TARGET_REQUIRED)
     if desired_grade is not None and desired_gpa is not None:
-        raise ValidationError(gettext("Only one of 'desired_grade' or 'desired_gpa' may be given."),
+        raise ValidationError(gettext("Only one of `desired_grade` or `desired_gpa` may be given."),
                               code=errorcodes.NEEDED_GRADE_TARGET_MULTIPLE)
     if desired_grade is not None and not 0 <= desired_grade <= 100:
         raise ValidationError({'desired_grade': gettext('Enter a valid grade between 0 and 100.')},

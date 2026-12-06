@@ -219,10 +219,9 @@ class RemindersApiDetailView(HeliumAPIView, RetrieveModelMixin, UpdateModelMixin
         """
         Delete the given reminder.
 
-        For `course`-typed reminders, this also deletes every active reminder in the same series
-        (matched on `course`, `type`, `offset`, `offset_type`) plus any past sent-but-undismissed
-        reminders for that `course` / `type` — so the series is fully torn down, not just the
-        single targeted row. A reminder on a repeating `homework` or `event` likewise deletes its whole series.
+        For a reminder on a `course`, this also deletes every reminder in its series (same `course`, `type`,
+        `offset` and `offset_type`) and any sent, undismissed reminders for that `course` and `type`. A reminder
+        on a repeating `homework` or `event` likewise deletes its whole series.
         """
         response = self.destroy(request, *args, **kwargs)
 

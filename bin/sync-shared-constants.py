@@ -3,7 +3,7 @@
 """
 Write the platform constants that the frontend and connector mirror, so they can't drift.
 
-Reads ``helium/common/enums.py`` and writes:
+Reads ``helium/common/enums.py`` (and, for the field limits, the models) and writes:
 
 * ``projects/frontend/lib/utils/grade_scale_constants.dart`` — the grade scale templates (``GRADE_SCALE_TEMPLATES``);
   names with words, and "Custom", are read from ``app_en.arb`` keys.
@@ -11,14 +11,20 @@ Reads ``helium/common/enums.py`` and writes:
   (``RESOURCE_STATUS_CHOICES``, ``CONDITION_CHOICES``), read from ``app_en.arb`` keys. Fails, writing nothing, until
   ``app_en.arb`` holds each localized label's key with the platform's English text.
 * ``projects/frontend/lib/utils/preferred_colors.dart`` — the course color palette (``PREFERRED_COLORS``).
+* ``projects/frontend/lib/utils/platform_limits.dart`` — the limits the platform enforces that the app's fields
+  mirror (``MAX_OCCURRENCES``, ``RECURRENCE_HORIZON_YEARS``, ``MAX_GRADE_PERCENT``, the cycle length bounds), and
+  the model fields' own limits (``max_length``, ``MaxValueValidator``, ``max_digits``). Fails, writing nothing, when
+  fields that share one of these limits disagree.
 * ``projects/connector/helium_connector/platform_enums.py`` — resource status and condition labels, the ungraded
   sentinels, the recurrence horizon, the grade scale preset names and ids, and the OAuth scopes.
 """
 
 import json
+import os
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from decimal import Decimal
 from pathlib import Path
 from types import ModuleType
 
@@ -28,12 +34,16 @@ _FRONTEND_UTILS = _PROJECTS / "frontend" / "lib" / "utils"
 _FRONTEND_GRADE_SCALES = _FRONTEND_UTILS / "grade_scale_constants.dart"
 _FRONTEND_RESOURCES = _FRONTEND_UTILS / "resource_constants.dart"
 _FRONTEND_COLORS = _FRONTEND_UTILS / "preferred_colors.dart"
+_FRONTEND_LIMITS = _FRONTEND_UTILS / "platform_limits.dart"
 _FRONTEND_ARB = _PROJECTS / "frontend" / "lib" / "l10n" / "app_en.arb"
 _CONNECTOR_ENUMS = _PROJECTS / "connector" / "helium_connector" / "platform_enums.py"
 
 _DART_BANNER = ("// AUTO-GENERATED — DO NOT EDIT.\n"
                 "// Written from platform/helium/common/enums.py by:\n"
                 "//   platform/bin/sync-shared-constants.py\n")
+_DART_LIMITS_BANNER = ("// AUTO-GENERATED — DO NOT EDIT.\n"
+                       "// Written from platform/helium/common/enums.py and the platform's models by:\n"
+                       "//   platform/bin/sync-shared-constants.py\n")
 _PY_BANNER = ("# AUTO-GENERATED — DO NOT EDIT.\n"
               "# Written from platform/helium/common/enums.py by:\n"
               "#   platform/bin/sync-shared-constants.py\n")
@@ -165,6 +175,68 @@ const List<Color> preferredColors = [
 """
 
 
+def _max_length(model, field_name: str) -> int:
+    return model._meta.get_field(field_name).max_length
+
+
+def _max_value(model, field_name: str) -> int | Decimal:
+    from django.core.validators import MaxValueValidator
+
+    field = model._meta.get_field(field_name)
+    bounds = [validator.limit_value for validator in field.validators if isinstance(validator, MaxValueValidator)]
+    if bounds:
+        return min(bounds)
+    return Decimal(10) ** (field.max_digits - field.decimal_places) - Decimal(10) ** -field.decimal_places
+
+
+def _shared_limit(name: str, fields: Iterable[tuple[type, str]], read: Callable) -> int | Decimal:
+    values = {f"{model.__name__}.{field_name}": read(model, field_name) for model, field_name in fields}
+    if len(set(values.values())) != 1:
+        sys.exit(f"{name} differs across the fields it mirrors: {values}")
+    return next(iter(values.values()))
+
+
+def _field_limits() -> dict[str, int | Decimal]:
+    from helium.auth.models import UserSettings
+    from helium.feed.models import ExternalCalendar
+    from helium.planner.models import Category, Course, CourseGroup, Event, Homework, Note, Reminder, Resource, \
+        ResourceGroup
+
+    return {
+        "maxTextLength": _shared_limit("maxTextLength", (
+            (CourseGroup, "title"), (Course, "title"), (Course, "room"), (Course, "teacher_name"), (Category, "title"),
+            (Homework, "title"), (Event, "title"), (Reminder, "message"), (Note, "title"), (ResourceGroup, "title"),
+            (Resource, "title"), (ExternalCalendar, "title")), _max_length),
+        "maxCredits": _max_value(Course, "credits"),
+        "maxCategoryWeight": _max_value(Category, "weight"),
+        "maxReminderOffset": _shared_limit("maxReminderOffset", (
+            (Reminder, "offset"), (UserSettings, "default_reminder_offset")), _max_value),
+        "maxAtRiskThreshold": _max_value(UserSettings, "at_risk_threshold"),
+        "maxOnTrackTolerance": _max_value(UserSettings, "on_track_tolerance"),
+        "maxPriorCredits": _max_value(UserSettings, "prior_credits"),
+        "maxPriorGpa": _max_value(UserSettings, "prior_gpa"),
+    }
+
+
+def _dart_limit(name: str, value: int | Decimal) -> str:
+    if isinstance(value, Decimal):
+        return f"  static const double {name} = {_dart_number(value)};\n"
+    return f"  static const int {name} = {value};\n"
+
+
+def _render_limits(enums: ModuleType, field_limits: dict[str, int | Decimal]) -> str:
+    limits = {
+        "maxOccurrences": enums.MAX_OCCURRENCES,
+        "recurrenceHorizonYears": enums.RECURRENCE_HORIZON_YEARS,
+        "maxGradePercent": enums.MAX_GRADE_PERCENT,
+        "minCycleLength": enums.MIN_CYCLE_LENGTH,
+        "maxCycleLength": enums.MAX_CYCLE_LENGTH,
+        **field_limits,
+    }
+    return (f"{_DART_LIMITS_BANNER}\nclass PlatformLimits {{\n  PlatformLimits._();\n\n"
+            + "\n".join(_dart_limit(name, value) for name, value in limits.items()) + "}\n")
+
+
 def _render_connector(enums: ModuleType) -> str:
     def as_tuple(labels: Iterable[str]) -> str:
         return "(\n" + "".join(f'    "{label}",\n' for label in labels) + ")"
@@ -192,6 +264,10 @@ OAUTH_SCOPES: Final = {as_tuple(scope for scope, _ in enums.OAUTH_SCOPE_CHOICES)
 
 def main() -> None:
     sys.path.insert(0, str(_REPO_ROOT))
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "conf.settings")
+    import django
+
+    django.setup()
     from helium.common import enums
 
     arb = json.loads(_FRONTEND_ARB.read_text(encoding="utf-8"))
@@ -205,6 +281,7 @@ def main() -> None:
     for path, content in ((_FRONTEND_GRADE_SCALES, _render_grade_scales(enums)),
                           (_FRONTEND_RESOURCES, _render_resources(enums)),
                           (_FRONTEND_COLORS, _render_colors(enums)),
+                          (_FRONTEND_LIMITS, _render_limits(enums, _field_limits())),
                           (_CONNECTOR_ENUMS, _render_connector(enums))):
         path.write_text(content, encoding="utf-8")
         print(f"Wrote {path.relative_to(_PROJECTS)}")

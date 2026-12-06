@@ -255,7 +255,7 @@ class ImportResourceView(ViewSet, HeliumAPIView):
 
                 if isinstance(data, list):
                     raise ValidationError({
-                        'details': gettext('Invalid JSON structure: %(file)s.') % {'file': upload}
+                        'details': gettext('"%(file)s" doesn\'t look like a Helium export file.') % {'file': upload}
                     }, code=errorcodes.IMPORT_JSON_STRUCTURE_INVALID)
 
                 ((external_calendar_count_file, course_groups_count_file, courses_count_file,
@@ -287,7 +287,7 @@ class ImportResourceView(ViewSet, HeliumAPIView):
                                 status=status.HTTP_400_BAD_REQUEST)
             except ValueError:
                 raise ValidationError({
-                    'details': gettext('Invalid JSON in file: %(file)s.') % {'file': upload}
+                    'details': gettext('"%(file)s" doesn\'t look like a Helium export file.') % {'file': upload}
                 }, code=errorcodes.IMPORT_JSON_INVALID)
 
         serializer = ImportSerializer({

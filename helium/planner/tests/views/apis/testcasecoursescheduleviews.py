@@ -435,7 +435,7 @@ class TestCaseCourseViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("The 'start_time' of 'mon' must be before 'end_time'", str(response.data))
+        self.assertIn('The `start_time` of `mon` must be before `end_time`.', str(response.data))
         self.assertEqual(CourseSchedule.objects.count(), 0)
 
     def test_update_start_time_after_end_time(self):
@@ -472,7 +472,7 @@ class TestCaseCourseViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("The 'start_time' of 'wed' must be before 'end_time'", str(response.data))
+        self.assertIn('The `start_time` of `wed` must be before `end_time`.', str(response.data))
 
     def test_create_course_schedule_without_days_of_week_returns_400(self):
         # GIVEN

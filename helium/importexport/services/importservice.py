@@ -13,11 +13,12 @@ from rest_framework.exceptions import ErrorDetail, ValidationError
 from rest_framework.settings import api_settings
 
 from helium.common import enums, errorcodes
+from helium.common.errormessages import import_row_message, not_found_message
 from helium.common.utils import gradeutils, taskutils
 from helium.common.utils.datetimeutils import as_utc_iso, reanchor_recurrence_rule, shift_datetime_to_date
 from helium.common.utils.validators import validate_recurrence_rule
 from helium.feed.serializers.externalcalendarserializer import ExternalCalendarSerializer
-from helium.planner.models import CourseGroup, Event, Homework, Category, ResourceGroup
+from helium.planner.models import CourseGroup, Course, Event, Homework, Category, ResourceGroup
 from helium.importexport.services import legacyimportparity
 from helium.planner.serializers.categoryserializer import CategorySerializer
 from helium.planner.serializers.coursegroupserializer import CourseGroupSerializer
@@ -51,26 +52,20 @@ class ImportRowValidationError(ValidationError):
         self.row_errors = row_errors
 
 
-def _row_validation_error(section, row_id, errors):
+def _row_validation_error(section, row, errors, title=None):
     """
-    Flatten a row's serializer errors into messages naming the section and `id` they came from,
-    so a bare field name can't be read as belonging to the wrong entity.
+    Flatten a row's serializer errors into messages naming the item they came from, by its kind and title (``title``,
+    or the row's own), so the student can find it. ``row_errors`` keep the section, `id` and field for API clients.
     """
+    title = title if title is not None else row.get('title')
     messages = []
     row_errors = []
     for field, field_errors in errors.items():
         for error in (field_errors if isinstance(field_errors, (list, tuple)) else [field_errors]):
             code = error.code if isinstance(error, ErrorDetail) else errorcodes.IMPORT_ROW_INVALID
-            if field == api_settings.NON_FIELD_ERRORS_KEY:
-                row_field = None
-                message = gettext('%(section)s id %(id)s: %(error)s') % {
-                    'section': section, 'id': row_id, 'error': error}
-            else:
-                row_field = field
-                message = gettext('%(section)s id %(id)s, %(field)s: %(error)s') % {
-                    'section': section, 'id': row_id, 'field': field, 'error': error}
-            messages.append(ErrorDetail(message, code=code))
-            row_errors.append({'section': section, 'id': row_id, 'field': row_field, 'message': str(error)})
+            row_field = None if field == api_settings.NON_FIELD_ERRORS_KEY else field
+            messages.append(ErrorDetail(import_row_message(section, title, error), code=code))
+            row_errors.append({'section': section, 'id': row.get('id'), 'field': row_field, 'message': str(error)})
 
     return ImportRowValidationError({section: messages}, row_errors)
 
@@ -87,7 +82,7 @@ class _SectionErrors:
         self.row_errors = []
 
     @contextmanager
-    def row(self, row_id):
+    def row(self, row):
         try:
             yield
         except ValidationError as error:
@@ -98,10 +93,10 @@ class _SectionErrors:
             if isinstance(error, ImportRowValidationError) and not detail:
                 self.row_errors.extend(error.row_errors)
             else:
-                self.row_errors.extend({'section': self.section, 'id': row_id, 'field': None, 'message': str(message)}
-                                       for message in own_messages)
+                self.row_errors.extend({'section': self.section, 'id': row.get('id'), 'field': None,
+                                        'message': str(message)} for message in own_messages)
             if detail:
-                remainder = _row_validation_error(self.section, row_id, detail)
+                remainder = _row_validation_error(self.section, row, detail)
                 self.messages.extend(remainder.detail[self.section])
                 self.row_errors.extend(remainder.row_errors)
 
@@ -225,13 +220,13 @@ def _resolve_parent(remap, raw_id, section, parent_key):
 def _import_external_calendars(external_calendars, user):
     errors = _SectionErrors('external_calendars')
     for external_calendar in external_calendars:
-        with errors.row(external_calendar['id']):
+        with errors.row(external_calendar):
             serializer = ExternalCalendarSerializer(data=external_calendar)
 
             if serializer.is_valid():
                 serializer.save(user=user, example_schedule=False)
             else:
-                raise _row_validation_error('external_calendars', external_calendar['id'], serializer.errors)
+                raise _row_validation_error('external_calendars', external_calendar, serializer.errors)
     errors.raise_if_any()
 
     logger.info(f"Imported {len(external_calendars)} external calendars.")
@@ -244,14 +239,14 @@ def _import_course_groups(course_groups, user):
 
     errors = _SectionErrors('course_groups')
     for course_group in course_groups:
-        with errors.row(course_group['id']):
+        with errors.row(course_group):
             serializer = CourseGroupSerializer(data=course_group)
 
             if serializer.is_valid():
                 instance = serializer.save(user=user, example_schedule=False)
                 course_group_remap[course_group['id']] = instance.pk
             else:
-                raise _row_validation_error('course_groups', course_group['id'], serializer.errors)
+                raise _row_validation_error('course_groups', course_group, serializer.errors)
     errors.raise_if_any()
 
     logger.info(f"Imported {len(course_groups)} course groups.")
@@ -266,7 +261,7 @@ def _import_courses(courses, course_group_remap, existing_course_group_id=None):
 
     errors = _SectionErrors('courses')
     for course in courses:
-        with errors.row(course['id']):
+        with errors.row(course):
             course.pop('template', None)
 
             course_group_id = existing_course_group_id or _resolve_parent(
@@ -286,7 +281,7 @@ def _import_courses(courses, course_group_remap, existing_course_group_id=None):
                 instance = serializer.save(course_group_id=course_group_id)
                 course_remap[course['id']] = instance.pk
             else:
-                raise _row_validation_error('courses', course['id'], serializer.errors)
+                raise _row_validation_error('courses', course, serializer.errors)
     errors.raise_if_any()
 
     logger.info(f"Imported {len(courses)} courses.")
@@ -297,17 +292,21 @@ def _import_courses(courses, course_group_remap, existing_course_group_id=None):
 def _import_course_schedules(course_schedules, course_remap):
     errors = _SectionErrors('course_schedules')
     for course_schedule in course_schedules:
-        with errors.row(course_schedule['id']):
+        with errors.row(course_schedule):
             course_id = _resolve_parent(
                 course_remap, course_schedule.get('course'), 'course_schedules', 'course')
             course_schedule['course'] = course_id
 
             serializer = CourseScheduleSerializer(data=course_schedule)
+            title = Course.objects.get(pk=course_id).title
 
-            if serializer.is_valid():
+            if not serializer.is_valid():
+                raise _row_validation_error('course_schedules', course_schedule, serializer.errors, title=title)
+            try:
                 serializer.save(course_id=course_id)
-            else:
-                raise _row_validation_error('course_schedules', course_schedule['id'], serializer.errors)
+            except ValidationError as error:
+                detail = error.detail if isinstance(error.detail, dict) else {'non_field_errors': error.detail}
+                raise _row_validation_error('course_schedules', course_schedule, detail, title=title)
     errors.raise_if_any()
 
     logger.info(f"Imported {len(course_schedules)} course schedules.")
@@ -320,7 +319,7 @@ def _import_categories(categories, request, course_remap):
 
     errors = _SectionErrors('categories')
     for category in categories:
-        with errors.row(category['id']):
+        with errors.row(category):
             course_id = _resolve_parent(course_remap, category.get('course'), 'categories', 'course')
             request.parser_context['kwargs']['course'] = course_id
 
@@ -334,7 +333,7 @@ def _import_categories(categories, request, course_remap):
                 instance = serializer.save(course_id=course_id)
                 category_remap[category['id']] = instance.pk
             else:
-                raise _row_validation_error('categories', category['id'], serializer.errors)
+                raise _row_validation_error('categories', category, serializer.errors)
     errors.raise_if_any()
 
     logger.info(f"Imported {len(categories)} categories.")
@@ -348,7 +347,7 @@ def _merge_uncategorized(category, request, course_id):
         serializer = CategorySerializer(uncategorized, data={'color': category['color']}, partial=True,
                                         context={'request': request})
         if not serializer.is_valid():
-            raise _row_validation_error('categories', category['id'], serializer.errors)
+            raise _row_validation_error('categories', category, serializer.errors)
         serializer.save()
     return uncategorized.pk
 
@@ -358,14 +357,14 @@ def _import_resource_groups(resource_groups, user):
 
     errors = _SectionErrors('resource_groups')
     for resource_group in resource_groups:
-        with errors.row(resource_group['id']):
+        with errors.row(resource_group):
             serializer = ResourceGroupSerializer(data=resource_group)
 
             if serializer.is_valid():
                 instance = serializer.save(user=user, example_schedule=False)
                 resource_group_remap[resource_group['id']] = instance.pk
             else:
-                raise _row_validation_error('resource_groups', resource_group['id'], serializer.errors)
+                raise _row_validation_error('resource_groups', resource_group, serializer.errors)
     errors.raise_if_any()
 
     logger.info(f"Imported {len(resource_groups)} resource groups.")
@@ -378,7 +377,7 @@ def _import_resources(resources, resource_group_remap, course_remap, user, exist
 
     errors = _SectionErrors('resources')
     for resource in resources:
-        with errors.row(resource['id']):
+        with errors.row(resource):
             resource_group_id = existing_resource_group_id or _resolve_parent(
                 resource_group_remap, resource.get('resource_group'), 'resources', 'resource_group')
             resource['resource_group'] = resource_group_id
@@ -398,7 +397,7 @@ def _import_resources(resources, resource_group_remap, course_remap, user, exist
                 instance = serializer.save(resource_group_id=resource_group_id)
                 resource_remap[resource['id']] = instance.pk
             else:
-                raise _row_validation_error('resources', resource['id'], serializer.errors)
+                raise _row_validation_error('resources', resource, serializer.errors)
     errors.raise_if_any()
 
     logger.info(f"Imported {len(resources)} resources.")
@@ -411,7 +410,7 @@ def _import_events(events, user):
 
     errors = _SectionErrors('events')
     for event in events:
-        with errors.row(event['id']):
+        with errors.row(event):
             try:
                 validate_recurrence_rule(event.get('recurrence_rule'))
             except DjangoValidationError:
@@ -424,7 +423,7 @@ def _import_events(events, user):
                 instance = serializer.save(user=user, example_schedule=False)
                 event_remap[event['id']] = instance.pk
             else:
-                raise _row_validation_error('events', event['id'], serializer.errors)
+                raise _row_validation_error('events', event, serializer.errors)
     errors.raise_if_any()
 
     logger.info(f"Imported {len(events)} events.")
@@ -438,7 +437,7 @@ def _import_homework(homework, course_remap, category_remap, resource_remap, use
 
     errors = _SectionErrors('homework')
     for h in homework:
-        with errors.row(h['id']):
+        with errors.row(h):
             course_id = _resolve_parent(course_remap, h.get('course'), 'homework', 'course')
             h['course'] = course_id
 
@@ -473,7 +472,7 @@ def _import_homework(homework, course_remap, category_remap, resource_remap, use
                 if completed_at:
                     Homework.objects.filter(pk=instance.pk).update(completed_at=completed_at)
             else:
-                raise _row_validation_error('homework', h['id'], serializer.errors)
+                raise _row_validation_error('homework', h, serializer.errors)
     errors.raise_if_any()
 
     logger.info(f"Imported {len(homework)} homework.")
@@ -486,7 +485,7 @@ def _import_reminders(reminders, user, event_remap, homework_remap, course_remap
     created = 0
     errors = _SectionErrors('reminders')
     for reminder in reminders:
-        with errors.row(reminder.get('id')):
+        with errors.row(reminder):
             reminder['homework'] = _resolve_parent(
                 homework_remap, reminder.get('homework'), 'reminders', 'homework') \
                 if reminder.get('homework') else None
@@ -511,7 +510,7 @@ def _import_reminders(reminders, user, event_remap, homework_remap, course_remap
                 serializer.save(user=user)
                 created += 1
             else:
-                raise _row_validation_error('reminders', reminder.get('id'), serializer.errors)
+                raise _row_validation_error('reminders', reminder, serializer.errors)
     errors.raise_if_any()
 
     logger.info(f"Imported {created} reminders.")
@@ -530,7 +529,7 @@ def import_notes(notes, user, homework_remap, event_remap, resource_remap, cours
 
     errors = _SectionErrors('notes')
     for note_data in notes:
-        with errors.row(note_data['id']):
+        with errors.row(note_data):
             if not isinstance(note_data, dict):
                 raise ValidationError({'notes': gettext('Each note must be an object.')},
                                       code=errorcodes.IMPORT_ROW_NOT_OBJECT)
@@ -558,7 +557,7 @@ def import_notes(notes, user, homework_remap, event_remap, resource_remap, cours
 
             serializer = NoteSerializer(data=payload)
             if not serializer.is_valid():
-                raise _row_validation_error('notes', note_data['id'], serializer.errors)
+                raise _row_validation_error('notes', note_data, serializer.errors)
             serializer.save(user=user, example_schedule=example_schedule)
             notes_count += 1
     errors.raise_if_any()
@@ -693,13 +692,10 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
 
 def _verify_course_group_is_users(course_group_id, user):
     if not CourseGroup.objects.for_user(user.pk).filter(pk=course_group_id).exists():
-        raise ValidationError({'course_group': gettext('Unresolved `course_group` reference `%(id)s`.') % {
-            'id': course_group_id}},
-                              code=errorcodes.UNRESOLVED_REFERENCE)
+        raise ValidationError({'course_group': not_found_message(CourseGroup)}, code=errorcodes.UNRESOLVED_REFERENCE)
 
 
 def _verify_resource_group_is_users(resource_group_id, user):
     if not ResourceGroup.objects.for_user(user.pk).filter(pk=resource_group_id).exists():
-        raise ValidationError({'resource_group': gettext('Unresolved `%(field)s` reference `%(id)s`.') % {
-            'field': 'resource_group', 'id': resource_group_id}},
+        raise ValidationError({'resource_group': not_found_message(ResourceGroup)},
                               code=errorcodes.UNRESOLVED_REFERENCE)

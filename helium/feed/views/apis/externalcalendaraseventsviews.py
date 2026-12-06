@@ -46,10 +46,9 @@ class UserExternalCalendarAsEventsListView(HeliumCalendarItemAPIView):
         The `id` on each event is derived from the event's iCalendar UID (or its title, as a fallback) and is stable
         across requests, but it is not an `Event` primary key.
 
-        Side effect: a subscribed external calendar that fails to fetch or parse repeatedly in a row is
-        auto-disabled (`shown_on_calendar` flipped to `false`), so a transient upstream outage does not take
-        it offline. PATCH it back to `true` once the upstream calendar is fixed; it's re-validated at that
-        point.
+        Side effect: a subscribed external calendar that fails to fetch or parse several times in a row is
+        disabled (`shown_on_calendar` set to `false`); a single failure doesn't disable it. PATCH it back to
+        `true` once the calendar is fixed; it's re-validated then.
         """
         return super().get(request, *args, **kwargs)
 
@@ -133,8 +132,8 @@ class ExternalCalendarAsEventsListView(HeliumCalendarItemAPIView):
             events = icalexternalcalendarservice.calendar_to_events(external_calendar, _from, to)
         except HeliumICalendarError as e:
             if icalexternalcalendarservice.record_fetch_failure(external_calendar, e):
-                raise ValidationError(gettext('External Calendar %(id)s is not a valid calendar, disabled.') % {
-                    'id': external_calendar.pk},
+                raise ValidationError(gettext("This external calendar isn't a valid calendar, so it's no longer "
+                                              'shown on the calendar.'),
                                       code=errorcodes.EXTERNAL_CALENDAR_DISABLED)
 
             raise ValidationError(str(e), code=e.code)

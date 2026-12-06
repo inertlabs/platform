@@ -19,7 +19,8 @@ from helium.auth.tasks import send_verification_email
 from helium.auth.utils.userutils import generate_verification_code, generate_unique_username_from_email, \
     is_admin_allowed_email
 from helium.common import enums, errorcodes
-from helium.common.errormessages import EMAIL_IN_USE_MESSAGE, REGISTRATION_RETRY_MESSAGE, admin_allowed_email_error
+from helium.common.errormessages import EMAIL_IN_USE_MESSAGE, EMAIL_IN_USE_SIGNED_IN_MESSAGE, \
+    REGISTRATION_RETRY_MESSAGE, admin_allowed_email_error
 from helium.common.utils import taskutils
 
 logger = logging.getLogger(__name__)
@@ -130,7 +131,7 @@ class UserSerializer(serializers.ModelSerializer):
             elif UserModel.objects.email_used(None, email):
                 raise serializers.ValidationError(REGISTRATION_RETRY_MESSAGE, code=errorcodes.REGISTRATION_RETRY)
         elif self.instance.email != email and UserModel.objects.email_used(self.instance.pk, email):
-            raise serializers.ValidationError(EMAIL_IN_USE_MESSAGE, code=errorcodes.EMAIL_IN_USE)
+            raise serializers.ValidationError(EMAIL_IN_USE_SIGNED_IN_MESSAGE, code=errorcodes.EMAIL_IN_USE)
 
         return email
 

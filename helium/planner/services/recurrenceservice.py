@@ -10,7 +10,7 @@ from django.utils.translation import gettext, ngettext
 from rest_framework.exceptions import ValidationError
 
 from helium.common import enums, errorcodes
-from helium.common.errormessages import not_an_occurrence_message, not_repeating_message
+from helium.common.errormessages import changed_on_another_device_message
 from helium.common.utils import datetimeutils
 from helium.common.utils.validators import join_recurrence_rule, normalize_recurrence_rule_for_user, \
     parse_recurrence_rule, shift_recurrence_rule_for_user
@@ -18,9 +18,6 @@ from helium.planner.models import Event, Homework
 from helium.planner.services import reminderservice
 
 logger = logging.getLogger(__name__)
-
-#: The most occurrences a repeating Homework may have.
-MAX_HOMEWORK_OCCURRENCES = 366
 
 _SHARED_FIELDS = ('title', 'all_day', 'show_end_time', 'priority')
 
@@ -62,7 +59,7 @@ def bound_to_course(rule, start, end, all_day, course):
     Return a repeating Homework's ``rule`` ending by its class's last day: a rule without ``COUNT`` or ``UNTIL`` is
     given an ``UNTIL`` at the end of ``course.end_date``.
 
-    :raises ValidationError: if the rule then has no occurrences, or more than ``MAX_HOMEWORK_OCCURRENCES``
+    :raises ValidationError: if the rule then has no occurrences, or more than ``enums.MAX_OCCURRENCES``
     """
     tz = ZoneInfo(course.get_user().settings.time_zone)
     prefix, parts = parse_recurrence_rule(rule)
@@ -71,15 +68,16 @@ def bound_to_course(rule, start, end, all_day, course):
         rule = join_recurrence_rule(prefix, parts)
 
     count = sum(1 for _ in itertools.islice(datetimeutils.expand_recurrence(rule, start, end, tz, all_day=all_day),
-                                            MAX_HOMEWORK_OCCURRENCES + 1))
+                                            enums.MAX_OCCURRENCES + 1))
     if count == 0:
-        raise ValidationError({'recurrence_rule': gettext("It has no dates by the class's last day.")},
+        raise ValidationError({'recurrence_rule': gettext("This assignment is after its class ends, so it can't "
+                                                          'repeat.')},
                               code=errorcodes.RECURRENCE_RULE_AFTER_CLASS_END)
-    if count > MAX_HOMEWORK_OCCURRENCES:
-        raise ValidationError({'recurrence_rule': ngettext('It repeats more than %(count)s time.',
-                                                           'It repeats more than %(count)s times.',
-                                                           MAX_HOMEWORK_OCCURRENCES) % {
-            'count': MAX_HOMEWORK_OCCURRENCES}}, code=errorcodes.RECURRENCE_RULE_TOO_MANY_OCCURRENCES)
+    if count > enums.MAX_OCCURRENCES:
+        raise ValidationError({'recurrence_rule': ngettext('An assignment can repeat at most %(count)s time.',
+                                                           'An assignment can repeat at most %(count)s times.',
+                                                           enums.MAX_OCCURRENCES) % {
+            'count': enums.MAX_OCCURRENCES}}, code=errorcodes.RECURRENCE_RULE_TOO_MANY_OCCURRENCES)
     return rule
 
 
@@ -92,13 +90,13 @@ def find_occurrence(source, occurrence_start):
     """
     if not source.recurrence_rule:
         if occurrence_start != source.start:
-            raise ValidationError({'occurrence_start': not_an_occurrence_message(type(source))},
+            raise ValidationError({'occurrence_start': changed_on_another_device_message(type(source))},
                                   code=errorcodes.OCCURRENCE_NOT_FOUND)
         return source.start, source.end
 
     first = next(source.occurrences(not_before=occurrence_start), None)
     if first is None or first[0] != occurrence_start:
-        raise ValidationError({'occurrence_start': not_an_occurrence_message(type(source))},
+        raise ValidationError({'occurrence_start': changed_on_another_device_message(type(source))},
                               code=errorcodes.OCCURRENCE_NOT_FOUND)
 
     return first
@@ -128,7 +126,7 @@ def detach_occurrence(source, occurrence_start):
     :raises ValidationError: if ``source`` does not repeat, or ``occurrence_start`` is not one of its occurrences
     """
     if not source.recurrence_rule:
-        raise ValidationError(not_repeating_message(type(source)), code=errorcodes.NOT_REPEATING)
+        raise ValidationError(changed_on_another_device_message(type(source)), code=errorcodes.NOT_REPEATING)
 
     start, end = find_occurrence(source, occurrence_start)
     values = {field: getattr(source, field) for field in _OCCURRENCE_FIELDS[type(source)]}
@@ -160,6 +158,33 @@ def detach_occurrence(source, occurrence_start):
     return detached
 
 
+def repeat_after(source, rule):
+    """
+    Start a repeating Homework after ``source``, a one-time Homework that is complete or graded and so can't repeat
+    itself. The series repeats ``rule`` from ``source``'s start with that first date left out, so ``source`` stays its
+    first occurrence. Like a clone, it starts incomplete and ungraded with ``source``'s reminders and resources;
+    ``source`` keeps its note and attachments.
+
+    :param rule: The rule, already normalized and bounded to the class.
+    :return: The series, or None when ``rule`` has no dates after the first, so ``source`` stays as it is.
+    """
+    values = {field: getattr(source, field) for field in _OCCURRENCE_FIELDS[Homework]}
+    series = Homework(start=source.start, end=source.end, recurrence_rule=rule,
+                      exception_dates=[datetimeutils.as_utc_iso(source.start)], current_grade=enums.UNGRADED,
+                      completed=False, **values)
+    if next(series.occurrences(), None) is None:
+        return None
+
+    with transaction.atomic():
+        series.save()
+        series.resources.set(source.resources.all())
+        reminderservice.clone_reminders(source, series)
+
+    logger.info(f"Homework {source.pk} repeats as {series.pk} for user {source.get_user().pk}")
+
+    return series
+
+
 def exclude_occurrence(source, occurrence_start):
     """
     Delete one occurrence of a repeating Event or Homework. Deleting its last remaining occurrence deletes the series.
@@ -168,7 +193,7 @@ def exclude_occurrence(source, occurrence_start):
     :raises ValidationError: if ``source`` does not repeat, or ``occurrence_start`` is not one of its occurrences
     """
     if not source.recurrence_rule:
-        raise ValidationError(not_repeating_message(type(source)), code=errorcodes.NOT_REPEATING)
+        raise ValidationError(changed_on_another_device_message(type(source)), code=errorcodes.NOT_REPEATING)
 
     find_occurrence(source, occurrence_start)
 

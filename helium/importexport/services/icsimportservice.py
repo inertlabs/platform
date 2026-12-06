@@ -6,7 +6,7 @@ from django.utils.translation import gettext
 from rest_framework.exceptions import ErrorDetail, ValidationError
 
 from helium.common import enums, errorcodes
-from helium.common.errormessages import titled_message
+from helium.common.errormessages import not_found_message, titled_message
 from helium.feed.services.icalparseservice import parse_events
 from helium.planner.models import Category, Course, CourseGroup, Event, Homework
 from helium.planner.serializers.courseserializer import CourseSerializer
@@ -88,15 +88,12 @@ def _resolve_target_course(request, target_type, course_id, course_group_id, cal
     if target_type == TARGET_COURSE:
         course = Course.objects.for_user(request.user.pk).filter(pk=course_id).first()
         if course is None:
-            raise ValidationError({'course': gettext('Unresolved `course` reference `%(id)s`.') % {'id': course_id}},
-                                  code=errorcodes.UNRESOLVED_REFERENCE)
+            raise ValidationError({'course': not_found_message(Course)}, code=errorcodes.UNRESOLVED_REFERENCE)
         return course, False
 
     course_group = CourseGroup.objects.for_user(request.user.pk).filter(pk=course_group_id).first()
     if course_group is None:
-        raise ValidationError(
-            {'course_group': gettext('Unresolved `course_group` reference `%(id)s`.') % {'id': course_group_id}},
-            code=errorcodes.UNRESOLVED_REFERENCE)
+        raise ValidationError({'course_group': not_found_message(CourseGroup)}, code=errorcodes.UNRESOLVED_REFERENCE)
     return _create_course_in_group(request, course_group, calendar, default_course_title), True
 
 

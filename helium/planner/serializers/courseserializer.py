@@ -138,10 +138,9 @@ def _validate_grade_scale_template(validated_data, group_grade_scale):
     compatible = [enums.GRADE_SCALE_TEMPLATES[preset]['label']
                   for preset in gradeutils.compatible_presets(group_grade_scale)]
     if compatible:
-        message = gettext("Doesn't fit the group's grade scale: a class's preset can only award grades the group's "
-                          'scale does. Compatible presets: %(presets)s.') % {'presets': ', '.join(compatible)}
+        message = gettext("This grade scale doesn't fit the group's grade scale. Compatible scales: %(presets)s.") % {
+            'presets': ', '.join(compatible)}
     else:
-        message = gettext("Doesn't fit the group's grade scale: a class's preset can only award grades the group's "
-                          'scale does. The group has no grade scale.')
+        message = gettext("This grade scale doesn't fit the group's grade scale.")
     raise serializers.ValidationError({'grade_scale_template': message},
                                       code=errorcodes.GRADE_SCALE_TEMPLATE_INCOMPATIBLE)
