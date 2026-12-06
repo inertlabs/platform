@@ -29,9 +29,13 @@ class SharedScheduleView(GenericViewSet, HeliumAPIView):
         """
         scope = sharelinkservice.get_shared_scope(share_token)
 
+        schedule = sanitizedexportservice.sanitize_for_share(scope)
+
         serializer = SharedScheduleSerializer({
             'scope': 'course_group' if isinstance(scope, CourseGroup) else 'course',
-            'schedule': sanitizedexportservice.sanitize_for_share(scope),
+            'schedule': schedule,
+            'num_homework': sanitizedexportservice.count_shared_homework(scope),
+            'num_resources': len(schedule['resources']),
         })
 
         return Response(serializer.data)

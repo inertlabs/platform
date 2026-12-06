@@ -10,7 +10,8 @@ from rest_framework.test import APITestCase
 from helium.auth.tests.helpers import userhelper
 from helium.common.tests.helpers import commonhelper
 from helium.planner.models import CourseGroup
-from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper
+from helium.planner.tests.helpers import coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper, \
+    resourcegrouphelper, resourcehelper
 
 
 class TestCaseCourseGroupViews(APITestCase):
@@ -83,6 +84,28 @@ class TestCaseCourseGroupViews(APITestCase):
         # THEN
         self.assertEqual(listed.data[0]['num_homework'], 14)
         self.assertEqual(detail.data['num_homework'], 14)
+
+    def test_num_resources_counts_each_resource_of_its_courses_once(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        empty_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        other_course = coursehelper.given_course_exists(course_group)
+        resource_group = resourcegrouphelper.given_resource_group_exists(user)
+        shared_by_both = resourcehelper.given_resource_exists(resource_group, courses=[course, other_course])
+        only_via_homework = resourcehelper.given_resource_exists(resource_group)
+        resourcehelper.given_resource_exists(resource_group)
+        homeworkhelper.given_homework_exists(other_course, resources=[shared_by_both, only_via_homework])
+
+        # WHEN
+        listed = self.client.get(reverse('planner_coursegroups_list'))
+        detail = self.client.get(reverse('planner_coursegroups_detail', kwargs={'pk': course_group.pk}))
+
+        # THEN
+        self.assertEqual({item['id']: item['num_resources'] for item in listed.data},
+                         {course_group.pk: 2, empty_group.pk: 0})
+        self.assertEqual(detail.data['num_resources'], 2)
 
     def test_get_coursegroup_by_id(self):
         # GIVEN
