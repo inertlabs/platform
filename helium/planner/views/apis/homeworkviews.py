@@ -253,9 +253,9 @@ class CourseGroupCourseHomeworkApiDetailView(RepeatingItemDetailMixin, Precondit
     )
     def patch(self, request, *args, **kwargs):
         """
-        Update only the given attributes of the given homework instance. With `occurrence_start`, `start` / `end`
-        are that occurrence's new times, and the whole series moves with it. With `scope=this`, the response is the
-        new Homework.
+        Update only the given attributes of the given homework instance. With `scope=all` and `occurrence_start`,
+        `start` / `end` are that occurrence's new times, and the whole series moves with it. With `scope=this`, only
+        that occurrence changes, and the response is the new Homework.
         """
         if 'course' in request.data:
             permissions.check_course_permission(request.user.pk, request.data['course'])

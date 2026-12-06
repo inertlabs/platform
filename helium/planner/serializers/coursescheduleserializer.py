@@ -20,7 +20,6 @@ _DAYS = ('sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat')
 _DAY_NAMES = {_DAYS[helium_day]: WEEKDAYS[python_day]
               for python_day, helium_day in enums.PYTHON_TO_HELIUM_DAY_OF_WEEK.items()}
 _MIDNIGHT = datetime.time(0, 0, 0)
-_MAX_CYCLE_LENGTH = 20
 
 # Cycle length -> the preset template that represents it, so `template` can be derived
 # from a schedule's raw fields (and cleared when they no longer match any preset).
@@ -110,8 +109,8 @@ class CourseScheduleSerializer(serializers.ModelSerializer):
         is_week_based = self._resolve(attrs, 'is_week_based')
 
         if cycle_length is not None and is_week_based:
-            raise ValidationError(gettext("A schedule cannot be both a day cycle ('cycle_length') and a week-based "
-                                          "rotation ('is_week_based')."),
+            raise ValidationError(gettext("A schedule cannot be both a day cycle (`cycle_length`) and a week-based "
+                                          "rotation (`is_week_based`)."),
                                   code=errorcodes.SCHEDULE_CYCLE_AND_WEEK_BASED)
 
         if cycle_length is not None:
@@ -124,7 +123,7 @@ class CourseScheduleSerializer(serializers.ModelSerializer):
         else:
             if attrs.get('anchor_date') is not None or attrs.get('cycle_slots') is not None \
                     or attrs.get('week_offset') is not None:
-                raise ValidationError(gettext("'anchor_date', 'cycle_slots', and 'week_offset' are only valid on a "
+                raise ValidationError(gettext("`anchor_date`, `cycle_slots`, and `week_offset` are only valid on a "
                                               "rotating schedule."),
                                       code=errorcodes.SCHEDULE_ROTATION_FIELDS_NOT_ROTATING)
             self._validate_weekly(attrs)
@@ -137,14 +136,14 @@ class CourseScheduleSerializer(serializers.ModelSerializer):
         attrs['template'] = self._canonical_template(cycle_length, is_week_based)
         stored_requested_template = None if requested_template == enums.WEEKLY else requested_template
         if requested_template is not None and attrs['template'] != stored_requested_template:
-            raise ValidationError(gettext("'template' doesn't match the rotation fields. Send one or the other, or "
+            raise ValidationError(gettext("`template` doesn't match the rotation fields. Send one or the other, or "
                                           "fields that match the template."),
                                   code=errorcodes.SCHEDULE_TEMPLATE_MISMATCH)
 
         start_date = self._resolve(attrs, 'start_date')
         end_date = self._resolve(attrs, 'end_date')
         if start_date and end_date and start_date > end_date:
-            raise ValidationError(gettext("The 'start_date' must be before the 'end_date'"),
+            raise ValidationError(gettext("The `start_date` must be before the `end_date`."),
                                   code=errorcodes.START_DATE_AFTER_END_DATE)
 
         if attrs.get('exceptions'):
@@ -191,23 +190,24 @@ class CourseScheduleSerializer(serializers.ModelSerializer):
 
     def _validate_week_based(self, week_offset, anchor_date, attrs):
         if anchor_date is None:
-            raise ValidationError(gettext("'anchor_date' is required for a week-based rotation."),
+            raise ValidationError(gettext("`anchor_date` is required for a week-based rotation."),
                                   code=errorcodes.SCHEDULE_ANCHOR_DATE_REQUIRED)
         if week_offset not in (0, 1):
-            raise ValidationError(gettext("'week_offset' must be 0 (Week A) or 1 (Week B)."),
+            raise ValidationError(gettext("`week_offset` must be 0 (Week A) or 1 (Week B)."),
                                   code=errorcodes.SCHEDULE_WEEK_OFFSET_INVALID)
 
         self._validate_weekly(attrs)
 
     def _validate_cycle(self, cycle_length, anchor_date, cycle_slots):
-        if not 2 <= cycle_length <= _MAX_CYCLE_LENGTH:
-            raise ValidationError(gettext("'cycle_length' must be between 2 and %(max)s.") % {
-                'max': _MAX_CYCLE_LENGTH}, code=errorcodes.SCHEDULE_CYCLE_LENGTH_OUT_OF_RANGE)
+        if not enums.MIN_CYCLE_LENGTH <= cycle_length <= enums.MAX_CYCLE_LENGTH:
+            raise ValidationError(gettext("`cycle_length` must be between %(min)s and %(max)s.") % {
+                'min': enums.MIN_CYCLE_LENGTH, 'max': enums.MAX_CYCLE_LENGTH},
+                code=errorcodes.SCHEDULE_CYCLE_LENGTH_OUT_OF_RANGE)
         if anchor_date is None:
-            raise ValidationError(gettext("'anchor_date' is required for a cycle schedule."),
+            raise ValidationError(gettext("`anchor_date` is required for a cycle schedule."),
                                   code=errorcodes.SCHEDULE_ANCHOR_DATE_REQUIRED)
         if not cycle_slots:
-            raise ValidationError(gettext("'cycle_slots' must be a non-empty list for a cycle schedule."),
+            raise ValidationError(gettext("`cycle_slots` must be a non-empty list for a cycle schedule."),
                                   code=errorcodes.SCHEDULE_CYCLE_SLOTS_REQUIRED)
 
         seen_indices = set()
@@ -215,7 +215,7 @@ class CourseScheduleSerializer(serializers.ModelSerializer):
             indices = slot.get('indices') if isinstance(slot, dict) else None
             if not indices or not all(isinstance(i, int) and 1 <= i <= cycle_length for i in indices):
                 raise ValidationError(
-                    gettext("Each cycle slot's 'indices' must be a non-empty list of integers in "
+                    gettext("Each cycle slot's `indices` must be a non-empty list of integers in "
                             "[1, %(cycle_length)s].") % {'cycle_length': cycle_length},
                     code=errorcodes.SCHEDULE_CYCLE_SLOT_INDICES_INVALID)
             if seen_indices.intersection(indices):
@@ -227,10 +227,10 @@ class CourseScheduleSerializer(serializers.ModelSerializer):
                 start_time = datetime.time.fromisoformat(slot['start_time'])
                 end_time = datetime.time.fromisoformat(slot['end_time'])
             except (KeyError, TypeError, ValueError):
-                raise ValidationError(gettext("Each cycle slot needs 'start_time' and 'end_time' as 'HH:MM:SS'."),
+                raise ValidationError(gettext("Each cycle slot needs `start_time` and `end_time` as `HH:MM:SS`."),
                                       code=errorcodes.SCHEDULE_CYCLE_SLOT_TIMES_REQUIRED)
             if start_time > end_time:
-                raise ValidationError(gettext("A cycle slot's 'start_time' must be before its 'end_time'."),
+                raise ValidationError(gettext("A cycle slot's `start_time` must be before its `end_time`."),
                                       code=errorcodes.START_TIME_AFTER_END_TIME)
 
     def _validate_weekly(self, attrs):
@@ -251,8 +251,8 @@ class CourseScheduleSerializer(serializers.ModelSerializer):
                 end_time = getattr(self.instance, end_key)
 
             if start_time and end_time and start_time > end_time:
-                raise ValidationError(gettext("The 'start_time' of '%(day)s' must be before "
-                                              "'end_time'") % {'day': day},
+                raise ValidationError(gettext("The `start_time` of `%(day)s` must be before "
+                                              "`end_time`.") % {'day': day},
                                       code=errorcodes.START_TIME_AFTER_END_TIME)
 
             if days_of_week and days_of_week[i] == '1' and (start_time == _MIDNIGHT or end_time == _MIDNIGHT):

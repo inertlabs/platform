@@ -3,6 +3,7 @@ from zoneinfo import ZoneInfo
 
 from django import forms
 from django.db import models as django_models
+from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext
 from drf_spectacular.utils import extend_schema_field
@@ -71,7 +72,10 @@ class HomeworkSerializer(serializers.ModelSerializer):
                 'help_text': 'iCalendar RRULE string (e.g. `FREQ=WEEKLY;BYDAY=MO,WE,FR`) that repeats it from '
                              '`start`, or null. Without `COUNT` or `UNTIL`, it repeats through the course\'s '
                              '`end_date`. A repeating Homework isn\'t completed or graded itself; complete each '
-                             'occurrence with `scope=this`.',
+                             'occurrence with `scope=this`. With `completed=true` or a `current_grade` on a Homework '
+                             'that doesn\'t repeat, that Homework stays one-time as the first occurrence (and is the '
+                             'response), and a new repeating Homework with its reminders and resources starts at the '
+                             'next date, incomplete and ungraded. With no next date, nothing more is created.',
             },
             'current_grade': {
                 'help_text': help_text_with_support_article(
@@ -87,13 +91,11 @@ class HomeworkSerializer(serializers.ModelSerializer):
         validate_start_before_end(attrs, self.instance)
         self._validate_category_in_course(attrs)
 
-        rule = attrs.get('recurrence_rule', getattr(self.instance, 'recurrence_rule', None))
-        completed = attrs.get('completed', getattr(self.instance, 'completed', False))
-        grade = attrs.get('current_grade', getattr(self.instance, 'current_grade', enums.UNGRADED))
-        if rule and (completed or grade != enums.UNGRADED):
+        repeated = getattr(self.instance, 'recurrence_rule', None)
+        if repeated and attrs.get('recurrence_rule', repeated) and self._is_complete_or_graded(attrs):
             raise serializers.ValidationError(
-                gettext("A repeating Homework isn't completed or graded itself; complete or grade an occurrence "
-                        'with `scope=this`.'), code=errorcodes.REPEATING_HOMEWORK_NOT_COMPLETABLE)
+                gettext("A repeating assignment can't be complete or graded. Complete or grade one of its "
+                        'occurrences instead.'), code=errorcodes.REPEATING_HOMEWORK_NOT_COMPLETABLE)
 
         return attrs
 
@@ -105,7 +107,23 @@ class HomeworkSerializer(serializers.ModelSerializer):
                 validated_data['recurrence_rule'], validated_data['start'], validated_data['end'],
                 validated_data.get('all_day', False), course)
 
-        return super().create(validated_data)
+        rule_after = self._pop_rule_to_repeat_after(validated_data)
+        with transaction.atomic():
+            instance = super().create(validated_data)
+            if rule_after:
+                recurrenceservice.repeat_after(instance, rule_after)
+
+        return instance
+
+    def _is_complete_or_graded(self, attrs):
+        completed = attrs.get('completed', getattr(self.instance, 'completed', False))
+        grade = attrs.get('current_grade', getattr(self.instance, 'current_grade', enums.UNGRADED))
+        return completed or grade != enums.UNGRADED
+
+    def _pop_rule_to_repeat_after(self, validated_data):
+        if not validated_data.get('recurrence_rule') or not self._is_complete_or_graded(validated_data):
+            return None
+        return validated_data.pop('recurrence_rule')
 
     def _validate_category_in_course(self, attrs):
         if 'course' not in attrs and 'category' not in attrs:
@@ -123,7 +141,7 @@ class HomeworkSerializer(serializers.ModelSerializer):
             course_id = url_kwargs.get('course') or (attrs['course'].pk if attrs.get('course') else None)
 
         if course_id is not None and category.course_id != int(course_id):
-            raise serializers.ValidationError({'category': gettext("The 'category' must belong to the same class.")},
+            raise serializers.ValidationError({'category': gettext("This category isn't in the assignment's class.")},
                                               code=errorcodes.CATEGORY_NOT_IN_CLASS)
 
     def update(self, instance, validated_data):
@@ -137,7 +155,11 @@ class HomeworkSerializer(serializers.ModelSerializer):
         old_category = self.instance.category if 'category' in validated_data and self.instance.category_id != \
             validated_data['category'] else None
 
-        instance = super().update(instance, validated_data)
+        rule_after = None if instance.recurrence_rule else self._pop_rule_to_repeat_after(validated_data)
+        with transaction.atomic():
+            instance = super().update(instance, validated_data)
+            if rule_after:
+                recurrenceservice.repeat_after(instance, rule_after)
 
         if old_category:
             moved_course = old_category.course_id != instance.course_id

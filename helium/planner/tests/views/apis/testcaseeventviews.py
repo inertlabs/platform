@@ -505,6 +505,32 @@ class TestCaseEventViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('recurrence_rule', response.data)
 
+    def test_create_event_with_a_count_beyond_the_occurrence_cap_returns_400(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        data = {
+            'title': 'Daily standup',
+            'all_day': False,
+            'show_end_time': True,
+            'start': '2025-09-01T18:00:00Z',
+            'end': '2025-09-01T19:00:00Z',
+            'priority': 50,
+        }
+
+        for count, expected_status in ((enums.MAX_OCCURRENCES, status.HTTP_201_CREATED),
+                                       (enums.MAX_OCCURRENCES + 1, status.HTTP_400_BAD_REQUEST)):
+            with self.subTest(count=count):
+                # WHEN
+                response = self.client.post(reverse('planner_events_list'),
+                                            json.dumps({**data, 'recurrence_rule': f'FREQ=DAILY;COUNT={count}'}),
+                                            content_type='application/json')
+
+                # THEN
+                self.assertEqual(response.status_code, expected_status, response.data)
+                if expected_status == status.HTTP_400_BAD_REQUEST:
+                    self.assertEqual(response.data['recurrence_rule'][0]['message'],
+                                     f'An event can repeat at most {enums.MAX_OCCURRENCES} times.')
+
     def test_create_event_weekly_rrule_without_byday_inferred(self):
         # GIVEN
         userhelper.given_a_user_exists_and_is_authenticated(self.client)

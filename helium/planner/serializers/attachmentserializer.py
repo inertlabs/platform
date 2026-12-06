@@ -9,6 +9,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.fields import FileField, IntegerField
 
 from helium.common import errorcodes
+from helium.common.errormessages import attachment_type_not_allowed_message
 from helium.planner.models import Attachment, Course, Homework, Event, Resource
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,7 @@ class AttachmentSerializer(serializers.ModelSerializer):
 
         ext = os.path.splitext(attachment.name)[1].lower()
         if ext in settings.BLOCKED_ATTACHMENT_EXTENSIONS:
-            raise ValidationError(gettext('This file type is not allowed.'),
+            raise ValidationError(attachment_type_not_allowed_message(attachment.name),
                                   code=errorcodes.ATTACHMENT_TYPE_NOT_ALLOWED)
 
         return attachment

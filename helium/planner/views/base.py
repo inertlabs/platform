@@ -147,7 +147,7 @@ class HeliumCalendarItemAPIView(HeliumAPIView, ListModelMixin):
 
         if (_from and not to) or (to and not _from):
             raise ValidationError(
-                detail=gettext("Both 'from' and 'to' must be provided together."),
+                detail=gettext("Both `from` and `to` must be provided together."),
                 code=errorcodes.FROM_TO_REQUIRED
             )
 

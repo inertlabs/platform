@@ -63,7 +63,7 @@ def forgot_password(request):
     UserModel = get_user_model()
 
     if 'email' not in request.data:
-        raise ValidationError(gettext("'email' is required"), code=errorcodes.REQUIRED)
+        raise ValidationError(gettext("`email` is required."), code=errorcodes.REQUIRED)
 
     email = request.data['email']
 
@@ -113,7 +113,7 @@ def confirm_password_reset(request):
     new_password = request.data.get('password')
 
     if not uid or not token or not new_password:
-        raise ValidationError(gettext("'uid', 'token', and 'password' are required"), code=errorcodes.REQUIRED)
+        raise ValidationError(gettext("`uid`, `token`, and `password` are required."), code=errorcodes.REQUIRED)
 
     try:
         user_pk = force_str(urlsafe_base64_decode(uid))
@@ -167,7 +167,7 @@ def verify_email(request):
     code = request.GET.get('code')
 
     if not identifier or not code:
-        raise ValidationError(gettext("'email' and 'code' must be given as query parameters"),
+        raise ValidationError(gettext("`email` and `code` must be given as query parameters."),
                               code=errorcodes.REQUIRED)
 
     try:
@@ -220,7 +220,7 @@ def resend_verification_email(request):
 
     identifier = request.GET.get('email')
     if not identifier:
-        raise ValidationError(gettext("'email' must be given as a query parameter"), code=errorcodes.REQUIRED)
+        raise ValidationError(gettext("`email` must be given as a query parameter."), code=errorcodes.REQUIRED)
 
     try:
         user = UserModel.objects.can_login().get(
@@ -313,10 +313,10 @@ def oauth_login(request):
     UserModel = get_user_model()
 
     if 'id_token' not in request.data:
-        raise ValidationError(gettext("'id_token' is required"), code=errorcodes.REQUIRED)
+        raise ValidationError(gettext("`id_token` is required."), code=errorcodes.REQUIRED)
 
     if 'provider' not in request.data:
-        raise ValidationError(gettext("'provider' is required"), code=errorcodes.REQUIRED)
+        raise ValidationError(gettext("`provider` is required."), code=errorcodes.REQUIRED)
 
     provider = request.data['provider'].lower()
     supported_providers = enabled_oauth_providers()
@@ -324,7 +324,7 @@ def oauth_login(request):
         raise ValidationError(gettext("This sign-in method isn't available."),
                               code=errorcodes.OAUTH_PROVIDER_UNSUPPORTED)
     if provider not in supported_providers:
-        raise ValidationError(gettext("'provider' must be one of: %(providers)s") % {
+        raise ValidationError(gettext("`provider` must be one of: %(providers)s.") % {
             'providers': ', '.join(supported_providers)}, code=errorcodes.OAUTH_PROVIDER_UNSUPPORTED)
 
     provider_name = provider.capitalize()
@@ -515,13 +515,13 @@ def sync_oauth_providers(request):
     :return: a 204 Response
     """
     if 'id_token' not in request.data:
-        raise ValidationError(gettext("'id_token' is required"), code=errorcodes.REQUIRED)
+        raise ValidationError(gettext("`id_token` is required."), code=errorcodes.REQUIRED)
 
     try:
         firebase_uid = firebase_auth.verify_id_token(request.data['id_token'])['uid']
     except (ValueError, firebase_auth.InvalidIdTokenError) as e:
         logger.warning(f'Invalid Firebase ID token: {str(e)}')
-        raise ValidationError(gettext('Invalid Firebase ID token'), code=errorcodes.FIREBASE_TOKEN_INVALID)
+        raise ValidationError(gettext("The sign-in token isn't valid."), code=errorcodes.FIREBASE_TOKEN_INVALID)
 
     if not request.user.oauth_providers.filter(provider_user_id=firebase_uid).exists():
         raise ValidationError(gettext('That sign-in is not linked to this account.'),

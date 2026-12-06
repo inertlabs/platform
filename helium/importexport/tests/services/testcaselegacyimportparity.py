@@ -128,7 +128,7 @@ class TestCaseLegacyImportParity(SimpleTestCase):
 
         # THEN
         message = str(context.exception.detail['resources'][0])
-        self.assertTrue(message.startswith('resources id 10, details: This note is'), message)
+        self.assertTrue(message.startswith('Resource: This note is'), message)
 
 
 def _older_minimal_payload():
@@ -331,7 +331,7 @@ class TestCaseLegacyImportParityViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("Provide either 'resources' or 'materials'", str(response.data))
+        self.assertIn("Provide either `resources` or `materials`", str(response.data))
         self.assertEqual(Resource.objects.count(), 0)
 
     def test_import_maps_homework_resources_like_resources(self):
@@ -390,7 +390,7 @@ class TestCaseLegacyImportParityViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("Provide either 'resources' or 'materials'", str(response.data))
+        self.assertIn("Provide either `resources` or `materials`", str(response.data))
         self.assertEqual(Note.objects.count(), 0)
 
     def test_import_maps_note_resources_like_resources(self):

@@ -4,19 +4,34 @@ from django.conf import settings
 from django.utils.translation import gettext, gettext_lazy, ngettext
 
 EMAIL_IN_USE_MESSAGE = gettext_lazy("That email is already in use. Try signing in instead.")
+EMAIL_IN_USE_SIGNED_IN_MESSAGE = gettext_lazy("That email is already in use.")
 
-EXCEPTION_DATES_OUT_OF_RANGE_MESSAGE = gettext_lazy('Exception dates must fall within the date range.')
-EXCEPTION_DATES_OUTSIDE_CLASS_MESSAGE = gettext_lazy('Exception dates must fall within the class date range.')
-EXCEPTION_DATES_OUTSIDE_GROUP_MESSAGE = gettext_lazy('Exception dates must fall within the group date range.')
-EXCEPTION_DATES_OUTSIDE_SCHEDULE_MESSAGE = gettext_lazy('Exception dates must fall within the schedule date range.')
+EXCEPTION_DATES_OUT_OF_RANGE_MESSAGE = gettext_lazy('Cancellations must fall within the dates.')
+EXCEPTION_DATES_OUTSIDE_CLASS_MESSAGE = gettext_lazy("Cancellations must fall within the class's dates.")
+EXCEPTION_DATES_OUTSIDE_GROUP_MESSAGE = gettext_lazy("Holidays & Breaks must fall within the group's dates.")
+EXCEPTION_DATES_OUTSIDE_SCHEDULE_MESSAGE = gettext_lazy("Cancellations must fall within the schedule's dates.")
 
-REGISTRATION_RETRY_MESSAGE = gettext_lazy("Please wait a moment and try again.")
+REGISTRATION_RETRY_MESSAGE = gettext_lazy('Please wait a moment and try again.')
 
 RESET_LINK_INVALID_MESSAGE = gettext_lazy('This reset link is invalid or has expired. Please request a new one.')
 
 SIGN_IN_TO_CONTINUE_MESSAGE = gettext_lazy('Please sign in to continue.')
 
 VERIFICATION_CODE_INVALID_MESSAGE = gettext_lazy("That code doesn't look right. Please check and try again.")
+
+_IMPORT_SECTION_ITEM_NAMES = {
+    'external_calendars': gettext_lazy('External calendar'),
+    'course_groups': gettext_lazy('Group'),
+    'courses': gettext_lazy('Class'),
+    'course_schedules': gettext_lazy('Class schedule'),
+    'categories': gettext_lazy('Category'),
+    'resource_groups': gettext_lazy('Group'),
+    'resources': gettext_lazy('Resource'),
+    'events': gettext_lazy('Event'),
+    'homework': gettext_lazy('Assignment'),
+    'reminders': gettext_lazy('Reminder'),
+    'notes': gettext_lazy('Note'),
+}
 
 
 def admin_allowed_email_error() -> str:
@@ -35,13 +50,6 @@ def category_title_duplicate_message(title) -> str:
     return gettext('This class already has a category named "%(title)s".') % {'title': title}
 
 
-def not_an_occurrence_message(model) -> str:
-    return {
-        'event': gettext('Not an occurrence of this event.'),
-        'homework': gettext('Not an occurrence of this assignment.'),
-    }[model._meta.model_name]
-
-
 def not_found_message(model) -> str:
     return {
         'course': gettext('Class not found.'),
@@ -51,10 +59,10 @@ def not_found_message(model) -> str:
     }.get(model._meta.model_name, gettext('Item not found.'))
 
 
-def not_repeating_message(model) -> str:
+def changed_on_another_device_message(model) -> str:
     return {
-        'event': gettext("This event doesn't repeat."),
-        'homework': gettext("This assignment doesn't repeat."),
+        'event': gettext('This event was changed on another device.'),
+        'homework': gettext('This assignment was changed on another device.'),
     }[model._meta.model_name]
 
 
@@ -78,6 +86,13 @@ def throttled_message(wait) -> str:
         return gettext('Too many attempts. Try again in about an hour.')
     return ngettext('Too many attempts. Try again in about %(count)s hour.',
                     'Too many attempts. Try again in about %(count)s hours.', hours) % {'count': hours}
+
+
+def import_row_message(section, title, error) -> str:
+    item = _IMPORT_SECTION_ITEM_NAMES[section]
+    if title:
+        return gettext('%(item)s "%(title)s": %(error)s') % {'item': item, 'title': title, 'error': error}
+    return gettext('%(item)s: %(error)s') % {'item': item, 'error': error}
 
 
 def titled_message(title, error) -> str:

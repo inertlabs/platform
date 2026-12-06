@@ -11,6 +11,7 @@ from django.utils.translation import gettext
 from rest_framework.exceptions import ValidationError
 
 from helium.common import enums, errorcodes
+from helium.common.errormessages import import_row_message
 from helium.planner.serializers.noteserializer import NoteSerializer
 from helium.planner.utils.quillutils import html_to_quill
 
@@ -49,8 +50,8 @@ def upgrade_legacy_import(data):
     for row in _rows(data, 'resources'):
         _rename_key(row, 'material_group', 'resource_group')
     for section, conflict_message in (
-            ('homework', gettext("Provide either 'resources' or 'materials' on a homework row, not both.")),
-            ('notes', gettext("Provide either 'resources' or 'materials' on a note, not both."))):
+            ('homework', gettext("Provide either `resources` or `materials` on a homework row, not both.")),
+            ('notes', gettext("Provide either `resources` or `materials` on a note, not both."))):
         for row in _rows(data, section):
             if 'materials' in row and 'resources' in row:
                 errors.setdefault(section, []).append(conflict_message)
@@ -80,7 +81,7 @@ def _rename_sections(data):
         if old not in data:
             continue
         if new in data:
-            raise ValidationError(gettext("Provide either '%(new)s' or '%(old)s', not both.") % {
+            raise ValidationError(gettext("Provide either `%(new)s` or `%(old)s`, not both.") % {
                 'new': new, 'old': old},
                                   code=errorcodes.IMPORT_LEGACY_KEY_CONFLICT)
         data[new] = data.pop(old)
@@ -123,9 +124,7 @@ def _move_text_to_notes(data, errors):
                 NoteSerializer().validate_content(content)
             except ValidationError as error:
                 errors.setdefault(section, []).extend(
-                    gettext('%(section)s id %(id)s, %(field)s: %(error)s') % {
-                        'section': section, 'id': row.get('id'), 'field': text_field, 'error': message}
-                    for message in error.detail)
+                    import_row_message(section, row.get('title'), message) for message in error.detail)
                 continue
             notes.append({'id': next_note_id, 'title': '', 'content': content, link_field: [row.get('id')]})
             next_note_id += 1

@@ -72,7 +72,7 @@ class CourseGroupSerializer(serializers.ModelSerializer):
                 attrs['grade_scale'] = gradeutils.preset_grade_scale(template)
             elif gradeutils.preset_for(attrs['grade_scale']) != template:
                 raise serializers.ValidationError(
-                    {'grade_scale_template': gettext("Doesn't match 'grade_scale'. Send one or the other, or values "
+                    {'grade_scale_template': gettext("Doesn't match `grade_scale`. Send one or the other, or values "
                                                      "that match the preset.")},
                     code=errorcodes.GRADE_SCALE_TEMPLATE_MISMATCH)
 

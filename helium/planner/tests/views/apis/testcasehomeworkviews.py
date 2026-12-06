@@ -1312,7 +1312,8 @@ class TestCaseHomeworkOccurrenceViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['recurrence_rule']['message'], 'It repeats more than 366 times.')
+        self.assertEqual(response.data['recurrence_rule']['message'],
+                         f'An assignment can repeat at most {enums.MAX_OCCURRENCES} times.')
         self.assertFalse(Homework.objects.exists())
 
     def test_create_repeating_homework_with_no_dates_by_the_class_last_day_returns_400(self):
@@ -1328,27 +1329,39 @@ class TestCaseHomeworkOccurrenceViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data['recurrence_rule']['message'],
-                         "It has no dates by the class's last day.")
+                         "This assignment is after its class ends, so it can't repeat.")
         self.assertFalse(Homework.objects.exists())
 
-    def test_create_repeating_homework_completed_or_graded_returns_400(self):
+    def test_create_repeating_homework_completed_or_graded_repeats_after_it(self):
         # GIVEN
+        tz = ZoneInfo('Europe/Amsterdam')
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
         course_group, course, category = _given_course(user)
-        start = datetime.datetime(2030, 5, 6, 9, 0, tzinfo=ZoneInfo('Europe/Amsterdam'))
+        start = datetime.datetime(2030, 5, 6, 9, 0, tzinfo=tz)
         cases = ({'completed': True}, {'current_grade': '90/100'})
 
         for overrides in cases:
             with self.subTest(overrides=overrides):
+                Homework.objects.all().delete()
+
                 # WHEN
                 response = _post(self.client, course_group, course, {
                     **_homework_data(course, category, start), 'recurrence_rule': 'FREQ=WEEKLY;BYDAY=MO',
                     **overrides})
 
                 # THEN
-                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-                self.assertIn("A repeating Homework isn't completed or graded itself", str(response.data))
-                self.assertFalse(Homework.objects.exists())
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+                first = Homework.objects.get(pk=response.data['id'])
+                self.assertIsNone(first.recurrence_rule)
+                self.assertEqual(first.start, start)
+                self.assertEqual(first.completed, overrides.get('completed', False))
+                self.assertEqual(first.current_grade, overrides.get('current_grade', '-1/100'))
+                series = Homework.objects.exclude(pk=first.pk).get()
+                self.assertFalse(series.completed)
+                self.assertEqual(series.current_grade, '-1/100')
+                self.assertEqual([occurrence.astimezone(tz).date() for occurrence, _ in series.occurrences()],
+                                 [datetime.date(2030, 5, 13), datetime.date(2030, 5, 20), datetime.date(2030, 5, 27),
+                                  datetime.date(2030, 6, 3)])
 
     def test_patch_all_completing_or_grading_a_repeating_homework_returns_400(self):
         # GIVEN
@@ -1364,12 +1377,70 @@ class TestCaseHomeworkOccurrenceViews(APITestCase):
 
                 # THEN
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-                self.assertIn("A repeating Homework isn't completed or graded itself", str(response.data))
+                self.assertIn("A repeating assignment can't be complete or graded", str(response.data))
                 series.refresh_from_db()
                 self.assertFalse(series.completed)
                 self.assertEqual(series.current_grade, '-1/100')
                 self.assertIsNone(series.exception_dates)
                 self.assertEqual(Homework.objects.count(), 1)
+
+    def test_patch_completed_homework_to_repeat_keeps_it_and_repeats_after_it(self):
+        # GIVEN
+        tz = ZoneInfo('Europe/Amsterdam')
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
+        course_group, course, category = _given_course(user)
+        resource = resourcehelper.given_resource_exists(resourcegrouphelper.given_resource_group_exists(user))
+        start = datetime.datetime(2030, 5, 6, 9, 0, tzinfo=tz)
+        homework = homeworkhelper.given_homework_exists(
+            course, title='Quiz 5', category=category, start=start, end=start + datetime.timedelta(hours=1),
+            completed=True, current_grade='90/100', resources=[resource])
+        reminderhelper.given_reminder_exists(user, homework=homework, offset=30, message='Quiz soon')
+        note = notehelper.given_note_linked_to_homework(user, homework)
+        attachment = attachmenthelper.given_attachment_exists(user, homework=homework)
+
+        # WHEN
+        response = _patch(self.client, homework, {'recurrence_rule': 'FREQ=WEEKLY;BYDAY=MO'}, 'scope=all')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.data['id'], homework.pk)
+        homework.refresh_from_db()
+        self.assertIsNone(homework.recurrence_rule)
+        self.assertTrue(homework.completed)
+        self.assertEqual(homework.current_grade, '90/100')
+        self.assertEqual(list(note.homework.values_list('pk', flat=True)), [homework.pk])
+        attachment.refresh_from_db()
+        self.assertEqual(attachment.homework_id, homework.pk)
+        series = Homework.objects.exclude(pk=homework.pk).get()
+        self.assertEqual(series.title, 'Quiz 5')
+        self.assertEqual(series.category_id, category.pk)
+        self.assertFalse(series.completed)
+        self.assertEqual(series.current_grade, '-1/100')
+        self.assertEqual(list(series.resources.values_list('pk', flat=True)), [resource.pk])
+        self.assertEqual(list(series.reminders.values_list('message', flat=True)), ['Quiz soon'])
+        self.assertFalse(series.notes_set.exists())
+        self.assertFalse(series.attachments.exists())
+        self.assertEqual([occurrence_start.astimezone(tz).date() for occurrence_start, _ in series.occurrences()],
+                         [datetime.date(2030, 5, 13), datetime.date(2030, 5, 20), datetime.date(2030, 5, 27),
+                          datetime.date(2030, 6, 3)])
+
+    def test_patch_completed_homework_to_repeat_with_no_other_dates_keeps_it_one_time(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
+        course_group, course, category = _given_course(user)
+        start = datetime.datetime(2030, 6, 3, 9, 0, tzinfo=ZoneInfo('Europe/Amsterdam'))
+        homework = homeworkhelper.given_homework_exists(
+            course, category=category, start=start, end=start + datetime.timedelta(hours=1), completed=True)
+
+        # WHEN
+        response = _patch(self.client, homework, {'recurrence_rule': 'FREQ=WEEKLY;BYDAY=MO'}, 'scope=all')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        homework.refresh_from_db()
+        self.assertIsNone(homework.recurrence_rule)
+        self.assertTrue(homework.completed)
+        self.assertEqual(Homework.objects.count(), 1)
 
     def test_patch_this_occurrence_completes_and_grades_it_as_its_own_homework(self):
         # GIVEN
@@ -1662,7 +1733,8 @@ class TestCaseHomeworkOccurrenceViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['occurrence_start']['message'], 'Not an occurrence of this assignment.')
+        self.assertEqual(response.data['occurrence_start']['message'],
+                         'This assignment was changed on another device.')
         self.assertEqual(Homework.objects.count(), 1)
 
 

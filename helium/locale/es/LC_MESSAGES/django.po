@@ -52,45 +52,45 @@ msgstr "Ingresa el promedio de tus créditos anteriores."
 msgid "That sign-in method couldn't be removed right now. Try again in a moment."
 msgstr "No se pudo eliminar ese método de inicio de sesión en este momento. Inténtalo de nuevo en unos instantes."
 
-# 'email' is an API field name; keep it in English.
+# `email` is an API field name; keep it in English.
 #: auth/services/authservice.py
-msgid "'email' is required"
-msgstr "Se requiere 'email'"
+msgid "`email` is required."
+msgstr "Se requiere `email`."
 
 #: auth/services/authservice.py
-msgid "'uid', 'token', and 'password' are required"
-msgstr "Se requieren 'uid', 'token' y 'password'"
+msgid "`uid`, `token`, and `password` are required."
+msgstr "Se requieren `uid`, `token` y `password`."
 
 #: auth/services/authservice.py
 msgid "Password reset is not available for this account."
 msgstr "El restablecimiento de contraseña no está disponible para esta cuenta."
 
 #: auth/services/authservice.py
-msgid "'email' and 'code' must be given as query parameters"
-msgstr "'email' y 'code' deben indicarse como parámetros de consulta"
+msgid "`email` and `code` must be given as query parameters."
+msgstr "`email` y `code` deben proporcionarse como parámetros de consulta."
 
 #: auth/services/authservice.py
-msgid "'email' must be given as a query parameter"
-msgstr "'email' debe indicarse como parámetro de consulta"
+msgid "`email` must be given as a query parameter."
+msgstr "`email` debe proporcionarse como parámetro de consulta."
 
 #: auth/services/authservice.py
-msgid "'id_token' is required"
-msgstr "Se requiere 'id_token'"
+msgid "`id_token` is required."
+msgstr "Se requiere `id_token`."
 
-# 'provider' is an API field name; keep it in English.
+# `provider` is an API field name; keep it in English.
 #: auth/services/authservice.py
-msgid "'provider' is required"
-msgstr "Se requiere 'provider'"
+msgid "`provider` is required."
+msgstr "Se requiere `provider`."
 
 #: auth/services/authservice.py
 msgid "This sign-in method isn't available."
 msgstr "Este método de inicio de sesión no está disponible."
 
-# 'provider' is an API field name; keep it in English.
+# `provider` is an API field name; keep it in English.
 #: auth/services/authservice.py
 #, python-format
-msgid "'provider' must be one of: %(providers)s"
-msgstr "'provider' debe ser uno de los siguientes: %(providers)s"
+msgid "`provider` must be one of: %(providers)s."
+msgstr "`provider` debe ser uno de los siguientes: %(providers)s."
 
 #: auth/services/authservice.py
 #, python-format
@@ -112,8 +112,8 @@ msgid "That email is already registered with a different sign-in method. Sign in
 msgstr "Ese correo electrónico ya está registrado con otro método de inicio de sesión. Inicia sesión con ese método."
 
 #: auth/services/authservice.py
-msgid "Invalid Firebase ID token"
-msgstr "El token de ID de Firebase no es válido"
+msgid "The sign-in token isn't valid."
+msgstr "El token de inicio de sesión no es válido."
 
 #: auth/services/authservice.py
 msgid "That sign-in is not linked to this account."
@@ -340,20 +340,24 @@ msgid "That email is already in use. Try signing in instead."
 msgstr "Ese correo electrónico ya está en uso. Intenta iniciar sesión."
 
 #: common/errormessages.py
-msgid "Exception dates must fall within the date range."
-msgstr "Las fechas de excepción deben estar dentro del rango de fechas."
+msgid "That email is already in use."
+msgstr "Ese correo electrónico ya está en uso."
 
 #: common/errormessages.py
-msgid "Exception dates must fall within the class date range."
-msgstr "Las fechas de excepción deben estar dentro del rango de fechas de la clase."
+msgid "Cancellations must fall within the dates."
+msgstr "Las Cancelaciones deben estar dentro de las fechas."
 
 #: common/errormessages.py
-msgid "Exception dates must fall within the group date range."
-msgstr "Las fechas de excepción deben estar dentro del rango de fechas del grupo."
+msgid "Cancellations must fall within the class's dates."
+msgstr "Las Cancelaciones deben estar dentro de las fechas de la clase."
 
 #: common/errormessages.py
-msgid "Exception dates must fall within the schedule date range."
-msgstr "Las fechas de excepción deben estar dentro del rango de fechas del horario."
+msgid "Holidays & Breaks must fall within the group's dates."
+msgstr "Las fechas de Días festivos y vacaciones deben estar dentro de las fechas del grupo."
+
+#: common/errormessages.py
+msgid "Cancellations must fall within the schedule's dates."
+msgstr "Las Cancelaciones deben estar dentro de las fechas del horario."
 
 #: common/errormessages.py
 msgid "Please wait a moment and try again."
@@ -371,6 +375,56 @@ msgstr "Inicia sesión para continuar."
 msgid "That code doesn't look right. Please check and try again."
 msgstr "Ese código no parece correcto. Revísalo e inténtalo de nuevo."
 
+# The kind of item an import error is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+msgid "External calendar"
+msgstr "Calendario externo"
+
+# The kind of item an import error is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+msgid "Group"
+msgstr "Grupo"
+
+# The kind of item an import error is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+msgid "Class"
+msgstr "Clase"
+
+# The kind of item an import error is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+msgid "Class schedule"
+msgstr "Horario de clases"
+
+# The kind of item an import error is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+msgid "Category"
+msgstr "Categoría"
+
+# The kind of item an import error is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+msgid "Resource"
+msgstr "Recurso"
+
+# The kind of item an import error is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+msgid "Event"
+msgstr "Evento"
+
+# The kind of item an import error is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+msgid "Assignment"
+msgstr "Tarea"
+
+# The kind of item an import error is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+msgid "Reminder"
+msgstr "Recordatorio"
+
+# The kind of item an import error is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+msgid "Note"
+msgstr "Nota"
+
 #: common/errormessages.py
 #, python-format
 msgid "Admin email must be within an allowed domain (%(domains)s)."
@@ -385,14 +439,6 @@ msgstr "No se permite el tipo de archivo del adjunto \"%(name)s\"."
 #, python-format
 msgid "This class already has a category named \"%(title)s\"."
 msgstr "Esta clase ya tiene una categoría llamada \"%(title)s\"."
-
-#: common/errormessages.py
-msgid "Not an occurrence of this event."
-msgstr "No es una repetición de este evento."
-
-#: common/errormessages.py
-msgid "Not an occurrence of this assignment."
-msgstr "No es una repetición de esta tarea."
 
 #: common/errormessages.py
 msgid "Class not found."
@@ -411,12 +457,12 @@ msgid "Item not found."
 msgstr "Elemento no encontrado."
 
 #: common/errormessages.py
-msgid "This event doesn't repeat."
-msgstr "Este evento no se repite."
+msgid "This event was changed on another device."
+msgstr "Este evento se modificó en otro dispositivo."
 
 #: common/errormessages.py
-msgid "This assignment doesn't repeat."
-msgstr "Esta tarea no se repite."
+msgid "This assignment was changed on another device."
+msgstr "Esta tarea se modificó en otro dispositivo."
 
 #: common/errormessages.py
 #, python-format
@@ -449,6 +495,18 @@ msgid_plural "Too many attempts. Try again in about %(count)s hours."
 msgstr[0] "Demasiados intentos. Inténtalo de nuevo en aproximadamente %(count)s hora."
 msgstr[1] "Demasiados intentos. Inténtalo de nuevo en aproximadamente %(count)s horas."
 
+# An import error naming the item it is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+#, python-format
+msgid "%(item)s \"%(title)s\": %(error)s"
+msgstr "%(item)s \"%(title)s\": %(error)s"
+
+# An import error naming the kind of item it is about, e.g. Class: This field is required.
+#: common/errormessages.py
+#, python-format
+msgid "%(item)s: %(error)s"
+msgstr "%(item)s: %(error)s"
+
 #: common/errormessages.py
 #, python-format
 msgid "\"%(title)s\": %(error)s"
@@ -475,15 +533,15 @@ msgstr "Error del servidor. Inténtalo de nuevo más tarde."
 msgid "Attachment \"%(name)s\" exceeds the max upload size of %(size)s."
 msgstr "El archivo adjunto \"%(name)s\" supera el tamaño máximo de carga de %(size)s."
 
-# 'start' and 'end' are API field names; keep them in English.
+# `start` and `end` are API field names; keep them in English.
 #: common/serializers/validation.py
-msgid "The 'start' must be before the 'end'"
-msgstr "'start' debe ser anterior a 'end'"
+msgid "The `start` must be before the `end`."
+msgstr "El `start` debe ser anterior al `end`."
 
 #: common/serializers/validation.py
 #: planner/serializers/coursescheduleserializer.py
-msgid "The 'start_date' must be before the 'end_date'"
-msgstr "'start_date' debe ser anterior a 'end_date'"
+msgid "The `start_date` must be before the `end_date`."
+msgstr "El `start_date` debe ser anterior al `end_date`."
 
 #: common/services/uploadfileservice.py
 #, python-format
@@ -539,8 +597,8 @@ msgid "%(start)s to %(end)s"
 msgstr "%(start)s a %(end)s"
 
 #: common/utils/validators.py
-msgid "Enter a valid fraction of the format 'x/y'."
-msgstr "Ingresa una fracción válida con el formato 'x/y'."
+msgid "Enter a valid fraction of the format `x/y`."
+msgstr "Ingresa una fracción válida con el formato `x/y`."
 
 #: common/utils/validators.py
 msgid "The fraction must contain valid integers."
@@ -569,16 +627,16 @@ msgid "A grade scale must have between %(min)s and %(max)s bands."
 msgstr "Una escala de calificaciones debe tener entre %(min)s y %(max)s rangos."
 
 #: common/utils/validators.py
-msgid "The first band's 'min_grade' must be 0."
-msgstr "El 'min_grade' del primer rango debe ser 0."
+msgid "The first band's `min_grade` must be 0."
+msgstr "El `min_grade` del primer rango debe ser 0."
 
 #: common/utils/validators.py
-msgid "Each band's 'min_grade' must be greater than the band before it."
-msgstr "El 'min_grade' de cada rango debe ser mayor que el del rango anterior."
+msgid "Each band's `min_grade` must be greater than the band before it."
+msgstr "El `min_grade` de cada rango debe ser mayor que el del rango anterior."
 
 #: common/utils/validators.py
-msgid "The bands' 'grade_point' values must only rise or only fall."
-msgstr "Los valores de 'grade_point' de los rangos solo pueden subir o solo bajar."
+msgid "The bands' `grade_point` values must only rise or only fall."
+msgstr "Los valores `grade_point` de los rangos solo pueden subir o solo bajar."
 
 #: common/utils/validators.py
 msgid "Quill content must be an object."
@@ -644,25 +702,30 @@ msgstr "No se admite %(key)s."
 
 #: common/utils/validators.py
 #, python-format
-msgid "Invalid RRULE: %(error)s"
-msgstr "RRULE no válida: %(error)s"
+msgid "This repeat rule isn't valid (%(error)s)."
+msgstr "Esta regla de repetición no es válida (%(error)s)."
 
 #: common/utils/validators.py
 #, python-format
-msgid "Invalid RRULE: it has no dates within %(years)s year."
-msgid_plural "Invalid RRULE: it has no dates within %(years)s years."
-msgstr[0] "RRULE no válida: no tiene fechas dentro de %(years)s año."
-msgstr[1] "RRULE no válida: no tiene fechas dentro de %(years)s años."
+msgid "This repeat rule has no dates in the next %(years)s year."
+msgid_plural "This repeat rule has no dates in the next %(years)s years."
+msgstr[0] "Esta regla de repetición no tiene fechas en el próximo año."
+msgstr[1] "Esta regla de repetición no tiene fechas en los próximos %(years)s años."
 
 #: common/utils/validators.py
 #, python-format
-msgid "Invalid date format: %(token)s"
-msgstr "Formato de fecha no válido: %(token)s"
+msgid "Invalid date format: %(token)s."
+msgstr "Formato de fecha no válido: %(token)s."
 
 #: common/views/apis/supportcontactview.py
 #, python-format
 msgid "We were unable to deliver your message. Please email %(email)s directly."
 msgstr "No pudimos entregar tu mensaje. Envía un correo electrónico directamente a %(email)s."
+
+#: common/views/base.py importexport/services/sanitizedexportservice.py
+#, python-format
+msgid "Unresolved `%(field)s` reference `%(id)s`."
+msgstr "Referencia de `%(field)s` sin resolver: `%(id)s`."
 
 #: common/views/base.py
 msgid "The If-Match header must be the updated_at of the item being changed."
@@ -749,9 +812,8 @@ msgid "The URL did not return a valid calendar."
 msgstr "La URL no devolvió un calendario válido."
 
 #: feed/views/apis/externalcalendaraseventsviews.py
-#, python-format
-msgid "External Calendar %(id)s is not a valid calendar, disabled."
-msgstr "El calendario externo %(id)s no es un calendario válido; se deshabilitó."
+msgid "This external calendar isn't a valid calendar, so it's no longer shown on the calendar."
+msgstr "Este calendario externo no es un calendario válido, por lo que ya no se muestra en el calendario."
 
 #: importexport/serializers/importerializer.py
 msgid "`course` is required when `target_type` is `course`."
@@ -773,35 +835,6 @@ msgstr "`target_type` debe ser uno de los siguientes: %(choices)s."
 #: importexport/services/icsimportservice.py
 msgid "No events in the calendar file could be imported."
 msgstr "No se pudo importar ningún evento del archivo de calendario."
-
-#: importexport/services/icsimportservice.py
-#, python-format
-msgid "Unresolved `course` reference `%(id)s`."
-msgstr "Referencia de `course` sin resolver: `%(id)s`."
-
-#: importexport/services/icsimportservice.py
-#: importexport/services/importservice.py
-#: importexport/views/apis/importviews.py
-#, python-format
-msgid "Unresolved `course_group` reference `%(id)s`."
-msgstr "Referencia de `course_group` sin resolver: `%(id)s`."
-
-#: common/views/base.py importexport/services/importservice.py
-#: importexport/services/sanitizedexportservice.py
-#, python-format
-msgid "Unresolved `%(field)s` reference `%(id)s`."
-msgstr "Referencia de `%(field)s` sin resolver: `%(id)s`."
-
-#: importexport/services/importservice.py
-#, python-format
-msgid "%(section)s id %(id)s: %(error)s"
-msgstr "%(section)s id %(id)s: %(error)s"
-
-#: importexport/services/importservice.py
-#: importexport/services/legacyimportparity.py
-#, python-format
-msgid "%(section)s id %(id)s, %(field)s: %(error)s"
-msgstr "%(section)s id %(id)s, %(field)s: %(error)s"
 
 #: importexport/services/importservice.py
 #, python-format
@@ -851,20 +884,20 @@ msgstr "Cada nota debe ser un objeto."
 msgid "Import payload must be a JSON object."
 msgstr "El contenido de la importación debe ser un objeto JSON."
 
-# 'resources' and 'materials' are import file keys; keep them in English.
+# `resources` and `materials` are import file keys; keep them in English.
 #: importexport/services/legacyimportparity.py
-msgid "Provide either 'resources' or 'materials' on a homework row, not both."
-msgstr "Indica 'resources' o 'materials' en una fila de tarea, no ambos."
+msgid "Provide either `resources` or `materials` on a homework row, not both."
+msgstr "Indica `resources` o `materials` en una fila de tarea, no ambos."
 
-# 'resources' and 'materials' are import file keys; keep them in English.
+# `resources` and `materials` are import file keys; keep them in English.
 #: importexport/services/legacyimportparity.py
-msgid "Provide either 'resources' or 'materials' on a note, not both."
-msgstr "Indica 'resources' o 'materials' en una nota, no ambos."
+msgid "Provide either `resources` or `materials` on a note, not both."
+msgstr "Indica `resources` o `materials` en una nota, no ambos."
 
 #: importexport/services/legacyimportparity.py
 #, python-format
-msgid "Provide either '%(new)s' or '%(old)s', not both."
-msgstr "Indica '%(new)s' o '%(old)s', no ambos."
+msgid "Provide either `%(new)s` or `%(old)s`, not both."
+msgstr "Indica `%(new)s` o `%(old)s`, no ambos."
 
 #: importexport/services/sanitizedexportservice.py
 msgid "Provide exactly one of `course_group` or `course`."
@@ -881,13 +914,8 @@ msgstr "Sube exactamente un archivo por solicitud."
 
 #: importexport/views/apis/importviews.py
 #, python-format
-msgid "Invalid JSON structure: %(file)s."
-msgstr "Estructura JSON no válida: %(file)s."
-
-#: importexport/views/apis/importviews.py
-#, python-format
-msgid "Invalid JSON in file: %(file)s."
-msgstr "JSON no válido en el archivo: %(file)s."
+msgid "\"%(file)s\" doesn't look like a Helium export file."
+msgstr "\"%(file)s\" no parece un archivo de exportación de Helium."
 
 #: importexport/views/apis/importviews.py
 #, python-format
@@ -897,10 +925,6 @@ msgstr "iCalendar no válido en el archivo: %(file)s."
 #: importexport/views/apis/importviews.py
 msgid "The example schedule has already been imported. Please clear it before importing it again."
 msgstr "El horario de ejemplo ya se importó. Bórralo antes de volver a importarlo."
-
-#: planner/serializers/attachmentserializer.py
-msgid "This file type is not allowed."
-msgstr "Este tipo de archivo no está permitido."
 
 #: planner/serializers/attachmentserializer.py
 msgid "One of `course`, `event`, `homework`, or `resource` must be given."
@@ -925,64 +949,64 @@ msgid "The cumulative weights of all categories associated with a class cannot e
 msgstr "La suma de los pesos de todas las categorías asociadas a una clase no puede superar el 100%."
 
 #: planner/serializers/coursegroupserializer.py
-msgid "Doesn't match 'grade_scale'. Send one or the other, or values that match the preset."
-msgstr "No coincide con 'grade_scale'. Envía uno u otro, o valores que coincidan con el preajuste."
+msgid "Doesn't match `grade_scale`. Send one or the other, or values that match the preset."
+msgstr "No coincide con `grade_scale`. Envía uno u otro, o valores que coincidan con la escala predefinida."
 
 #: planner/serializers/coursescheduleserializer.py
-msgid "A schedule cannot be both a day cycle ('cycle_length') and a week-based rotation ('is_week_based')."
-msgstr "Un horario no puede ser a la vez un ciclo de días ('cycle_length') y una rotación semanal ('is_week_based')."
+msgid "A schedule cannot be both a day cycle (`cycle_length`) and a week-based rotation (`is_week_based`)."
+msgstr "Un horario no puede ser a la vez un ciclo de días (`cycle_length`) y una rotación semanal (`is_week_based`)."
 
 #: planner/serializers/coursescheduleserializer.py
-msgid "'anchor_date', 'cycle_slots', and 'week_offset' are only valid on a rotating schedule."
-msgstr "'anchor_date', 'cycle_slots' y 'week_offset' solo son válidos en un horario rotativo."
+msgid "`anchor_date`, `cycle_slots`, and `week_offset` are only valid on a rotating schedule."
+msgstr "`anchor_date`, `cycle_slots` y `week_offset` solo son válidos en un horario rotativo."
 
-# 'template' is an API field name; keep it in English.
+# `template` is an API field name; keep it in English.
 #: planner/serializers/coursescheduleserializer.py
-msgid "'template' doesn't match the rotation fields. Send one or the other, or fields that match the template."
-msgstr "'template' no coincide con los campos de rotación. Envía uno u otro, o campos que coincidan con la plantilla."
-
-#: planner/serializers/coursescheduleserializer.py
-msgid "'anchor_date' is required for a week-based rotation."
-msgstr "Se requiere 'anchor_date' para una rotación semanal."
+msgid "`template` doesn't match the rotation fields. Send one or the other, or fields that match the template."
+msgstr "`template` no coincide con los campos de rotación. Envía uno u otro, o campos que coincidan con la plantilla."
 
 #: planner/serializers/coursescheduleserializer.py
-msgid "'week_offset' must be 0 (Week A) or 1 (Week B)."
-msgstr "'week_offset' debe ser 0 (Semana A) o 1 (Semana B)."
+msgid "`anchor_date` is required for a week-based rotation."
+msgstr "Se requiere `anchor_date` para una rotación semanal."
 
 #: planner/serializers/coursescheduleserializer.py
-#, python-format
-msgid "'cycle_length' must be between 2 and %(max)s."
-msgstr "'cycle_length' debe estar entre 2 y %(max)s."
-
-#: planner/serializers/coursescheduleserializer.py
-msgid "'anchor_date' is required for a cycle schedule."
-msgstr "Se requiere 'anchor_date' para un horario cíclico."
-
-#: planner/serializers/coursescheduleserializer.py
-msgid "'cycle_slots' must be a non-empty list for a cycle schedule."
-msgstr "'cycle_slots' debe ser una lista no vacía en un horario cíclico."
+msgid "`week_offset` must be 0 (Week A) or 1 (Week B)."
+msgstr "`week_offset` debe ser 0 (Semana A) o 1 (Semana B)."
 
 #: planner/serializers/coursescheduleserializer.py
 #, python-format
-msgid "Each cycle slot's 'indices' must be a non-empty list of integers in [1, %(cycle_length)s]."
-msgstr "Los 'indices' de cada franja del ciclo deben ser una lista no vacía de enteros en [1, %(cycle_length)s]."
+msgid "`cycle_length` must be between %(min)s and %(max)s."
+msgstr "`cycle_length` debe estar entre %(min)s y %(max)s."
+
+#: planner/serializers/coursescheduleserializer.py
+msgid "`anchor_date` is required for a cycle schedule."
+msgstr "Se requiere `anchor_date` para un horario cíclico."
+
+#: planner/serializers/coursescheduleserializer.py
+msgid "`cycle_slots` must be a non-empty list for a cycle schedule."
+msgstr "`cycle_slots` debe ser una lista no vacía para un horario cíclico."
+
+#: planner/serializers/coursescheduleserializer.py
+#, python-format
+msgid "Each cycle slot's `indices` must be a non-empty list of integers in [1, %(cycle_length)s]."
+msgstr "Los `indices` de cada franja del ciclo deben ser una lista no vacía de enteros en [1, %(cycle_length)s]."
 
 #: planner/serializers/coursescheduleserializer.py
 msgid "A cycle-day index cannot appear in more than one slot."
 msgstr "Un índice de día del ciclo no puede aparecer en más de una franja."
 
 #: planner/serializers/coursescheduleserializer.py
-msgid "Each cycle slot needs 'start_time' and 'end_time' as 'HH:MM:SS'."
-msgstr "Cada franja del ciclo necesita 'start_time' y 'end_time' en formato 'HH:MM:SS'."
+msgid "Each cycle slot needs `start_time` and `end_time` as `HH:MM:SS`."
+msgstr "Cada franja del ciclo necesita `start_time` y `end_time` en formato `HH:MM:SS`."
 
 #: planner/serializers/coursescheduleserializer.py
-msgid "A cycle slot's 'start_time' must be before its 'end_time'."
-msgstr "El 'start_time' de una franja del ciclo debe ser anterior a su 'end_time'."
+msgid "A cycle slot's `start_time` must be before its `end_time`."
+msgstr "El `start_time` de una franja del ciclo debe ser anterior a su `end_time`."
 
 #: planner/serializers/coursescheduleserializer.py
 #, python-format
-msgid "The 'start_time' of '%(day)s' must be before 'end_time'"
-msgstr "El 'start_time' de '%(day)s' debe ser anterior al 'end_time'"
+msgid "The `start_time` of `%(day)s` must be before `end_time`."
+msgstr "El `start_time` de `%(day)s` debe ser anterior al `end_time`."
 
 #: planner/serializers/coursescheduleserializer.py
 #, python-format
@@ -995,21 +1019,27 @@ msgstr "Un horario debe tener clases al menos un día."
 
 #: planner/serializers/courseserializer.py
 #, python-format
-msgid "Doesn't fit the group's grade scale: a class's preset can only award grades the group's scale does. Compatible presets: %(presets)s."
-msgstr "No se ajusta a la escala de calificaciones del grupo: el preajuste de una clase solo puede otorgar calificaciones que otorgue la escala del grupo. Preajustes compatibles: %(presets)s."
+msgid "This grade scale doesn't fit the group's grade scale. Compatible scales: %(presets)s."
+msgstr "Esta escala de calificaciones no se ajusta a la escala de calificaciones del grupo. Escalas compatibles: %(presets)s."
 
 #: planner/serializers/courseserializer.py
-msgid "Doesn't fit the group's grade scale: a class's preset can only award grades the group's scale does. The group has no grade scale."
-msgstr "No se ajusta a la escala de calificaciones del grupo: el preajuste de una clase solo puede otorgar calificaciones que otorgue la escala del grupo. El grupo no tiene escala de calificaciones."
+msgid "This grade scale doesn't fit the group's grade scale."
+msgstr "Esta escala de calificaciones no se ajusta a la escala de calificaciones del grupo."
+
+#: planner/serializers/eventserializer.py
+#, python-format
+msgid "An event can repeat at most %(count)s time."
+msgid_plural "An event can repeat at most %(count)s times."
+msgstr[0] "Un evento puede repetirse como máximo %(count)s vez."
+msgstr[1] "Un evento puede repetirse como máximo %(count)s veces."
 
 #: planner/serializers/homeworkserializer.py
-msgid "A repeating Homework isn't completed or graded itself; complete or grade an occurrence with `scope=this`."
-msgstr "Una tarea recurrente no se completa ni se califica en sí misma; completa o califica una repetición con `scope=this`."
+msgid "A repeating assignment can't be complete or graded. Complete or grade one of its occurrences instead."
+msgstr "Una tarea recurrente no puede estar completada ni calificada. Completa o califica una de sus repeticiones."
 
-# 'category' is an API field name; keep it in English.
 #: planner/serializers/homeworkserializer.py
-msgid "The 'category' must belong to the same class."
-msgstr "La 'category' debe pertenecer a la misma clase."
+msgid "This category isn't in the assignment's class."
+msgstr "Esta categoría no pertenece a la clase de la tarea."
 
 #: planner/serializers/noteserializer.py
 #, python-format
@@ -1077,12 +1107,12 @@ msgid "This repeating event already has the same reminder."
 msgstr "Este evento recurrente ya tiene el mismo recordatorio."
 
 #: planner/services/neededgradeservice.py
-msgid "One of 'desired_grade' or 'desired_gpa' must be given."
-msgstr "Se debe indicar 'desired_grade' o 'desired_gpa'."
+msgid "One of `desired_grade` or `desired_gpa` must be given."
+msgstr "Se debe indicar `desired_grade` o `desired_gpa`."
 
 #: planner/services/neededgradeservice.py
-msgid "Only one of 'desired_grade' or 'desired_gpa' may be given."
-msgstr "Solo se puede indicar 'desired_grade' o 'desired_gpa', no ambos."
+msgid "Only one of `desired_grade` or `desired_gpa` may be given."
+msgstr "Solo se puede indicar `desired_grade` o `desired_gpa`, no ambos."
 
 #: planner/services/neededgradeservice.py
 msgid "Enter a valid grade between 0 and 100."
@@ -1109,15 +1139,15 @@ msgid "Add credits to this class to plan for a GPA."
 msgstr "Agrega créditos a esta clase para planificar un promedio."
 
 #: planner/services/recurrenceservice.py
-msgid "It has no dates by the class's last day."
-msgstr "No tiene fechas antes del último día de la clase."
+msgid "This assignment is after its class ends, so it can't repeat."
+msgstr "Esta tarea es posterior al fin de su clase, por lo que no puede repetirse."
 
 #: planner/services/recurrenceservice.py
 #, python-format
-msgid "It repeats more than %(count)s time."
-msgid_plural "It repeats more than %(count)s times."
-msgstr[0] "Se repite más de %(count)s vez."
-msgstr[1] "Se repite más de %(count)s veces."
+msgid "An assignment can repeat at most %(count)s time."
+msgid_plural "An assignment can repeat at most %(count)s times."
+msgstr[0] "Una tarea puede repetirse como máximo %(count)s vez."
+msgstr[1] "Una tarea puede repetirse como máximo %(count)s veces."
 
 # Push reminder title: the assignment, its class, then the time until it's due.
 #: planner/services/reminderservice.py
@@ -1275,8 +1305,8 @@ msgid "The 'Uncategorized' category cannot be deleted"
 msgstr "La categoría 'Sin categoría' no se puede eliminar"
 
 #: planner/views/apis/graderesourceviews.py
-msgid "'course', 'target', 'desired_grade', and 'desired_gpa' must be given as numbers"
-msgstr "'course', 'target', 'desired_grade' y 'desired_gpa' deben indicarse como números"
+msgid "`course`, `target`, `desired_grade`, and `desired_gpa` must be given as numbers."
+msgstr "Los parámetros `course`, `target`, `desired_grade` y `desired_gpa` deben indicarse como números."
 
 #: planner/views/base.py
 #, python-format
@@ -1287,12 +1317,11 @@ msgstr "`scope` debe ser `%(this)s` o `%(all)s`."
 msgid "`occurrence_start` is required with this `scope`."
 msgstr "`occurrence_start` es obligatorio con este `scope`."
 
-# 'from' and 'to' are API query parameters; keep them in English.
+# `from` and `to` are API query parameters; keep them in English.
 #: planner/views/base.py
-msgid "Both 'from' and 'to' must be provided together."
-msgstr "'from' y 'to' deben indicarse juntos."
+msgid "Both `from` and `to` must be provided together."
+msgstr "Tanto `from` como `to` deben proporcionarse juntos."
 
 #: planner/views/base.py
 msgid "Change `recurrence_rule` or `exception_dates` with `scope=all`."
 msgstr "Para cambiar `recurrence_rule` o `exception_dates`, usa `scope=all`."
-

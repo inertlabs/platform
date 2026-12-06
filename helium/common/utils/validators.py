@@ -35,7 +35,7 @@ def validate_fraction(value):
     """
     split = value.split('/')
     if len(split) != 2:
-        raise ValidationError(gettext("Enter a valid fraction of the format 'x/y'."),
+        raise ValidationError(gettext('Enter a valid fraction of the format `x/y`.'),
                               code=errorcodes.FRACTION_FORMAT_INVALID)
 
     try:
@@ -53,7 +53,7 @@ def validate_fraction(value):
         raise ValidationError(gettext('The denominator must be greater than zero.'),
                               code=errorcodes.FRACTION_DENOMINATOR_NOT_POSITIVE)
 
-    if abs(n / d * 100) > 999:
+    if abs(n / d * 100) > enums.MAX_GRADE_PERCENT:
         raise ValidationError(gettext('The grade does not appear to be valid.'), code=errorcodes.GRADE_OUT_OF_RANGE)
 
     return f'{commonutils.remove_exponent(n.normalize())}/{commonutils.remove_exponent(d.normalize())}'
@@ -73,18 +73,18 @@ def validate_grade_scale(grade_scale):
                 'min': _MIN_GRADE_SCALE_BANDS, 'max': _MAX_GRADE_SCALE_BANDS},
             code=errorcodes.GRADE_SCALE_BAND_COUNT)
     if grade_scale[0]['min_grade'] != 0:
-        raise ValidationError(gettext("The first band's 'min_grade' must be 0."),
+        raise ValidationError(gettext("The first band's `min_grade` must be 0."),
                               code=errorcodes.GRADE_SCALE_FIRST_BAND_NOT_ZERO)
 
     min_grades = [band['min_grade'] for band in grade_scale]
     if any(lower >= upper for lower, upper in zip(min_grades, min_grades[1:])):
-        raise ValidationError(gettext("Each band's 'min_grade' must be greater than the band before it."),
+        raise ValidationError(gettext("Each band's `min_grade` must be greater than the band before it."),
                               code=errorcodes.GRADE_SCALE_BANDS_NOT_ASCENDING)
 
     grade_points = [band['grade_point'] for band in grade_scale]
     steps = list(zip(grade_points, grade_points[1:]))
     if not (all(lower <= upper for lower, upper in steps) or all(lower >= upper for lower, upper in steps)):
-        raise ValidationError(gettext("The bands' 'grade_point' values must only rise or only fall."),
+        raise ValidationError(gettext("The bands' `grade_point` values must only rise or only fall."),
                               code=errorcodes.GRADE_SCALE_POINTS_NOT_MONOTONIC)
 
 
@@ -368,12 +368,12 @@ def validate_recurrence_rule(value):
     try:
         rrulestr(value, dtstart=_validation_dtstart_for(parts))
     except (ValueError, TypeError) as ex:
-        raise ValidationError(gettext('Invalid RRULE: %(error)s') % {'error': ex},
+        raise ValidationError(gettext("This repeat rule isn't valid (%(error)s).") % {'error': ex},
                               code=errorcodes.RECURRENCE_RULE_INVALID)
 
     if not occurs_within_horizon(value, _RRULE_VALIDATION_DTSTART):
-        raise ValidationError(ngettext('Invalid RRULE: it has no dates within %(years)s year.',
-                                       'Invalid RRULE: it has no dates within %(years)s years.',
+        raise ValidationError(ngettext('This repeat rule has no dates in the next %(years)s year.',
+                                       'This repeat rule has no dates in the next %(years)s years.',
                                        enums.RECURRENCE_HORIZON_YEARS) % {'years': enums.RECURRENCE_HORIZON_YEARS},
                               code=errorcodes.RECURRENCE_RULE_OUTSIDE_HORIZON)
 
@@ -424,7 +424,7 @@ def validate_and_normalize_date_csv(value, start_date=None, end_date=None,
         try:
             date = datetime.datetime.strptime(token, '%Y%m%d').date()
         except ValueError:
-            raise ValidationError(gettext('Invalid date format: %(token)s') % {'token': token},
+            raise ValidationError(gettext('Invalid date format: %(token)s.') % {'token': token},
                                   code=errorcodes.EXCEPTION_DATE_FORMAT_INVALID)
         if start_date and end_date and not (start_date <= date <= end_date):
             raise ValidationError(out_of_range_message, code=errorcodes.EXCEPTION_DATE_OUT_OF_RANGE)

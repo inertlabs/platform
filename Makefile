@@ -84,7 +84,7 @@ sync-shared-constants: install-dev
 	@( \
 		set -e; \
 		source $(PLATFORM_VENV)/bin/activate; \
-		python bin/sync-shared-constants.py; \
+		ENVIRONMENT=local python bin/sync-shared-constants.py; \
 	)
 
 refresh-timezones: install-dev
@@ -122,6 +122,10 @@ check: install-dev
 			[ "$$translation" = "$$catalog" ] && continue; \
 			stats="$$(msgfmt --check --statistics -o /dev/null "$$translation" 2>&1)" || \
 				{ echo "$$stats"; echo "$$translation has format errors"; exit 1; }; \
+			stale="$$(msgcmp --use-untranslated "$$catalog" "$$translation" 2>&1)" || \
+				{ echo "$$stale"; echo "$$translation has messages $$catalog no longer has"; exit 1; }; \
+			missing="$$(msgcmp --use-untranslated "$$translation" "$$catalog" 2>&1)" || \
+				{ echo "$$missing"; echo "$$translation is missing messages $$catalog has"; exit 1; }; \
 			echo "$$translation: $$stats"; \
 			case "$$stats" in *untranslated*|*fuzzy*) \
 				echo "$$translation has untranslated or fuzzy messages"; exit 1;; esac; \

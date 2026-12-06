@@ -171,9 +171,9 @@ class EventsApiDetailView(RepeatingItemDetailMixin, PreconditionMixin, HeliumAPI
     )
     def patch(self, request, *args, **kwargs):
         """
-        Update only the given attributes of the given Helium Event instance. With `occurrence_start`, `start` / `end`
-        are that occurrence's new times, and the whole series moves with it. With `scope=this`, the response is the
-        new Event.
+        Update only the given attributes of the given Helium Event instance. With `scope=all` and `occurrence_start`,
+        `start` / `end` are that occurrence's new times, and the whole series moves with it. With `scope=this`, only
+        that occurrence changes, and the response is the new Event.
         """
         return self.update_in_scope(request, EventExtendedSerializer)
 

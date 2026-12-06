@@ -44,7 +44,7 @@ def validate_start_before_end(attrs, instance):
         end = instance.end
 
     if start and end and start > end:
-        raise serializers.ValidationError(gettext("The 'start' must be before the 'end'"),
+        raise serializers.ValidationError(gettext("The `start` must be before the `end`."),
                                           code=errorcodes.START_AFTER_END)
 
     return start
@@ -68,7 +68,7 @@ def validate_date_range_and_exceptions(attrs, instance, out_of_range_message):
         end_date = instance.end_date
 
     if start_date and end_date and start_date > end_date:
-        raise serializers.ValidationError(gettext("The 'start_date' must be before the 'end_date'"),
+        raise serializers.ValidationError(gettext("The `start_date` must be before the `end_date`."),
                                           code=errorcodes.START_DATE_AFTER_END_DATE)
 
     if 'exceptions' in attrs or 'start_date' in attrs or 'end_date' in attrs:
