@@ -190,7 +190,7 @@ EXTERNAL_CALENDAR_CONSECUTIVE_FAILURE_THRESHOLD = 10
 FEED_ICS_MAX_AGE_SECONDS = 60 * 15
 
 # Bump when a change alters what Feeds contain, so calendar apps download them again
-FEEDS_VERSION = 1
+FEEDS_VERSION = 2
 
 # How long each day's set of fetched Feeds is kept for usage metrics (about six months)
 FEED_FETCH_SET_TTL_SECONDS = 86400 * 181

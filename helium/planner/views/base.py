@@ -1,8 +1,10 @@
 import logging
+import re
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from dateutil import parser
+from django import forms
 from django.db import transaction
 from django.db.models import Q
 from django.utils.translation import gettext
@@ -19,6 +21,8 @@ from helium.common.views.base import HeliumAPIView
 from helium.planner.services import recurrenceservice
 
 logger = logging.getLogger(__name__)
+
+_UNENCODED_PLUS_OFFSET = re.compile(r'(\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?) (\d{2}:?\d{2})$')
 
 
 CALENDAR_DATE_RANGE_PARAMETERS = [
@@ -106,9 +110,16 @@ def _parse_date_param_to_utc(date_str, user_tz_name):
 
     When the input is a date-only string (e.g., "2026-02-02"), it's interpreted
     as midnight in the user's timezone, not the server's timezone. This ensures
-    consistent filtering regardless of where the server runs.
+    consistent filtering regardless of where the server runs. A space before a
+    trailing offset is a ``+`` the caller didn't URL-encode.
+
+    :raises ValidationError: if ``date_str`` is not a date or datetime
     """
-    dt = parser.parse(date_str)
+    try:
+        dt = parser.parse(_UNENCODED_PLUS_OFFSET.sub(r'\1+\2', date_str))
+    except (ValueError, OverflowError):
+        raise ValidationError(detail=forms.DateTimeField.default_error_messages['invalid'],
+                              code=errorcodes.FROM_TO_INVALID)
     if dt.tzinfo is None:
         # Naive datetime - interpret in user's timezone
         dt = dt.replace(tzinfo=ZoneInfo(user_tz_name))

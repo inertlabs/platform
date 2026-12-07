@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from django.test import TestCase
 
 from helium.auth.tests.helpers import userhelper
+from helium.common.utils import datetimeutils
 from helium.planner.models import Event
 from helium.planner.services import recurrenceservice, reminderservice
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, eventhelper, reminderhelper
@@ -25,6 +26,27 @@ class TestCaseRecurrenceService(TestCase):
 
                 # THEN
                 self.assertEqual(bounded, rule)
+
+    def test_bound_to_course_ends_on_the_class_last_local_day(self):
+        cases = (('America/Los_Angeles', datetime.time(23, 30)), ('Asia/Tokyo', datetime.time(0, 30)))
+        for index, (zone, local_time) in enumerate(cases):
+            with self.subTest(zone=zone):
+                # GIVEN
+                tz = ZoneInfo(zone)
+                user = userhelper.given_a_user_exists(username=f'user{index}', email=f'user{index}@test.com',
+                                                      time_zone=zone)
+                course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user),
+                                                          end_date=datetime.date(2026, 3, 13))
+                start = datetime.datetime.combine(datetime.date(2026, 3, 9), local_time, tzinfo=tz)
+
+                # WHEN
+                bounded = recurrenceservice.bound_to_course('FREQ=DAILY', start, start + datetime.timedelta(hours=1),
+                                                            False, course)
+
+                # THEN
+                self.assertEqual([s.astimezone(tz).date().day for s, _ in datetimeutils.expand_recurrence(
+                    bounded, start, start + datetime.timedelta(hours=1), tz)], [9, 10, 11, 12, 13],
+                    'the last occurrence is the one on Mar 13, the class\'s last day, in the user\'s zone')
 
 
 class TestCaseRecurrenceServiceOccurrenceReminders(TestCase):

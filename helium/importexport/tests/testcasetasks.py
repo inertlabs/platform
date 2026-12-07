@@ -155,7 +155,8 @@ class TestCaseImportExportTasks(APITestCase):
         # THEN
         event.refresh_from_db()
         self.assertEqual(event.start, datetime.datetime(2026, 3, 9, 16, 0, 0, tzinfo=datetime.timezone.utc))
-        self.assertEqual(event.recurrence_rule, 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20260330T170000Z')
+        self.assertEqual(event.recurrence_rule, 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20260330T160000Z',
+                         'the last occurrence keeps its 11:00 local time, an hour earlier in UTC after DST starts')
         self.assertEqual(event.exception_dates, ['2026-03-16T16:00:00Z'],
                          msg='the skipped occurrence keeps its 11 AM local slot across the DST change')
 
@@ -188,7 +189,8 @@ class TestCaseImportExportTasks(APITestCase):
         # THEN
         homework.refresh_from_db()
         self.assertEqual(homework.start, datetime.datetime(2026, 3, 9, 16, 0, 0, tzinfo=datetime.timezone.utc))
-        self.assertEqual(homework.recurrence_rule, 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20260330T170000Z')
+        self.assertEqual(homework.recurrence_rule, 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20260330T160000Z',
+                         'the last occurrence keeps its 11:00 local time, an hour earlier in UTC after DST starts')
         self.assertEqual(homework.exception_dates, ['2026-03-16T16:00:00Z'])
 
     def test_adjust_schedule_shifts_all_items_to_target_month(self):

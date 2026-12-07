@@ -57,7 +57,7 @@ def _get_most_recent_course_occurrence_start(reminder):
     return None
 
 
-def _shift_reminders(calendar_items, parent_field):
+def _shift_reminders(calendar_items, parent_field, user_tz):
     items_by_pk = {calendar_item.pk: calendar_item for calendar_item in calendar_items}
     one_time_reminders = []
     repeating_items = {}
@@ -66,8 +66,8 @@ def _shift_reminders(calendar_items, parent_field):
         if calendar_item.recurrence_rule:
             repeating_items[calendar_item.pk] = calendar_item
         else:
-            reminder.start_of_range = calendar_item.start - datetimeutils.offset_to_timedelta(reminder.offset,
-                                                                                              reminder.offset_type)
+            reminder.start_of_range = datetimeutils.subtract_offset(calendar_item.start, reminder.offset,
+                                                                    reminder.offset_type, user_tz)
             one_time_reminders.append(reminder)
 
     if one_time_reminders:
@@ -142,7 +142,7 @@ def shift_schedule_to_month(user, adjust_month, imported):
             if homework_to_update:
                 Homework.objects.bulk_update(homework_to_update,
                                              ['start', 'end', 'recurrence_rule', 'exception_dates'])
-                _shift_reminders(homework_to_update, 'homework')
+                _shift_reminders(homework_to_update, 'homework', user_tz)
 
             first_event_start = Event.objects.for_user(user.pk).filter(
                 pk__in=imported.event_remap.values()).first().start
@@ -175,7 +175,7 @@ def shift_schedule_to_month(user, adjust_month, imported):
 
             if events_to_update:
                 Event.objects.bulk_update(events_to_update, ['start', 'end', 'recurrence_rule', 'exception_dates'])
-                _shift_reminders(events_to_update, 'event')
+                _shift_reminders(events_to_update, 'event', user_tz)
 
             courses_to_update = []
             for course in (Course.objects.for_user(user.pk)
@@ -199,9 +199,9 @@ def shift_schedule_to_month(user, adjust_month, imported):
                              .iterator(chunk_size=2000)):
                 past_start = _get_most_recent_course_occurrence_start(reminder)
                 if past_start:
-                    offset_delta = datetimeutils.offset_to_timedelta(reminder.offset, reminder.offset_type)
                     Reminder.objects.filter(pk=reminder.pk).update(
-                        start_of_range=past_start - offset_delta)
+                        start_of_range=datetimeutils.subtract_offset(past_start, reminder.offset,
+                                                                     reminder.offset_type, user_tz))
 
                 reminderservice.create_next_repeating_reminder(reminder)
 

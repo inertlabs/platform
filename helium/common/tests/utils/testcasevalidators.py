@@ -1,4 +1,5 @@
 import datetime
+from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
@@ -444,8 +445,8 @@ class TestCaseShiftRecurrenceRule(TestCase):
 
     def test_until_moves_by_the_same_distance_in_each_format(self):
         # GIVEN
-        old_start = datetime.datetime(2026, 9, 7, 9, 0)
-        new_start = datetime.datetime(2026, 9, 9, 10, 30)
+        old_start = datetime.datetime(2026, 9, 7, 9, 0, tzinfo=datetime.timezone.utc)
+        new_start = datetime.datetime(2026, 9, 9, 10, 30, tzinfo=datetime.timezone.utc)
         for until, expected in (('20261201T235959Z', '20261204T012959Z'),
                                 ('20261201T235959', '20261204T012959'),
                                 ('20261201', '20261203')):
@@ -455,6 +456,24 @@ class TestCaseShiftRecurrenceRule(TestCase):
 
                 # THEN
                 self.assertEqual(shifted, f'FREQ=DAILY;UNTIL={expected}')
+
+    def test_utc_until_keeps_the_last_occurrence_when_the_series_moves_across_dst(self):
+        for time_zone, old_start, until, expected in (
+                ('America/Los_Angeles', datetime.datetime(2026, 10, 1, 10, 0), '20261029T170000Z',
+                 '20261105T180000Z'),
+                ('Europe/Amsterdam', datetime.datetime(2026, 10, 1, 10, 0), '20261022T080000Z',
+                 '20261029T090000Z')):
+            with self.subTest(time_zone=time_zone):
+                # GIVEN
+                old_start = old_start.replace(tzinfo=ZoneInfo(time_zone))
+                new_start = old_start + datetime.timedelta(days=7)
+
+                # WHEN
+                shifted = shift_recurrence_rule(f'FREQ=WEEKLY;BYDAY=TH;UNTIL={until}', old_start, new_start)
+
+                # THEN
+                self.assertEqual(shifted, f'FREQ=WEEKLY;BYDAY=TH;UNTIL={expected}',
+                                 'the last occurrence is still at 10:00 local, a UTC hour later after DST ends')
 
     def test_rrule_prefix_preserved(self):
         # GIVEN

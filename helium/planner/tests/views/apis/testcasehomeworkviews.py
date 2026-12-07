@@ -135,8 +135,8 @@ class TestCaseHomeworkViews(APITestCase):
             'title': 'some title',
             'all_day': True,
             'show_end_time': False,
-            'start': '2014-05-08T12:00:00Z',
-            'end': '2014-05-08T14:00:00Z',
+            'start': '2014-05-08T00:00:00Z',
+            'end': '2014-05-09T00:00:00Z',
             'priority': 12,
             'current_grade': '25/30',
             'completed': False,
@@ -155,6 +155,32 @@ class TestCaseHomeworkViews(APITestCase):
         homework = Homework.objects.get(pk=response.data['id'])
         homeworkhelper.verify_homework_matches_data(self, homework, data)
         homeworkhelper.verify_homework_matches_data(self, homework, response.data)
+
+    def test_create_all_day_homework_snaps_its_bounds_to_local_midnight(self):
+        for zone_name, start, end in (
+                ('Europe/Amsterdam', '2026-03-09T23:00:00Z', '2026-03-10T23:00:00Z'),
+                ('America/Los_Angeles', '2026-03-10T07:00:00Z', '2026-03-11T07:00:00Z')):
+            with self.subTest(zone=zone_name):
+                # GIVEN
+                user = userhelper.given_a_user_exists_and_is_authenticated(
+                    self.client, username=zone_name, email=f'{zone_name.replace("/", "")}@test.com',
+                    time_zone=zone_name)
+                course_group, course, category = coursehelper.given_course_with_category_exists(user)
+
+                # WHEN
+                response = self.client.post(reverse('planner_coursegroups_courses_homework_list',
+                                                    kwargs={'course_group': course_group.pk, 'course': course.pk}),
+                                            json.dumps({'title': 'some title', 'all_day': True, 'show_end_time': False,
+                                                        'start': '2026-03-10T15:37:00Z',
+                                                        'end': '2026-03-11T15:37:00Z', 'priority': 50,
+                                                        'current_grade': '-1/100', 'category': category.pk,
+                                                        'course': course.pk}),
+                                            content_type='application/json')
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+                self.assertEqual((response.data['start'], response.data['end']), (start, end),
+                                 'midnight starting Mar 10 and Mar 11 in the account zone')
 
     def test_create_homework_with_resources_of_another_user_fails(self):
         # GIVEN
@@ -425,8 +451,8 @@ class TestCaseHomeworkViews(APITestCase):
             'title': 'some title',
             'all_day': True,
             'show_end_time': False,
-            'start': '2016-05-08T12:00:00Z',
-            'end': '2016-05-08T14:00:00Z',
+            'start': '2016-05-08T00:00:00Z',
+            'end': '2016-05-09T00:00:00Z',
             'priority': 12,
             'current_grade': '33/40',
             'completed': True,

@@ -30,14 +30,15 @@ _OCCURRENCE_FIELDS = {
 
 def prepare_write(validated_data, user, instance=None):
     """
-    Ready the recurrence in an Event or Homework write: a given rule is normalized against the item's start, a
-    moved start moves an unchanged rule and its exceptions with it, and clearing the rule collapses its reminder
-    series.
+    Ready an Event or Homework write: an all-day item's start and end move to local midnight, a given rule is
+    normalized against the item's start, a moved start moves an unchanged rule and its exceptions with it, and
+    clearing the rule collapses its reminder series.
 
     :param validated_data: The serializer's validated data, updated in place.
     :param user: The item's owner.
     :param instance: The item being updated, or None on create.
     """
+    _snap_all_day_bounds(validated_data, user, instance)
     start = validated_data.get('start', instance.start if instance else None)
     if 'recurrence_rule' in validated_data:
         validated_data['recurrence_rule'] = normalize_recurrence_rule_for_user(
@@ -266,3 +267,12 @@ def _exclude(source, occurrence_start):
     source.save(update_fields=['exception_dates', 'updated_at'])
     for reminder in source.reminders.active():
         reminder.save()
+
+
+def _snap_all_day_bounds(validated_data, user, instance):
+    if not validated_data.get('all_day', instance.all_day if instance else False):
+        return
+    start = validated_data.get('start', instance.start if instance else None)
+    end = validated_data.get('end', instance.end if instance else None)
+    validated_data['start'], validated_data['end'] = datetimeutils.all_day_bounds(start, end,
+                                                                                  ZoneInfo(user.settings.time_zone))

@@ -78,14 +78,14 @@ class TestCaseExternalCalendarResourceViews(APITestCase):
         self.assertEqual(response.data[1]['comments'], 'all day event test')
         self.assertEqual(response.data[1]['user'], user.pk)
         self.assertEqual(response.data[1]['calendar_item_type'], enums.EXTERNAL)
-        self.assertEqual(response.data[2]['title'], 'EOD Event')
+        self.assertEqual(response.data[2]['title'], 'No End Event')
         self.assertEqual(response.data[2]['all_day'], False)
         self.assertEqual(response.data[2]['show_end_time'], True)
         self.assertEqual(response.data[2]['start'], '2020-03-28T14:00:00Z')
-        self.assertEqual(response.data[2]['end'], '2020-03-29T06:59:59.999999Z')
+        self.assertEqual(response.data[2]['end'], '2020-03-28T14:00:00Z')
         self.assertEqual(response.data[2]['priority'], 50)
         self.assertEqual(response.data[2]['url'], None)
-        self.assertEqual(response.data[2]['comments'], 'end date assumed to be EOD')
+        self.assertEqual(response.data[2]['comments'], 'end date assumed to be the start')
         self.assertEqual(response.data[2]['user'], user.pk)
         self.assertEqual(response.data[2]['calendar_item_type'], enums.EXTERNAL)
         self.assertEqual(response.data[3]['title'], 'Duration Event')
@@ -297,7 +297,7 @@ class TestCaseExternalCalendarResourceViews(APITestCase):
         # WHEN
         response = self.client.get(
             reverse('feed_resource_externalcalendars_events', kwargs={'pk': external_calendar.pk}) +
-            '?from=2020-03-28T18:00:00Z&to=2020-03-28T19:00:00Z')
+            '?from=2020-03-28T15:00:00Z&to=2020-03-28T15:30:00Z')
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)

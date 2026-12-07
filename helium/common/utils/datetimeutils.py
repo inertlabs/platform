@@ -54,6 +54,41 @@ def shift_datetime_to_date(instant, target_date, target_tz, all_day=False, sourc
     return local_time_as_utc(target_date, instant.astimezone(source_tz or target_tz).time(), target_tz)
 
 
+def all_day_bounds(start, end, tz):
+    """
+    Return ``start`` and ``end`` moved to midnight starting their dates in ``tz``, as an all-day item stores them,
+    with ``end`` at least the midnight after ``start``.
+
+    :param start: An aware datetime.
+    :param end: An aware datetime.
+    :param tz: The user's time zone.
+    :return: The aware UTC ``(start, end)``.
+    """
+    start_date = start.astimezone(tz).date()
+    end_date = max(end.astimezone(tz).date(), start_date + datetime.timedelta(days=1))
+    return local_midnight_as_utc(start_date, tz), local_midnight_as_utc(end_date, tz)
+
+
+def recurrence_rule_with_date_until(value, tz):
+    """
+    Return a rule with its UTC ``UNTIL`` rewritten as the date it falls on in ``tz``, the form RFC 5545 requires
+    for a series of dates (an all-day item). A date-only or floating ``UNTIL`` and a rule without one are returned
+    unchanged.
+
+    :param value: An RRULE string.
+    :param tz: A `tzinfo` (e.g. `ZoneInfo`) the date is read in.
+    :return: The RRULE string.
+    """
+    prefix, parts = parse_recurrence_rule(value)
+    try:
+        until = datetime.datetime.strptime(parts.get('UNTIL', ''), '%Y%m%dT%H%M%SZ')
+    except ValueError:
+        return value
+
+    parts['UNTIL'] = until.replace(tzinfo=datetime.timezone.utc).astimezone(tz).strftime('%Y%m%d')
+    return join_recurrence_rule(prefix, parts)
+
+
 def reanchor_recurrence_rule(value, source_tz, target_tz):
     """
     Keep a rule's UTC ``UNTIL`` on its date and wall clock from ``source_tz`` in ``target_tz`` (see
@@ -77,15 +112,42 @@ def reanchor_recurrence_rule(value, source_tz, target_tz):
     return join_recurrence_rule(prefix, parts)
 
 
-def offset_to_timedelta(offset, offset_type):
+def subtract_offset(value, offset, offset_type, tz):
     """
-    Convert a reminder offset into the `timedelta` it spans.
+    Return the time a reminder ``offset`` before ``value`` fires.
 
+    Minutes and hours are elapsed time. Days and weeks are calendar days in ``tz``, so the reminder keeps
+    ``value``'s local time across a DST change; a local time the change skips resolves forward.
+
+    :param value: An aware datetime, e.g. an occurrence start.
     :param offset: The offset amount.
     :param offset_type: A `REMINDER_OFFSET_TYPE_CHOICES` value (minutes, hours, days or weeks).
-    :return: The offset as a `timedelta`.
+    :param tz: The user's time zone.
+    :return: The aware datetime ``offset`` before ``value``.
     """
-    return datetime.timedelta(**{enums.REMINDER_OFFSET_TYPE_CHOICES[offset_type][1]: int(offset)})
+    return _apply_offset(value, -int(offset), offset_type, tz)
+
+
+def add_offset(value, offset, offset_type, tz):
+    """
+    Return the occurrence start a reminder firing at ``value`` was ``offset`` before (see ``subtract_offset``).
+
+    :param value: An aware datetime, e.g. a reminder's ``start_of_range``.
+    :param offset: The offset amount.
+    :param offset_type: A `REMINDER_OFFSET_TYPE_CHOICES` value (minutes, hours, days or weeks).
+    :param tz: The user's time zone.
+    :return: The aware datetime ``offset`` after ``value``.
+    """
+    return _apply_offset(value, int(offset), offset_type, tz)
+
+
+def _apply_offset(value, amount, offset_type, tz):
+    unit = enums.REMINDER_OFFSET_TYPE_CHOICES[offset_type][1]
+    delta = datetime.timedelta(**{unit: amount})
+    if unit not in ('days', 'weeks'):
+        return value + delta
+    local = value.astimezone(tz).replace(tzinfo=None) + delta
+    return local.replace(tzinfo=tz).astimezone(datetime.timezone.utc)
 
 
 def event_in_range(event, _from, to, tz=None):
@@ -209,6 +271,24 @@ def shifted_series_bounds(series_start, occurrence_start, new_start, new_end, tz
     else:
         start = local_time_as_utc(series_date, new_local.time(), tz)
     return start, occurrence_end(new_start, new_end, start, tz, all_day)
+
+
+def rebase_all_day_exception_dates(exception_dates, source_tz, target_tz):
+    """
+    Move an all-day series' exception dates to local midnight in ``target_tz``, each keeping the date it fell on in
+    ``source_tz``.
+
+    :param exception_dates: ISO-8601 datetimes (iCalendar EXDATE), or None.
+    :param source_tz: A `tzinfo` (e.g. `ZoneInfo`) the dates are read in.
+    :param target_tz: A `tzinfo` (e.g. `ZoneInfo`) the dates are kept in.
+    :return: The rebased dates as ``Z``-suffixed ISO-8601 strings, or None when given none.
+    """
+    if not exception_dates:
+        return exception_dates
+
+    return [as_utc_iso(local_midnight_as_utc(datetime.datetime.fromisoformat(iso).astimezone(source_tz).date(),
+                                             target_tz))
+            for iso in exception_dates]
 
 
 def shift_exception_dates(exception_dates, old_start, new_start, tz):

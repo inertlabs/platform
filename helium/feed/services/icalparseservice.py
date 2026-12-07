@@ -169,8 +169,10 @@ def parse_events(calendar, default_time_zone):
             dt_end = component.get("DTEND").dt
         elif component.get("DURATION") is not None:
             dt_end = dt_start + component.get("DURATION").dt
+        elif isinstance(dt_start, datetime.datetime):
+            dt_end = dt_start
         else:
-            dt_end = datetime.datetime.combine(dt_start, datetime.time.max)
+            dt_end = dt_start + datetime.timedelta(days=1)
 
         all_day = not isinstance(dt_start, datetime.datetime)
         show_end_time = isinstance(dt_start, datetime.datetime)
