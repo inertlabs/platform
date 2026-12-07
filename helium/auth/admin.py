@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django import forms
+from django.apps import apps
 from django.conf import settings
 from django.contrib import admin as django_admin
 from django.contrib import messages
@@ -17,13 +18,11 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from knox.models import AuthToken
-from oauth2_provider.admin import access_token_admin_class, application_admin_class, grant_admin_class, \
-    refresh_token_admin_class
+from oauth2_provider.admin import access_token_admin_class, access_token_model, application_admin_class, \
+    application_model, grant_admin_class, grant_model, refresh_token_admin_class, refresh_token_model
 from rest_framework_simplejwt.token_blacklist.admin import OutstandingTokenAdmin, BlacklistedTokenAdmin
 
 from helium.auth.models import UserSettings
-from helium.auth.models.oauthproxy import OAuthAccessTokenProxy, OAuthApplicationProxy, OAuthGrantProxy, \
-    OAuthRefreshTokenProxy
 from helium.auth.models.tokenproxy import BlacklistedTokenProxy, OutstandingTokenProxy
 from helium.auth.models.userclientactivity import UserClientActivity
 from helium.auth.models.useroauthprovider import UserOAuthProvider
@@ -115,7 +114,7 @@ class AdminUserPasswordChangeForm(AdminPasswordChangeForm):
 
 
 class OAuthProviderFilter(SimpleListFilter):
-    title = 'OAuth provider'
+    title = 'sign-in provider'
     parameter_name = 'oauth_provider'
 
     def lookups(self, request, model_admin):
@@ -710,7 +709,8 @@ admin_site.register(UserOAuthProvider, UserOAuthProviderAdmin)
 admin_site.register(UserClientActivity, UserClientActivityAdmin)
 admin_site.register(OutstandingTokenProxy, HeliumOutstandingTokenAdmin)
 admin_site.register(BlacklistedTokenProxy, HeliumBlacklistedTokenAdmin)
-admin_site.register_proxy(OAuthApplicationProxy, application_admin_class)
-admin_site.register_proxy(OAuthAccessTokenProxy, access_token_admin_class)
-admin_site.register_proxy(OAuthRefreshTokenProxy, refresh_token_admin_class)
-admin_site.register_proxy(OAuthGrantProxy, grant_admin_class)
+admin_site.register(application_model, application_admin_class)
+admin_site.register(access_token_model, access_token_admin_class)
+admin_site.register(refresh_token_model, refresh_token_admin_class)
+admin_site.register(grant_model, grant_admin_class)
+apps.get_app_config('oauth2_provider').verbose_name = 'OAuth'
