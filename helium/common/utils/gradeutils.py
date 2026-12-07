@@ -41,18 +41,32 @@ def preset_for(grade_scale):
 
 def is_compatible_preset(template: int, grade_scale: List[dict]) -> bool:
     """
-    Whether a class in a group with `grade_scale` can use the `template` preset: every grade the preset awards (its
-    grade point and label) is one the group's scale awards too, so the class grades on the group's scale with its own
-    cutoffs, and the group's GPA stays on one scale.
+    Whether a class in a group with `grade_scale` can use the `template` preset.
 
     :param template: A `GRADE_SCALE_TEMPLATES` id.
     :param grade_scale: The group's bands, or empty for no grade scale.
     :return: True if the class can use the preset.
     """
-    if not grade_scale or template not in enums.GRADE_SCALE_TEMPLATES or template == enums.GRADE_SCALE_NONE:
+    if template not in enums.GRADE_SCALE_TEMPLATES or template == enums.GRADE_SCALE_NONE:
         return False
 
-    return _grades_awarded(enums.GRADE_SCALE_TEMPLATES[template]['scale']) <= _grades_awarded(grade_scale)
+    return is_compatible_grade_scale(enums.GRADE_SCALE_TEMPLATES[template]['scale'], grade_scale)
+
+
+def is_compatible_grade_scale(course_grade_scale: List[dict], grade_scale: List[dict]) -> bool:
+    """
+    Whether a class in a group with `grade_scale` can grade on `course_grade_scale`: every grade it awards (its grade
+    point and label) is one the group's scale awards too, so the class grades on the group's scale with its own
+    cutoffs, and the group's GPA stays on one scale.
+
+    :param course_grade_scale: The class's own bands.
+    :param grade_scale: The group's bands, or empty for no grade scale.
+    :return: True if the class can use the bands.
+    """
+    if not course_grade_scale or not grade_scale:
+        return False
+
+    return _grades_awarded(course_grade_scale) <= _grades_awarded(grade_scale)
 
 
 def compatible_presets(grade_scale: List[dict]) -> List[int]:
@@ -63,16 +77,16 @@ def compatible_presets(grade_scale: List[dict]) -> List[int]:
     return [template for template in enums.GRADE_SCALE_TEMPLATES if is_compatible_preset(template, grade_scale)]
 
 
-def effective_grade_scale(template: Optional[int], group_grade_scale: List[dict]) -> List[dict]:
+def effective_grade_scale(course_grade_scale: Optional[List[dict]], group_grade_scale: List[dict]) -> List[dict]:
     """
-    :param template: The class's `grade_scale_template`, or None to use the group's scale.
+    :param course_grade_scale: The class's own bands, or None to use the group's scale.
     :param group_grade_scale: The group's bands, or empty for no grade scale.
     :return: The bands that turn the class's grade into its grade point.
     """
-    if template is None or not group_grade_scale:
+    if course_grade_scale is None or not group_grade_scale:
         return group_grade_scale
 
-    return preset_grade_scale(template)
+    return course_grade_scale
 
 
 def format_grade_percent(grade: str, number_format: int) -> str:

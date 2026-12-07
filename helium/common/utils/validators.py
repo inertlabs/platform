@@ -178,12 +178,18 @@ def _split_ordinal_byday(parts):
         parts['BYSETPOS'] = str(int(ordinal.group(1)))
 
 
-def _shift_until(until, delta):
+def _shift_until(until, old_local_start, new_local_start):
+    delta = new_local_start.replace(tzinfo=None) - old_local_start.replace(tzinfo=None)
+    time_zone = new_local_start.tzinfo
     for pattern in ('%Y%m%dT%H%M%SZ', '%Y%m%dT%H%M%S', '%Y%m%d'):
         try:
             parsed = datetime.datetime.strptime(until, pattern)
         except ValueError:
             continue
+        if pattern.endswith('Z'):
+            local = parsed.replace(tzinfo=datetime.timezone.utc).astimezone(time_zone).replace(tzinfo=None)
+            shifted = (local + delta).replace(tzinfo=time_zone).astimezone(datetime.timezone.utc)
+            return shifted.strftime(pattern)
         return (parsed + delta).strftime(pattern)
     return until
 
@@ -225,7 +231,8 @@ def shift_recurrence_rule(value, old_local_start, new_local_start):
 
     Each ``BYDAY`` weekday shifts by the weekday change, and a ``BYMONTHDAY`` or ``BYMONTH`` that matched the old
     start follows it. Parts that did not anchor on the old start (e.g. ``BYMONTHDAY=-1``) and rules without a
-    start-derived part are returned unchanged. ``UNTIL`` moves by the same wall-clock distance.
+    start-derived part are returned unchanged. ``UNTIL`` moves by the same wall-clock distance, a UTC
+    ``UNTIL`` as read in the starts' time zone, so the last occurrence keeps its local time across DST.
     """
     if not value:
         return value
@@ -245,7 +252,7 @@ def shift_recurrence_rule(value, old_local_start, new_local_start):
         parts['BYMONTH'] = str(new_local_start.month)
 
     if parts.get('UNTIL'):
-        parts['UNTIL'] = _shift_until(parts['UNTIL'], new_local_start - old_local_start)
+        parts['UNTIL'] = _shift_until(parts['UNTIL'], old_local_start, new_local_start)
 
     return join_recurrence_rule(prefix, parts)
 

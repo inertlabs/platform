@@ -113,6 +113,7 @@ def get_grade_data(user_id):
                                            'current_grade',
                                            'credits',
                                            'grade_point',
+                                           'grade_scale',
                                            'grade_scale_template',
                                            'trend',
                                            'annotated_num_homework',
@@ -178,7 +179,7 @@ def get_grade_data(user_id):
             course.pop('annotated_num_homework_graded')
             course.pop('annotated_has_weighted_grading')
             course.pop('current_grade')
-            course['grade_scale'] = gradeutils.effective_grade_scale(course['grade_scale_template'],
+            course['grade_scale'] = gradeutils.effective_grade_scale(course['grade_scale'],
                                                                      course_group['grade_scale'])
             course_graded_items = graded_items_by_course.get(course['id'], [])
             course['points_earned'], course['points_possible'] = _points_totals(course_graded_items)
@@ -314,10 +315,10 @@ def cumulative_gpa_course_group_ids(course_groups: Iterable[dict]) -> List[int]:
 def recalculate_course_group_gpa(course_group_id) -> None:
     grade_scale = CourseGroup.objects.filter(pk=course_group_id).values_list('grade_scale', flat=True).first()
     courses = list(Course.objects.for_course_group(course_group_id).only('pk', 'current_grade', 'grade_point',
-                                                                         'grade_scale_template'))
+                                                                         'grade_scale'))
     for course in courses:
         course.grade_point = grade_point_for(
-            course.current_grade, gradeutils.effective_grade_scale(course.grade_scale_template, grade_scale))
+            course.current_grade, gradeutils.effective_grade_scale(course.grade_scale, grade_scale))
     Course.objects.bulk_update(courses, ['grade_point'])
 
     _update_course_group_gpa(course_group_id)
@@ -326,11 +327,11 @@ def recalculate_course_group_gpa(course_group_id) -> None:
 def effective_grade_scale_for_course(course_id) -> List[dict]:
     """
     :param course_id: The class.
-    :return: The bands that turn the class's grade into its grade point: its preset, else its group's scale; empty
+    :return: The bands that turn the class's grade into its grade point: its own, else its group's scale; empty
              when the class no longer exists.
     """
     row = (Course.objects.filter(pk=course_id)
-           .values_list('grade_scale_template', 'course_group__grade_scale').first())
+           .values_list('grade_scale', 'course_group__grade_scale').first())
     if row is None:
         return []
 

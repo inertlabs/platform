@@ -6,6 +6,7 @@ from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
 from helium.common import enums
+from helium.common.utils import gradeutils
 from helium.planner.models import Course
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper
 
@@ -144,3 +145,149 @@ class TestCaseCourseGradeScaleViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         course.refresh_from_db()
         self.assertEqual(course.grade_scale_template, enums.GRADE_SCALE_4_0)
+
+    def test_create_with_custom_bands_that_fit_the_group(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(
+            user, grade_scale_template=enums.GRADE_SCALE_4_0_PLUS_MINUS)
+
+        # WHEN
+        response = self._create_course(course_group, grade_scale=coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(response.data['grade_scale_template'])
+        self.assertEqual(response.data['grade_scale'], coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+        self.assertEqual(
+            Course.objects.get(pk=response.data['id']).grade_scale, coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+
+    def test_create_with_bands_matching_a_preset_reads_as_that_preset(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(
+            user, grade_scale_template=enums.GRADE_SCALE_4_0_PLUS_MINUS)
+
+        # WHEN
+        response = self._create_course(course_group,
+                                       grade_scale=gradeutils.preset_grade_scale(enums.GRADE_SCALE_4_0))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['grade_scale_template'], enums.GRADE_SCALE_4_0)
+
+    def test_create_with_a_preset_stores_its_bands(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(
+            user, grade_scale_template=enums.GRADE_SCALE_4_0_PLUS_MINUS)
+
+        # WHEN
+        response = self._create_course(course_group, grade_scale_template=enums.GRADE_SCALE_4_0)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Course.objects.get(pk=response.data['id']).grade_scale,
+                         gradeutils.preset_grade_scale(enums.GRADE_SCALE_4_0))
+
+    def test_create_with_bands_that_do_not_fit_the_group_is_rejected(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user, grade_scale_template=enums.GRADE_SCALE_4_0)
+
+        # WHEN
+        response = self._create_course(course_group,
+                                       grade_scale=gradeutils.preset_grade_scale(enums.GRADE_SCALE_10_0))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('grade_scale', response.data)
+        self.assertFalse(Course.objects.exists())
+
+    def test_create_with_empty_bands_is_rejected(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+
+        # WHEN
+        response = self._create_course(course_group, grade_scale=[])
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('grade_scale', response.data)
+
+    def test_create_with_a_preset_and_other_bands_is_rejected(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(
+            user, grade_scale_template=enums.GRADE_SCALE_4_0_PLUS_MINUS)
+
+        # WHEN
+        response = self._create_course(course_group, grade_scale_template=enums.GRADE_SCALE_4_0,
+                                       grade_scale=coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('grade_scale_template', response.data)
+        self.assertFalse(Course.objects.exists())
+
+    def test_custom_bands_set_the_grade_point(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(
+            user, grade_scale_template=enums.GRADE_SCALE_4_0_PLUS_MINUS)
+        course = coursehelper.given_graded_course_exists(course_group, 55, credits=3)
+
+        # WHEN
+        response = self._patch_course(course, grade_scale=coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(float(Course.objects.get(pk=course.pk).grade_point), 1.0)
+
+    def test_update_with_a_null_preset_keeps_custom_bands(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(
+            user, grade_scale_template=enums.GRADE_SCALE_4_0_PLUS_MINUS)
+        course = coursehelper.given_course_exists(course_group, grade_scale=coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+
+        # WHEN
+        response = self._patch_course(course, title='Renamed', grade_scale_template=None)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        course.refresh_from_db()
+        self.assertEqual(course.grade_scale, coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+        self.assertIsNone(course.grade_scale_template)
+
+    def test_update_with_null_bands_uses_the_group_scale(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(
+            user, grade_scale_template=enums.GRADE_SCALE_4_0_PLUS_MINUS)
+        course = coursehelper.given_course_exists(course_group, grade_scale=coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+
+        # WHEN
+        response = self._patch_course(course, grade_scale=None)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        course.refresh_from_db()
+        self.assertIsNone(course.grade_scale)
+        self.assertIsNone(course.grade_scale_template)
+
+    def test_update_with_a_null_preset_on_a_preset_class_uses_the_group_scale(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(
+            user, grade_scale_template=enums.GRADE_SCALE_4_0_PLUS_MINUS)
+        course = coursehelper.given_course_exists(course_group, grade_scale_template=enums.GRADE_SCALE_4_0)
+
+        # WHEN
+        response = self._patch_course(course, grade_scale_template=None)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        course.refresh_from_db()
+        self.assertIsNone(course.grade_scale)

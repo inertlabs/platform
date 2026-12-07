@@ -1699,7 +1699,7 @@ class TestCaseImportExportViews(APITestCase):
         # GIVEN
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
         payload = self._minimal_import_payload()
-        payload['course_groups'][0].update(grade_scale_template=enums.GRADE_SCALE_4_5,
+        payload['course_groups'][0].update(grade_scale_template=enums.GRADE_SCALE_9_0,
                                            grade_scale=gradeutils.preset_grade_scale(enums.GRADE_SCALE_4_0))
 
         # WHEN
@@ -1754,6 +1754,39 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsNone(course_group.courses.get().grade_scale_template)
 
+    def test_import_round_trips_a_custom_class_grade_scale(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['course_groups'][0]['grade_scale_template'] = enums.GRADE_SCALE_4_0_PLUS_MINUS
+        payload['courses'][0]['grade_scale'] = coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload)
+        exported = self.client.get(reverse('importexport_export'))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        course = Course.objects.get(course_group__user=user)
+        self.assertEqual(course.grade_scale, coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+        self.assertIsNone(course.grade_scale_template)
+        self.assertEqual(json.loads(exported.content)['courses'][0]['grade_scale'],
+                         coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+
+    def test_import_into_an_existing_group_uses_its_grade_scale_when_custom_class_bands_do_not_fit(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user, grade_scale_template=enums.GRADE_SCALE_10_0)
+        payload = self._minimal_import_payload()
+        payload['courses'][0]['grade_scale'] = coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload, course_group=course_group.pk)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(course_group.courses.get().grade_scale)
+
     def test_import_rejects_a_template_that_conflicts_with_its_schedule(self):
         # GIVEN
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -1788,7 +1821,7 @@ class TestCaseImportExportViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         coursegrouphelper.given_course_group_exists(user, start_date=datetime.date(2025, 1, 6),
-                                                    grade_scale_template=enums.GRADE_SCALE_4_5)
+                                                    grade_scale_template=enums.GRADE_SCALE_9_0)
         import_data = {'course_groups': [{'id': 1, 'title': 'Term', 'start_date': '2026-01-01',
                                           'end_date': '2026-05-01', 'shown_on_calendar': True}]}
 
@@ -1797,7 +1830,7 @@ class TestCaseImportExportViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(CourseGroup.objects.get(user=user, title='Term').grade_scale_template, enums.GRADE_SCALE_4_5)
+        self.assertEqual(CourseGroup.objects.get(user=user, title='Term').grade_scale_template, enums.GRADE_SCALE_9_0)
 
     def test_export_import_leaves_out_share_links_and_imports_with_sharing_off(self):
         # GIVEN

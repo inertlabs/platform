@@ -12,7 +12,8 @@ from rest_framework.response import Response
 
 from helium.auth.serializers.usersettingsserializer import UserSettingsSerializer, UserSettingsUpdateSerializer
 from helium.common.utils import taskutils
-from helium.common.utils.datetimeutils import local_midnight_as_utc
+from helium.common.utils.datetimeutils import local_midnight_as_utc, reanchor_recurrence_rule, \
+    rebase_all_day_exception_dates
 from helium.common.views.base import HeliumAPIView
 from helium.feed.models import ExternalCalendar
 from helium.feed.services import icalexternalcalendarservice
@@ -95,13 +96,17 @@ def _rebase_all_day(user, model_cls, old_tz, new_tz, reminder_field):
         end_date = item.end.astimezone(old_tz).date()
         item.start = local_midnight_as_utc(start_date, new_tz)
         item.end = local_midnight_as_utc(end_date, new_tz)
+        item.exception_dates = rebase_all_day_exception_dates(item.exception_dates, old_tz, new_tz)
+        if item.recurrence_rule:
+            item.recurrence_rule = reanchor_recurrence_rule(item.recurrence_rule, old_tz, new_tz)
         item.updated_at = rebased_at
         items_to_update.append(item)
 
     if not items_to_update:
         return
 
-    model_cls.objects.bulk_update(items_to_update, ['start', 'end', 'updated_at'])
+    model_cls.objects.bulk_update(items_to_update,
+                                  ['start', 'end', 'exception_dates', 'recurrence_rule', 'updated_at'])
 
     ids_with_reminders = set(
         Reminder.objects

@@ -65,7 +65,7 @@ def recalculate_course_grade(self, course_id, retries=0, recalculate_group=True)
         course_group = course.course_group
 
         gradingservice.recalculate_course_grade(
-            course_id, gradeutils.effective_grade_scale(course.grade_scale_template, course_group.grade_scale))
+            course_id, gradeutils.effective_grade_scale(course.grade_scale, course_group.grade_scale))
 
         if recalculate_group:
             recalculate_course_group_grade(course_group.id)
@@ -299,8 +299,8 @@ def send_email_reminder(self, email, subject, reminder_id, calendar_item_id, cal
     try:
         with translation.override(user_settings.language):
             if calendar_item_type == enums.COURSE:
-                class_start = reminder.start_of_range + datetimeutils.offset_to_timedelta(reminder.offset,
-                                                                                          reminder.offset_type)
+                class_start = datetimeutils.add_offset(reminder.start_of_range, reminder.offset,
+                                                       reminder.offset_type, timezone.get_current_timezone())
                 local_start = timezone.localtime(class_start)
 
                 exceptions = get_course_exceptions(calendar_item)

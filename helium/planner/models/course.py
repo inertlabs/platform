@@ -7,6 +7,7 @@ from helium.common.errormessages import EXCEPTION_DATES_OUTSIDE_CLASS_MESSAGE
 from helium.common.models import BaseModel
 from helium.common.utils.commonutils import random_color
 from helium.common.utils.cryptoutils import generate_secret_token
+from helium.common.utils.gradeutils import preset_for
 from helium.common.utils.validators import validate_and_normalize_date_csv, validate_hex_color
 from helium.planner.managers.coursemanager import CourseManager
 
@@ -37,14 +38,18 @@ class Course(BaseModel):
     current_grade = models.DecimalField(max_digits=7, default=enums.NO_GRADE, decimal_places=4)
 
     grade_point = models.DecimalField(
-        help_text="The grade point `current_grade` earns on the course's grade scale (`grade_scale_template`, else "
-                  "the group's `grade_scale`), or `-1` when ungraded or the group has no grade scale.",
+        help_text="The grade point `current_grade` earns on the course's grade scale (its `grade_scale`, else the "
+                  "group's), or `-1` when ungraded or the group has no grade scale.",
         max_digits=5, default=enums.NO_GRADE, decimal_places=2)
 
+    grade_scale = models.JSONField(
+        help_text="The course's own bands that map its grade to a grade point, when its syllabus grades differently "
+                  "from its group: bands whose grades (grade point and label) the group's `grade_scale` also awards. "
+                  "Null to use the group's `grade_scale`.",
+        default=None, blank=True, null=True)
+
     grade_scale_template = models.PositiveSmallIntegerField(
-        help_text="A preset grade scale for this course, when its syllabus grades differently from its group: one "
-                  "whose grades (grade point and label) the group's `grade_scale` also awards. Null to use the "
-                  "group's `grade_scale`.",
+        help_text="The preset `grade_scale` matches, or null for a custom scale or the group's.",
         choices=enums.COURSE_GRADE_SCALE_TEMPLATE_CHOICES, default=None, blank=True, null=True)
 
     trend = models.FloatField(default=None, blank=True, null=True)
@@ -87,6 +92,10 @@ class Course(BaseModel):
             self.exceptions = validate_and_normalize_date_csv(
                 self.exceptions, self.start_date, self.end_date,
                 out_of_range_message=EXCEPTION_DATES_OUTSIDE_CLASS_MESSAGE)
+
+    def save(self, *args, **kwargs):
+        self.grade_scale_template = None if self.grade_scale is None else preset_for(self.grade_scale)
+        super().save(*args, **kwargs)
 
     def __str__(self):  # pragma: no cover
         return str(f'{self.title} ({self.get_user().get_username()})')

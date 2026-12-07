@@ -39,7 +39,7 @@ from helium.planner.models import Course
 
 logger = logging.getLogger(__name__)
 
-_FIREBASE_SIGN_IN_PROVIDERS = {f'{provider}.com': provider for provider, _ in UserOAuthProvider.PROVIDER_CHOICES}
+_FIREBASE_SIGN_IN_PROVIDERS = {f'{provider}.com': provider for provider, _ in enums.OAUTH_PROVIDER_CHOICES}
 
 
 class OAuthProviderUnlinkFailedError(APIException):
@@ -298,7 +298,7 @@ def enabled_oauth_providers() -> list[str]:
     """
     Return the OAuth providers accepted for sign-in: those in OAUTH_PROVIDERS, or all of them when it's unset.
     """
-    return [provider for provider, _ in UserOAuthProvider.PROVIDER_CHOICES
+    return [provider for provider, _ in enums.OAUTH_PROVIDER_CHOICES
             if settings.OAUTH_PROVIDERS is None or provider in settings.OAUTH_PROVIDERS]
 
 
@@ -477,7 +477,7 @@ def oauth_login(request):
             )
 
         unlinked_providers = _sync_oauth_providers(user, provider_uid)
-        if provider_key == UserOAuthProvider.PROVIDER_APPLE:
+        if provider_key == enums.APPLE:
             _queue_apple_refresh_token(user, request.data.get('authorization_code'))
 
         update_last_login(None, user)
@@ -605,7 +605,7 @@ def _queue_apple_refresh_token(user, authorization_code):
         return
 
     oauth_provider_id = user.oauth_providers.filter(
-        provider=UserOAuthProvider.PROVIDER_APPLE).values_list('pk', flat=True).first()
+        provider=enums.APPLE).values_list('pk', flat=True).first()
     if oauth_provider_id is None:
         return
 

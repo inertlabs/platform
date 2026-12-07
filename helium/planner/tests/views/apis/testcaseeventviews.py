@@ -78,6 +78,61 @@ class TestCaseEventViews(APITestCase):
         eventhelper.verify_event_matches_data(self, event, data)
         eventhelper.verify_event_matches_data(self, event, response.data)
 
+    def test_create_all_day_event_snaps_its_bounds_to_local_midnight(self):
+        for zone_name, start, end in (
+                ('Europe/Amsterdam', '2026-03-09T23:00:00Z', '2026-03-10T23:00:00Z'),
+                ('America/Los_Angeles', '2026-03-10T07:00:00Z', '2026-03-11T07:00:00Z')):
+            with self.subTest(zone=zone_name):
+                # GIVEN
+                userhelper.given_a_user_exists_and_is_authenticated(
+                    self.client, username=zone_name, email=f'{zone_name.replace("/", "")}@test.com',
+                    time_zone=zone_name)
+
+                # WHEN
+                response = self.client.post(reverse('planner_events_list'),
+                                            json.dumps({'title': 'some title', 'all_day': True, 'show_end_time': False,
+                                                        'start': '2026-03-10T15:37:00Z',
+                                                        'end': '2026-03-11T15:37:00Z', 'priority': 50}),
+                                            content_type='application/json')
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+                self.assertEqual((response.data['start'], response.data['end']), (start, end),
+                                 'midnight starting Mar 10 and Mar 11 in the account zone')
+
+    def test_create_all_day_event_ending_on_its_start_day_lasts_that_day(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Los_Angeles')
+
+        # WHEN
+        response = self.client.post(reverse('planner_events_list'),
+                                    json.dumps({'title': 'some title', 'all_day': True, 'show_end_time': False,
+                                                'start': '2026-03-10T15:37:00Z', 'end': '2026-03-11T06:59:59Z',
+                                                'priority': 50}),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual((response.data['start'], response.data['end']),
+                         ('2026-03-10T07:00:00Z', '2026-03-11T07:00:00Z'))
+
+    def test_patch_to_all_day_snaps_the_events_bounds_to_local_midnight(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
+        event = eventhelper.given_event_exists(
+            user,
+            start=datetime.datetime(2026, 3, 10, 15, 37, tzinfo=datetime.timezone.utc),
+            end=datetime.datetime(2026, 3, 10, 16, 37, tzinfo=datetime.timezone.utc))
+
+        # WHEN
+        response = self.client.patch(reverse('planner_events_detail', kwargs={'pk': event.pk}),
+                                     json.dumps({'all_day': True}), content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual((response.data['start'], response.data['end']),
+                         ('2026-03-09T23:00:00Z', '2026-03-10T23:00:00Z'))
+
     def test_clone_event_copies_fields_and_reminders(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -247,8 +302,8 @@ class TestCaseEventViews(APITestCase):
             'title': 'some title',
             'all_day': True,
             'show_end_time': False,
-            'start': '2016-05-08T12:00:00Z',
-            'end': '2016-05-08T14:00:00Z',
+            'start': '2016-05-08T00:00:00Z',
+            'end': '2016-05-09T00:00:00Z',
             'priority': 12,
             'owner_id': '54321'
         }
@@ -825,6 +880,37 @@ class TestCaseEventViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
+
+    def test_range_query_reads_an_unencoded_plus_offset_as_written(self):
+        for zone_name in ('Europe/Amsterdam', 'America/Los_Angeles'):
+            with self.subTest(zone=zone_name):
+                # GIVEN
+                user = userhelper.given_a_user_exists_and_is_authenticated(
+                    self.client, username=zone_name, email=f'{zone_name.replace("/", "")}@test.com',
+                    time_zone=zone_name)
+                eventhelper.given_event_exists(
+                    user,
+                    start=datetime.datetime(2025, 11, 1, 0, 30, tzinfo=datetime.timezone.utc),
+                    end=datetime.datetime(2025, 11, 1, 0, 45, tzinfo=datetime.timezone.utc))
+
+                # WHEN
+                response = self.client.get(
+                    reverse('planner_events_list') + '?from=2025-11-01T09:00:00+09:00&to=2025-11-01T10:00:00+09:00')
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(len(response.data), 1, 'the + in the query string decodes to a space, which can '
+                                                        'only stand for +, so the bounds keep their +09:00 offset')
+
+    def test_range_query_with_an_unparseable_bound_is_a_bad_request(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self.client.get(reverse('planner_events_list') + '?from=garbage&to=2025-11-02')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_range_query_returns_a_repeating_event_only_when_an_occurrence_is_in_the_window(self):
         for zone_name in ('Europe/Amsterdam', 'America/Los_Angeles'):

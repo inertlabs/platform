@@ -2,6 +2,8 @@ from django.apps import AppConfig
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
+from helium.common import enums
+
 
 class AuthConfig(AppConfig):
     name = 'helium.auth'
@@ -12,10 +14,8 @@ class AuthConfig(AppConfig):
     def ready(self):
         import helium.auth.handlers  # noqa: F401
 
-        from helium.auth.models import UserOAuthProvider
-
         unknown_providers = set(settings.CONFIGURED_OAUTH_PROVIDERS or []) - {provider for provider, _ in
-                                                                              UserOAuthProvider.PROVIDER_CHOICES}
+                                                                              enums.OAUTH_PROVIDER_CHOICES}
         if unknown_providers:
             raise ImproperlyConfigured(f"PLATFORM_OAUTH_PROVIDERS has unknown providers: "
                                        f"{', '.join(sorted(unknown_providers))}")

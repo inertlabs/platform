@@ -83,7 +83,7 @@ def import_example_schedule(user):
                            .filter(course_group__example_schedule=True)
                            .select_related('course_group')):
                 gradingservice.recalculate_course_grade(
-                    course.pk, gradeutils.effective_grade_scale(course.grade_scale_template,
+                    course.pk, gradeutils.effective_grade_scale(course.grade_scale,
                                                                 course.course_group.grade_scale))
                 course_group_ids.add(course.course_group_id)
 
@@ -145,6 +145,7 @@ def _bulk_import_example_schedule(data, user):
             start_date=c['start_date'],
             end_date=c['end_date'],
             exceptions=c.get('exceptions', ''),
+            grade_scale=c.get('grade_scale'),
             course_group_id=course_group_remap[c['course_group']],
         )
         course_remap[c['id']] = instance.pk

@@ -12,7 +12,7 @@ from django.utils.translation import gettext, override
 
 from helium.planner.models import Homework, Course, CourseSchedule, CourseGroup, Category, Note, Resource
 
-from helium.common.utils import gradeutils
+from helium.common.utils import datetimeutils, gradeutils
 from helium.planner.services import coursescheduleservice
 from helium.planner.utils import deeplinkutils, noteutils
 
@@ -218,7 +218,11 @@ def _last_modified(*timestamps):
 
 
 def _add_recurrence(calendar_event, item):
-    calendar_event.add('RRULE', icalendar.vRecur.from_ical(item.recurrence_rule))
+    recurrence_rule = item.recurrence_rule
+    if item.all_day:
+        recurrence_rule = datetimeutils.recurrence_rule_with_date_until(recurrence_rule,
+                                                                        timezone.get_current_timezone())
+    calendar_event.add('RRULE', icalendar.vRecur.from_ical(recurrence_rule))
     if item.exception_dates:
         exception_dates = [timezone.localtime(datetime.datetime.fromisoformat(iso)) for iso in item.exception_dates]
         calendar_event.add('EXDATE', [d.date() for d in exception_dates] if item.all_day else exception_dates)

@@ -138,6 +138,30 @@ class TestCaseReminderViews(APITestCase):
         # `start_of_range` is server-derived from parent + offset.
         self.assertEqual(reminder.start_of_range, event.start - timedelta(hours=1))
 
+    def test_create_reminder_days_before_keeps_the_local_time_across_dst(self):
+        for zone, start, expected in (
+                ('America/Los_Angeles', datetime.datetime(2026, 3, 8, 17, 0, tzinfo=datetime.timezone.utc),
+                 '2026-03-07T18:00:00Z'),
+                ('Europe/Amsterdam', datetime.datetime(2026, 3, 29, 8, 0, tzinfo=datetime.timezone.utc),
+                 '2026-03-28T09:00:00Z')):
+            with self.subTest(zone=zone):
+                # GIVEN
+                user = userhelper.given_a_user_exists_and_is_authenticated(
+                    self.client, username=zone, email=f'{zone.replace("/", "")}@test.com', time_zone=zone)
+                event = eventhelper.given_event_exists(user, start=start, end=start + timedelta(hours=1))
+
+                # WHEN
+                response = self.client.post(reverse('planner_reminders_list'),
+                                            json.dumps({'message': 'some message', 'offset': 1,
+                                                        'offset_type': enums.DAYS, 'type': enums.PUSH,
+                                                        'event': event.pk}),
+                                            content_type='application/json')
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+                self.assertEqual(response.data['start_of_range'], expected,
+                                 '10 AM the day before, local time, though DST began in between')
+
     @override_settings(DISABLE_PUSH=True)
     def test_create_push_reminder_stays_push_when_push_disabled(self):
         # GIVEN

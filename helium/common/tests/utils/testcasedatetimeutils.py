@@ -7,7 +7,7 @@ from django.utils import timezone, translation
 
 from helium.auth.models import UserSettings
 from helium.common import enums
-from helium.common.utils.datetimeutils import expand_recurrence, format_date, format_date_time, \
+from helium.common.utils.datetimeutils import event_in_range, expand_recurrence, format_date, format_date_time, \
     format_date_time_range, format_short_time, format_time, format_weekday, local_midnight_as_utc, occurrence_end, \
     reanchor_recurrence_rule, shift_datetime_to_date, shift_exception_dates, shifted_series_bounds
 
@@ -124,6 +124,36 @@ class TestCaseExpandRecurrence(TestCase):
                 self.assertNotIn(datetime.date(2026, 9, 8), dates)
                 self.assertEqual(dates[6:8], [datetime.date(2026, 9, 7), datetime.date(2026, 9, 9)])
 
+    def test_a_local_time_dst_skips_moves_forward_with_or_without_a_utc_until(self):
+        # GIVEN
+        tz = ZoneInfo('America/Los_Angeles')
+        start = datetime.datetime(2026, 3, 7, 2, 30, tzinfo=tz)
+        for rule in ('FREQ=DAILY;COUNT=3', 'FREQ=DAILY;UNTIL=20260310T000000Z'):
+            with self.subTest(rule=rule):
+                # WHEN
+                starts = [s for s, _ in expand_recurrence(rule, start, start + datetime.timedelta(hours=1), tz)]
+
+                # THEN
+                self.assertEqual(starts, [datetime.datetime(2026, 3, 7, 10, 30, tzinfo=datetime.timezone.utc),
+                                          datetime.datetime(2026, 3, 8, 10, 30, tzinfo=datetime.timezone.utc),
+                                          datetime.datetime(2026, 3, 9, 9, 30, tzinfo=datetime.timezone.utc)],
+                                 '2:30 AM doesn\'t exist on Mar 8, so that occurrence is at 3:30 AM PDT')
+
+    def test_a_local_time_dst_repeats_occurs_once_at_its_first_instance(self):
+        # GIVEN
+        tz = ZoneInfo('America/Los_Angeles')
+        start = datetime.datetime(2026, 10, 31, 1, 30, tzinfo=tz)
+
+        # WHEN
+        starts = [s for s, _ in expand_recurrence('FREQ=DAILY;COUNT=3', start, start + datetime.timedelta(hours=1),
+                                                  tz)]
+
+        # THEN
+        self.assertEqual(starts, [datetime.datetime(2026, 10, 31, 8, 30, tzinfo=datetime.timezone.utc),
+                                  datetime.datetime(2026, 11, 1, 8, 30, tzinfo=datetime.timezone.utc),
+                                  datetime.datetime(2026, 11, 2, 9, 30, tzinfo=datetime.timezone.utc)],
+                         '1:30 AM happens twice on Nov 1; the occurrence is the first, still on PDT')
+
     def test_date_only_until_includes_the_whole_local_day_for_a_timed_series(self):
         # GIVEN
         tz = ZoneInfo('America/Los_Angeles')
@@ -195,6 +225,63 @@ class TestCaseExpandRecurrence(TestCase):
         self.assertIsNone(first)
 
 
+class _RangeItem:
+    def __init__(self, start, end, recurrence_rule=None, exception_dates=None, all_day=False):
+        self.pk = 1
+        self.start = start
+        self.end = end
+        self.recurrence_rule = recurrence_rule
+        self.exception_dates = exception_dates
+        self.all_day = all_day
+
+
+class TestCaseEventInRange(TestCase):
+    def test_range_ends_are_inclusive_for_an_all_day_item_on_the_adjacent_day(self):
+        # GIVEN
+        tz = ZoneInfo('America/Los_Angeles')
+        item = _RangeItem(local_midnight_as_utc(datetime.date(2026, 3, 9), tz),
+                          local_midnight_as_utc(datetime.date(2026, 3, 10), tz), all_day=True)
+
+        # WHEN
+        after = event_in_range(item, local_midnight_as_utc(datetime.date(2026, 3, 10), tz),
+                               local_midnight_as_utc(datetime.date(2026, 3, 11), tz))
+        before = event_in_range(item, local_midnight_as_utc(datetime.date(2026, 3, 8), tz),
+                                local_midnight_as_utc(datetime.date(2026, 3, 9), tz))
+
+        # THEN
+        self.assertTrue(after, 'its end, the midnight starting the range, is in the inclusive range')
+        self.assertTrue(before, 'its start, the midnight ending the range, is in the inclusive range')
+
+    def test_multi_day_all_day_series_straddling_the_range_start_across_dst_is_in_range(self):
+        # GIVEN
+        tz = ZoneInfo('Europe/Amsterdam')
+        series = _RangeItem(local_midnight_as_utc(datetime.date(2026, 10, 2), tz),
+                            local_midnight_as_utc(datetime.date(2026, 10, 5), tz),
+                            recurrence_rule='FREQ=WEEKLY;BYDAY=FR', all_day=True)
+
+        # WHEN
+        in_range = event_in_range(series, datetime.datetime(2026, 10, 25, 22, 30, tzinfo=datetime.timezone.utc),
+                                  datetime.datetime(2026, 10, 25, 22, 45, tzinfo=datetime.timezone.utc), tz)
+
+        # THEN
+        self.assertTrue(in_range, 'the Oct 23-25 occurrence spans 73 hours, an hour longer than the first, '
+                                  'as Oct 25 has 25 hours')
+
+    def test_repeating_item_whose_only_occurrence_in_range_is_excepted_is_out_of_range(self):
+        # GIVEN
+        tz = ZoneInfo('Asia/Tokyo')
+        start = datetime.datetime(2026, 9, 7, 9, 0, tzinfo=tz)
+        series = _RangeItem(start, start + datetime.timedelta(hours=1), recurrence_rule='FREQ=WEEKLY;BYDAY=MO',
+                            exception_dates=['2026-09-14T00:00:00Z'])
+
+        # WHEN
+        in_range = event_in_range(series, datetime.datetime(2026, 9, 13, tzinfo=datetime.timezone.utc),
+                                  datetime.datetime(2026, 9, 15, tzinfo=datetime.timezone.utc), tz)
+
+        # THEN
+        self.assertFalse(in_range)
+
+
 class TestCaseOccurrenceEnd(TestCase):
     def test_timed_occurrence_keeps_the_first_occurrence_duration(self):
         # GIVEN
@@ -239,6 +326,22 @@ class TestCaseShiftedSeriesBounds(TestCase):
                 # THEN
                 self.assertEqual(start.astimezone(tz).replace(tzinfo=None), datetime.datetime(2026, 10, 6, 14, 30))
                 self.assertEqual(end - start, datetime.timedelta(hours=2))
+
+    def test_series_moves_a_day_when_its_occurrence_moves_past_local_midnight(self):
+        # GIVEN
+        tz = ZoneInfo('Asia/Tokyo')
+        series_start = datetime.datetime(2026, 9, 7, 14, 30, tzinfo=datetime.timezone.utc)
+        occurrence_start = datetime.datetime(2026, 9, 14, 14, 30, tzinfo=datetime.timezone.utc)
+        new_start = datetime.datetime(2026, 9, 14, 15, 30, tzinfo=datetime.timezone.utc)
+
+        # WHEN
+        start, end = shifted_series_bounds(series_start, occurrence_start, new_start,
+                                           new_start + datetime.timedelta(hours=1), tz)
+
+        # THEN
+        self.assertEqual(start.astimezone(tz).replace(tzinfo=None), datetime.datetime(2026, 9, 8, 0, 30),
+                         'the move crosses midnight in Tokyo, though both times are Sep 14 in UTC')
+        self.assertEqual(end - start, datetime.timedelta(hours=1))
 
     def test_all_day_series_moves_to_local_midnight_with_the_new_span(self):
         # GIVEN

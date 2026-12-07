@@ -2,7 +2,7 @@
 Settings common to all deployment methods.
 """
 
-__version__ = "2.11.7"
+__version__ = "2.11.8"
 
 import json
 import os
@@ -190,7 +190,7 @@ EXTERNAL_CALENDAR_CONSECUTIVE_FAILURE_THRESHOLD = 10
 FEED_ICS_MAX_AGE_SECONDS = 60 * 15
 
 # Bump when a change alters what Feeds contain, so calendar apps download them again
-FEEDS_VERSION = 1
+FEEDS_VERSION = 2
 
 # How long each day's set of fetched Feeds is kept for usage metrics (about six months)
 FEED_FETCH_SET_TTL_SECONDS = 86400 * 181
@@ -264,6 +264,19 @@ HEALTH_CHECK = {
 
 HEALTHCHECK_CELERY_RESULT_TIMEOUT = 10
 HEALTHCHECK_CELERY_QUEUE_TIMEOUT = 10
+
+# Internationalization
+
+LANGUAGE_CODE = 'en-us'
+LANGUAGES = [
+    ('en', 'English'),
+    ('es', 'Spanish'),
+]
+LOCALE_PATHS = [os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', 'helium', 'locale'))]
+TIME_ZONE = 'UTC'
+USE_I18N = True
+USE_THOUSAND_SEPARATOR = True
+USE_TZ = True
 
 # API configuration
 
@@ -446,8 +459,8 @@ SPECTACULAR_SETTINGS = {
         "Set the course group's grade scale from the syllabus with `grade_scale_template` (a preset) or "
         "`grade_scale` (custom bands) on the CourseGroup; when both are omitted, a new course group copies the "
         "scale of the student's most recent course group, or has none if it's their first. A course whose syllabus "
-        "grades differently can set its own `grade_scale_template`, from the presets compatible with its "
-        "course group's scale.\n\n"
+        "grades differently can set its own `grade_scale_template` (a preset) or `grade_scale` (custom bands), "
+        "whose grades its course group's scale also awards.\n\n"
         "### Incremental edits via REST\n\n"
         "POST in this order so each create succeeds:\n\n"
         "1. `POST /planner/coursegroups/` — the course group (semester / quarter), with its grade scale and its "
@@ -527,6 +540,10 @@ SPECTACULAR_SETTINGS = {
         'NumberFormatEnum': enums.NUMBER_FORMAT_CHOICES,
         'SetupStateEnum': enums.SETUP_STATE_CHOICES,
         'CalendarItemTypeEnum': enums.CALENDAR_ITEM_TYPE_CHOICES,
+        'GradeScaleTemplateEnum': enums.GRADE_SCALE_TEMPLATE_CHOICES,
+        'CourseGradeScaleTemplateEnum': enums.COURSE_GRADE_SCALE_TEMPLATE_CHOICES,
+        'ProviderEnum': enums.OAUTH_PROVIDER_CHOICES,
+        'LanguageEnum': LANGUAGES,
     },
     'OAUTH2_FLOWS': ['authorizationCode'],
     'OAUTH2_AUTHORIZATION_URL': f'{PROJECT_APP_HOST}/connect',
@@ -561,19 +578,6 @@ SPECTACULAR_SETTINGS = {
         },
     ],
 }
-
-# Internationalization
-
-LANGUAGE_CODE = 'en-us'
-LANGUAGES = [
-    ('en', 'English'),
-    ('es', 'Spanish'),
-]
-LOCALE_PATHS = [os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', 'helium', 'locale'))]
-TIME_ZONE = 'UTC'
-USE_I18N = True
-USE_THOUSAND_SEPARATOR = True
-USE_TZ = True
 
 # File uploads
 

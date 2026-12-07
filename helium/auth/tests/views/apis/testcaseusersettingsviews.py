@@ -388,6 +388,38 @@ class TestCaseUserSettingsViews(APITestCase):
         self.assertEqual(event.start.astimezone(ZoneInfo('America/Los_Angeles')).date(),
                          datetime.date(2026, 5, 8))
 
+    @mock.patch('django.utils.timezone.now')
+    def test_timezone_change_keeps_a_repeating_all_day_events_exceptions_and_end_on_their_dates(self, mock_now):
+        for old_zone, new_zone in (('Europe/Amsterdam', 'America/Los_Angeles'),
+                                   ('America/Los_Angeles', 'Asia/Tokyo')):
+            with self.subTest(old=old_zone, new=new_zone):
+                # GIVEN
+                mock_now.return_value = datetime.datetime(2026, 3, 1, tzinfo=datetime.timezone.utc)
+                user = userhelper.given_a_user_exists_and_is_authenticated(
+                    self.client, username=old_zone, email=f'{old_zone.replace("/", "")}@test.com',
+                    time_zone=old_zone)
+                old_tz = ZoneInfo(old_zone)
+                event = eventhelper.given_event_exists(
+                    user,
+                    all_day=True,
+                    start=datetimeutils.local_midnight_as_utc(datetime.date(2026, 3, 8), old_tz),
+                    end=datetimeutils.local_midnight_as_utc(datetime.date(2026, 3, 9), old_tz),
+                    recurrence_rule=f'FREQ=DAILY;UNTIL={datetimeutils.end_of_day_until(datetime.date(2026, 3, 12),
+                                                                                       old_tz)}',
+                    exception_dates=[datetimeutils.as_utc_iso(
+                        datetimeutils.local_midnight_as_utc(datetime.date(2026, 3, 10), old_tz))])
+
+                # WHEN
+                response = _put_time_zone(self.client, new_zone)
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                event.refresh_from_db()
+                new_tz = ZoneInfo(new_zone)
+                self.assertEqual([start.astimezone(new_tz).date().isoformat() for start, _ in event.occurrences()],
+                                 ['2026-03-08', '2026-03-09', '2026-03-11', '2026-03-12'],
+                                 'the excepted Mar 10 and the Mar 12 end stay on their dates in the new zone')
+
     def test_timezone_change_rebases_la_to_chicago(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='America/Los_Angeles')

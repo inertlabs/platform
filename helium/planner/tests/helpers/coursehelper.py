@@ -2,14 +2,23 @@ import datetime
 
 from dateutil import parser
 
+from helium.common.utils import gradeutils
 from helium.planner.models import Course
 from helium.planner.tests.helpers import categoryhelper, coursegrouphelper, homeworkhelper
+
+CUSTOM_FOUR_POINT_GRADE_SCALE = [
+    {'min_grade': 0.0, 'grade_point': 0.0, 'label': 'F'},
+    {'min_grade': 50.0, 'grade_point': 1.0, 'label': 'D'},
+    {'min_grade': 70.0, 'grade_point': 2.0, 'label': 'C'},
+    {'min_grade': 80.0, 'grade_point': 3.0, 'label': 'B'},
+    {'min_grade': 90.0, 'grade_point': 4.0, 'label': 'A'},
+]
 
 
 def given_course_exists(course_group, title='🧪 Test Course', room='DNC 201', credits=0, color='#4986e7',
                         website='http://mycourse.com', is_online=False, teacher_name='My Teacher',
                         teacher_email='teacher@email.com', start_date=datetime.date(2017, 1, 6),
-                        end_date=datetime.date(2017, 5, 8), grade_scale_template=None):
+                        end_date=datetime.date(2017, 5, 8), grade_scale_template=None, grade_scale=None):
     course = Course.objects.create(title=title,
                                    room=room,
                                    credits=credits,
@@ -20,7 +29,9 @@ def given_course_exists(course_group, title='🧪 Test Course', room='DNC 201', 
                                    teacher_email=teacher_email,
                                    start_date=start_date,
                                    end_date=end_date,
-                                   grade_scale_template=grade_scale_template,
+                                   grade_scale=(gradeutils.preset_grade_scale(grade_scale_template)
+                                                if grade_scale is None and grade_scale_template is not None
+                                                else grade_scale),
                                    course_group=course_group)
 
     return course

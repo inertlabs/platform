@@ -31,6 +31,7 @@ from helium.auth.services.pushtokenservice import revoke_push_tokens
 from helium.auth.services.tokenservice import blacklist_refresh_tokens, revoke_auth_tokens
 from helium.auth.tasks import send_password_reset_email, send_dormant_user_warning_email
 from helium.auth.utils.userutils import generate_unique_username_from_email, is_admin_allowed_email
+from helium.common import enums
 from helium.common.admin import admin_site, BaseModelAdmin, ObjectActionsMixin, staff_filter, \
     has_course_schedule_filter, has_credits_filter, has_weighted_grading_filter, prompt_for_review_filter, \
     review_prompts_requested_filter, logged_action
@@ -116,7 +117,7 @@ class OAuthProviderFilter(SimpleListFilter):
     parameter_name = 'oauth_provider'
 
     def lookups(self, request, model_admin):
-        return [('none', 'None (password only)')] + list(UserOAuthProvider.PROVIDER_CHOICES)
+        return [('none', 'None (password only)')] + list(enums.OAUTH_PROVIDER_CHOICES)
 
     def queryset(self, request, queryset):
         if self.value() == 'none':

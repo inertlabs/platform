@@ -1,11 +1,11 @@
 -r bin/requirements.txt
-django==5.2.19
+django==5.2.20
 djangorestframework==3.18.3
 djangorestframework-simplejwt==5.5.1
 PyJWT==2.15.1
-cryptography==51.0.0
+cryptography==51.0.1
 django-rest-knox==5.0.4
-django-oauth-toolkit==3.4.1
+django-oauth-toolkit==3.4.2
 django-cors-headers==4.9.0
 django-filter==25.2
 django-health-check==3.20.8

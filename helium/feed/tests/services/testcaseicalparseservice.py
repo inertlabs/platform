@@ -104,6 +104,35 @@ class TestCaseIcalParseService(SimpleTestCase):
         # THEN
         self.assertEqual(parsed['recurrence_rule'], 'FREQ=YEARLY;BYMONTH=10;BYMONTHDAY=13')
 
+    def test_timed_event_without_dtend_ends_at_its_start(self):
+        for user_zone in ('Asia/Tokyo', 'America/Los_Angeles'):
+            for dtstart_line in ('DTSTART:20260310T060000Z', 'DTSTART;TZID=America/New_York:20260310T090000'):
+                with self.subTest(user=user_zone, dtstart=dtstart_line):
+                    # GIVEN
+                    calendar = _calendar_with_event(dtstart_line)
+
+                    # WHEN
+                    parsed = next(icalparseservice.parse_events(calendar, ZoneInfo(user_zone)))
+
+                    # THEN
+                    self.assertEqual(parsed['end'], parsed['start'], 'RFC 5545: a timed VEVENT without DTEND ends '
+                                                                     'at DTSTART')
+
+    def test_all_day_event_without_dtend_lasts_one_day(self):
+        for user_zone in ('Asia/Tokyo', 'America/Los_Angeles'):
+            with self.subTest(user=user_zone):
+                # GIVEN
+                calendar = _calendar_with_event('DTSTART;VALUE=DATE:20260310')
+                user_tz = ZoneInfo(user_zone)
+
+                # WHEN
+                parsed = next(icalparseservice.parse_events(calendar, user_tz))
+
+                # THEN
+                self.assertEqual(_local_dates([parsed['start'], parsed['end']], user_tz), ['2026-03-10', '2026-03-11'],
+                                 'RFC 5545: an all-day VEVENT without DTEND lasts one day')
+                self.assertEqual(parsed['end'].astimezone(user_tz).time(), datetime.time(0, 0))
+
 
 def _calendar_with_rrule(rule, dtstart_line, feed_zone=None):
     vtimezone = f'BEGIN:VTIMEZONE\r\nTZID:{feed_zone}\r\nEND:VTIMEZONE\r\n' if feed_zone else ''
@@ -113,4 +142,12 @@ def _calendar_with_rrule(rule, dtstart_line, feed_zone=None):
         'BEGIN:VEVENT\r\nUID:series-1\r\nSUMMARY:Series\r\n'
         f'{dtstart_line}\r\n'
         f'RRULE:{rule}\r\nEND:VEVENT\r\n'
+        'END:VCALENDAR\r\n')
+
+
+def _calendar_with_event(dtstart_line):
+    return icalendar.Calendar.from_ical(
+        'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\n'
+        'BEGIN:VEVENT\r\nUID:event-1\r\nSUMMARY:Event\r\n'
+        f'{dtstart_line}\r\nEND:VEVENT\r\n'
         'END:VCALENDAR\r\n')

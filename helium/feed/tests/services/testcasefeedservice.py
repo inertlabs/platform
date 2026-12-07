@@ -2,12 +2,14 @@ import datetime
 import logging
 from zoneinfo import ZoneInfo
 
+import icalendar
 from django.conf import settings
 from django.test import TestCase, RequestFactory
 from django.utils import timezone
 
 from helium.auth.tests.helpers import userhelper
-from helium.feed.services import feedservice
+from helium.common.utils import datetimeutils
+from helium.feed.services import feedservice, icalparseservice
 from helium.planner.tests.helpers import (
     coursegrouphelper, coursehelper, courseschedulehelper, homeworkhelper, eventhelper
 )
@@ -286,6 +288,47 @@ class TestCaseEventsFeed(TestCase):
                 self.assertIn(b'RRULE:FREQ=WEEKLY;COUNT=3;BYDAY=MO', feed)
                 self.assertIn(b'EXDATE;VALUE=DATE:20170515', feed)
 
+    def test_repeating_all_day_event_exports_its_end_as_a_local_date(self):
+        for zone_name in ('Europe/Amsterdam', 'America/Los_Angeles'):
+            with self.subTest(zone=zone_name):
+                # GIVEN
+                time_zone = ZoneInfo(zone_name)
+                user = userhelper.given_a_user_exists(username=f'user_{zone_name}', email=f'{zone_name}@test.com',
+                                                      time_zone=zone_name)
+                local_midnight = datetime.datetime(2026, 3, 10, tzinfo=time_zone)
+                eventhelper.given_event_exists(
+                    user, all_day=True, start=local_midnight, end=local_midnight + datetime.timedelta(days=1),
+                    recurrence_rule='FREQ=DAILY;UNTIL='
+                                    f'{datetimeutils.end_of_day_until(datetime.date(2026, 3, 12), time_zone)}')
+
+                # WHEN
+                feed = feedservice.events_feed(user)
+
+                # THEN
+                self.assertIn(b'RRULE:FREQ=DAILY;UNTIL=20260312\r\n', feed,
+                              'RFC 5545: a DATE series ends on a DATE, so every calendar reads the same last day')
+                for reader_zone in ('Asia/Tokyo', 'America/Los_Angeles'):
+                    parsed = next(icalparseservice.parse_events(icalendar.Calendar.from_ical(feed),
+                                                                ZoneInfo(reader_zone)))
+                    last_start, _ = list(datetimeutils.expand_recurrence(
+                        parsed['recurrence_rule'], parsed['start'], parsed['end'], ZoneInfo(reader_zone),
+                        all_day=True))[-1]
+                    self.assertEqual(last_start.astimezone(ZoneInfo(reader_zone)).date(), datetime.date(2026, 3, 12),
+                                     f'imported again in {reader_zone}')
+
+    def test_repeating_timed_event_exports_its_utc_end_as_is(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists(time_zone='America/Los_Angeles')
+        eventhelper.given_event_exists(user, start=datetime.datetime(2026, 3, 10, 17, tzinfo=datetime.timezone.utc),
+                                       end=datetime.datetime(2026, 3, 10, 18, tzinfo=datetime.timezone.utc),
+                                       recurrence_rule='FREQ=DAILY;UNTIL=20260312T170000Z')
+
+        # WHEN
+        feed = feedservice.events_feed(user)
+
+        # THEN
+        self.assertIn(b'RRULE:FREQ=DAILY;UNTIL=20260312T170000Z', feed)
+
 
 class TestCaseHomeworkFeed(TestCase):
     def test_repeating_all_day_homework_exports_rrule_and_local_exdate(self):
@@ -308,3 +351,23 @@ class TestCaseHomeworkFeed(TestCase):
                 # THEN
                 self.assertIn(b'RRULE:FREQ=WEEKLY;COUNT=3;BYDAY=MO', feed)
                 self.assertIn(b'EXDATE;VALUE=DATE:20170410', feed)
+
+    def test_repeating_all_day_homework_exports_its_end_as_a_local_date(self):
+        for zone_name in ('Europe/Amsterdam', 'America/Los_Angeles'):
+            with self.subTest(zone=zone_name):
+                # GIVEN
+                time_zone = ZoneInfo(zone_name)
+                user = userhelper.given_a_user_exists(username=f'user_{zone_name}', email=f'{zone_name}@test.com',
+                                                      time_zone=zone_name)
+                course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+                local_midnight = datetime.datetime(2026, 3, 10, tzinfo=time_zone)
+                homeworkhelper.given_homework_exists(
+                    course, all_day=True, start=local_midnight, end=local_midnight + datetime.timedelta(days=1),
+                    recurrence_rule='FREQ=DAILY;UNTIL='
+                                    f'{datetimeutils.end_of_day_until(datetime.date(2026, 3, 12), time_zone)}')
+
+                # WHEN
+                feed = feedservice.homework_feed(user)
+
+                # THEN
+                self.assertIn(b'RRULE:FREQ=DAILY;UNTIL=20260312\r\n', feed)

@@ -215,7 +215,7 @@ class ImportResourceView(ViewSet, HeliumAPIView):
         nothing: a rejected import lists every row error in the first section that has any.
 
         With `course_group`, the file's courses are added to that existing course group (one already in the
-        account) rather than to a new one. A course whose `grade_scale_template` doesn't fit that group's
+        account) rather than to a new one. A course whose own `grade_scale` doesn't fit that group's
         `grade_scale` uses the group's `grade_scale` instead.
 
         A file's `time_zone` is the zone its dates and times were written in. Each homework and event keeps its date

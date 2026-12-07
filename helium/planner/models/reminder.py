@@ -121,8 +121,8 @@ class Reminder(BaseModel):
         if not (self.targets_repeating_item and self.start_of_range):
             return calendar_item.start, calendar_item.end
 
-        start = self.start_of_range + datetimeutils.offset_to_timedelta(self.offset, self.offset_type)
         tz = ZoneInfo(calendar_item.get_user().settings.time_zone)
+        start = datetimeutils.add_offset(self.start_of_range, self.offset, self.offset_type, tz)
         return start, datetimeutils.occurrence_end(calendar_item.start, calendar_item.end, start, tz,
                                                    calendar_item.all_day)
 
@@ -135,11 +135,13 @@ class Reminder(BaseModel):
         it finds the first occurrence whose reminder time has not expired past the send window, and that this
         reminder's series has not already fired for, so an occurrence is never reminded of twice.
         """
-        offset_delta = datetimeutils.offset_to_timedelta(self.offset, self.offset_type)
+        tz = self._time_zone()
 
         if after_datetime is None:
-            after_datetime = self._last_fired_occurrence_start(offset_delta)
-        not_before = timezone.now() - timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES) + offset_delta
+            after_datetime = self._last_fired_occurrence_start(tz)
+        not_before = datetimeutils.add_offset(
+            timezone.now() - timedelta(minutes=settings.REMINDER_SEND_WINDOW_MINUTES), self.offset, self.offset_type,
+            tz)
         if after_datetime is not None:
             not_before = max(not_before, after_datetime + timedelta(microseconds=1))
 
@@ -149,6 +151,9 @@ class Reminder(BaseModel):
 
     def get_user(self):
         return self.user
+
+    def _time_zone(self):
+        return ZoneInfo(self.get_user().settings.time_zone)
 
     def _get_next_course_occurrence_start(self, after_datetime=None):
         """
@@ -205,8 +210,8 @@ class Reminder(BaseModel):
                     local_start = datetime.datetime.combine(day, start_time).replace(tzinfo=user_tz)
 
                     if use_window_check:
-                        offset_delta = datetimeutils.offset_to_timedelta(self.offset, self.offset_type)
-                        reminder_time = local_start - offset_delta
+                        reminder_time = datetimeutils.subtract_offset(local_start, self.offset, self.offset_type,
+                                                                      user_tz)
                         if local_start > now and reminder_time > now:
                             candidates.append(local_start)
                     else:
@@ -257,12 +262,12 @@ class Reminder(BaseModel):
         if self.targets_repeating_item:
             if not self.sent:
                 next_start = self.next_occurrence_start()
-                self.start_of_range = ((next_start or self.calendar_item.start)
-                                       - datetimeutils.offset_to_timedelta(self.offset, self.offset_type))
+                self.start_of_range = datetimeutils.subtract_offset(next_start or self.calendar_item.start,
+                                                                    self.offset, self.offset_type, self._time_zone())
         elif self.calendar_item:
             calendar_item = self.calendar_item
-            offset_delta = datetimeutils.offset_to_timedelta(self.offset, self.offset_type)
-            new_start_of_range = calendar_item.start - offset_delta
+            new_start_of_range = datetimeutils.subtract_offset(calendar_item.start, self.offset, self.offset_type,
+                                                               self._time_zone())
             if self.pk and self.sent and new_start_of_range != self.start_of_range:
                 if Reminder.should_reset_sent(new_start_of_range):
                     self.sent = False
@@ -272,13 +277,14 @@ class Reminder(BaseModel):
             if self.pk is not None or self.start_of_range is None:
                 next_start = self._get_next_course_occurrence_start()
                 if next_start:
-                    self.start_of_range = next_start - datetimeutils.offset_to_timedelta(self.offset, self.offset_type)
+                    self.start_of_range = datetimeutils.subtract_offset(next_start, self.offset, self.offset_type,
+                                                                        self._time_zone())
                 else:
                     self.start_of_range = None
 
         super().save(*args, **kwargs)
 
-    def _last_fired_occurrence_start(self, offset_delta):
+    def _last_fired_occurrence_start(self, tz):
         last_fired = (Reminder.objects
                       .filter(event_id=self.event_id, homework_id=self.homework_id, user_id=self.user_id,
                               type=self.type, offset=self.offset,
@@ -287,4 +293,4 @@ class Reminder(BaseModel):
                       .order_by('-start_of_range')
                       .values_list('start_of_range', flat=True)
                       .first())
-        return last_fired + offset_delta if last_fired else None
+        return datetimeutils.add_offset(last_fired, self.offset, self.offset_type, tz) if last_fired else None

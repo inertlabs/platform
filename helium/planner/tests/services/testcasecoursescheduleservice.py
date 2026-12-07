@@ -7,6 +7,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from helium.auth.tests.helpers import userhelper
+from helium.common.utils import datetimeutils
 from helium.planner.models import CourseSchedule
 from helium.planner.services import coursescheduleservice
 from helium.planner.services.coursescheduleservice import HeliumCourseScheduleError
@@ -286,6 +287,49 @@ class TestCaseCourseScheduleService(TestCase):
         # THEN
         self.assertEqual(cancelled, [])
         self.assertEqual(next_day_1, [(datetime.time(9, 0, 0), datetime.time(9, 50, 0))])
+
+    def test_class_at_a_local_time_dst_skips_moves_forward_on_that_day_in_both_views(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists(time_zone='America/Los_Angeles')
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user),
+                                                  start_date=datetime.date(2026, 3, 1),
+                                                  end_date=datetime.date(2026, 3, 15))
+        course_schedule = courseschedulehelper.given_course_schedule_exists(
+            course, days_of_week='1000000', sun_start_time=datetime.time(2, 30), sun_end_time=datetime.time(3, 30))
+        expected = [datetime.datetime(2026, 3, 1, 10, 30, tzinfo=datetime.timezone.utc),
+                    datetime.datetime(2026, 3, 8, 10, 30, tzinfo=datetime.timezone.utc),
+                    datetime.datetime(2026, 3, 15, 9, 30, tzinfo=datetime.timezone.utc)]
+
+        # WHEN
+        events = coursescheduleservice.course_schedules_to_events(course, course.schedules)
+        group = coursescheduleservice.course_schedule_to_recurrence_groups(course, course_schedule)[0]
+
+        # THEN
+        self.assertEqual([event.start for event in events], expected,
+                         '2:30 AM doesn\'t exist on Mar 8, so that class is at 3:30 AM PDT')
+        self.assertEqual([start for start, _ in datetimeutils.expand_recurrence(
+            group.recurrence_rule, group.start, group.end, ZoneInfo('America/Los_Angeles'))], expected)
+
+    def test_week_based_schedule_anchored_mid_week_alternates_whole_calendar_weeks_in_both_views(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists(time_zone='America/Los_Angeles')
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user),
+                                                  start_date=datetime.date(2026, 3, 4),
+                                                  end_date=datetime.date(2026, 3, 27))
+        course_schedule = courseschedulehelper.given_week_based_schedule_exists(
+            course, days_of_week='0101000', week_offset=0, anchor_date=datetime.date(2026, 3, 4))
+        tz = ZoneInfo('America/Los_Angeles')
+        expected = [datetime.date(2026, 3, 4), datetime.date(2026, 3, 16), datetime.date(2026, 3, 18)]
+
+        # WHEN
+        events = coursescheduleservice.course_schedules_to_events(course, course.schedules)
+        group = coursescheduleservice.course_schedule_to_recurrence_groups(course, course_schedule)[0]
+
+        # THEN
+        self.assertEqual([event.start.astimezone(tz).date() for event in events], expected,
+                         'the week of Wed Mar 4 is Week A from its Monday, so Mon Mar 9 is Week B')
+        self.assertEqual([start.astimezone(tz).date() for start, _ in datetimeutils.expand_recurrence(
+            group.recurrence_rule, group.start, group.end, tz)], expected)
 
     def test_resolve_week_index_counts_calendar_weeks(self):
         # GIVEN

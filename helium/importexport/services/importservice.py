@@ -25,6 +25,7 @@ from helium.planner.serializers.coursegroupserializer import CourseGroupSerializ
 from helium.planner.serializers.coursescheduleserializer import CourseScheduleSerializer
 from helium.planner.serializers.courseserializer import CourseSerializer
 from helium.planner.serializers.eventserializer import EventSerializer
+from helium.planner.serializers.gradescaleserializer import GradeScaleField
 from helium.planner.serializers.homeworkserializer import HomeworkSerializer
 from helium.planner.serializers.resourcegroupserializer import ResourceGroupSerializer
 from helium.planner.serializers.resourceserializer import ResourceSerializer
@@ -267,12 +268,12 @@ def _import_courses(courses, course_group_remap, existing_course_group_id=None):
             course_group_id = existing_course_group_id or _resolve_parent(
                 course_group_remap, course.get('course_group'), 'courses', 'course_group')
             course['course_group'] = course_group_id
-            template = course.get('grade_scale_template')
-            if (existing_course_group_id and template is not None
-                    and template in dict(enums.COURSE_GRADE_SCALE_TEMPLATE_CHOICES)
-                    and not gradeutils.is_compatible_preset(template, existing_grade_scale)):
+            grade_scale = _course_grade_scale(course)
+            if (existing_course_group_id and grade_scale is not None
+                    and not gradeutils.is_compatible_grade_scale(grade_scale, existing_grade_scale)):
                 logger.info(f"Course {course['id']} imported on its group's grade scale; "
                             "its own doesn't fit the group")
+                course['grade_scale'] = None
                 course['grade_scale_template'] = None
 
             serializer = CourseSerializer(data=course)
@@ -287,6 +288,19 @@ def _import_courses(courses, course_group_remap, existing_course_group_id=None):
     logger.info(f"Imported {len(courses)} courses.")
 
     return course_remap
+
+
+def _course_grade_scale(course):
+    if course.get('grade_scale') is not None:
+        try:
+            return GradeScaleField().run_validation(course['grade_scale'])
+        except (ValidationError, DjangoValidationError):
+            return None
+
+    template = course.get('grade_scale_template')
+    if template in dict(enums.COURSE_GRADE_SCALE_TEMPLATE_CHOICES):
+        return gradeutils.preset_grade_scale(template)
+    return None
 
 
 def _import_course_schedules(course_schedules, course_remap):

@@ -46,8 +46,8 @@ def _push_body(reminder):
         local_time = timezone.localtime(reminder.occurrence_bounds()[0])
         all_day = reminder.calendar_item.all_day
     elif reminder.course:
-        class_start = reminder.start_of_range + datetimeutils.offset_to_timedelta(reminder.offset,
-                                                                                  reminder.offset_type)
+        class_start = datetimeutils.add_offset(reminder.start_of_range, reminder.offset, reminder.offset_type,
+                                               ZoneInfo(reminder.get_user().settings.time_zone))
         local_time = timezone.localtime(class_start)
     else:
         return reminder.message
@@ -376,8 +376,9 @@ def create_next_repeating_reminder(reminder):
         return None
 
     # Compute the start time of the class that just fired so we skip it when searching.
-    offset_delta = datetimeutils.offset_to_timedelta(reminder.offset, reminder.offset_type)
-    fired_class_start = reminder.start_of_range + offset_delta if reminder.start_of_range else None
+    tz = ZoneInfo(reminder.get_user().settings.time_zone)
+    fired_class_start = (datetimeutils.add_offset(reminder.start_of_range, reminder.offset, reminder.offset_type, tz)
+                         if reminder.start_of_range else None)
 
     new_reminder = Reminder(
         message=reminder.message,
@@ -392,7 +393,8 @@ def create_next_repeating_reminder(reminder):
 
     next_start = new_reminder._get_next_course_occurrence_start(after_datetime=fired_class_start)
     if next_start:
-        new_reminder.start_of_range = next_start - offset_delta
+        new_reminder.start_of_range = datetimeutils.subtract_offset(next_start, reminder.offset, reminder.offset_type,
+                                                                    tz)
         new_reminder.save()
         return new_reminder
 

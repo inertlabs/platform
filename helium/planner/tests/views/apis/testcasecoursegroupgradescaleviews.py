@@ -86,7 +86,7 @@ class TestCaseCourseGroupGradeScaleViews(APITestCase):
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
         # WHEN
-        response = self._create_course_group(grade_scale_template=enums.GRADE_SCALE_4_5, grade_scale=_CUSTOM_SCALE)
+        response = self._create_course_group(grade_scale_template=enums.GRADE_SCALE_9_0, grade_scale=_CUSTOM_SCALE)
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -98,7 +98,7 @@ class TestCaseCourseGroupGradeScaleViews(APITestCase):
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
         # WHEN
-        response = self._create_course_group(grade_scale_template=enums.GRADE_SCALE_4_5,
+        response = self._create_course_group(grade_scale_template=enums.GRADE_SCALE_9_0,
                                              grade_scale=gradeutils.preset_grade_scale(enums.GRADE_SCALE_4_0))
 
         # THEN
@@ -110,12 +110,12 @@ class TestCaseCourseGroupGradeScaleViews(APITestCase):
         userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
         # WHEN
-        response = self._create_course_group(grade_scale_template=enums.GRADE_SCALE_4_5,
-                                             grade_scale=gradeutils.preset_grade_scale(enums.GRADE_SCALE_4_5))
+        response = self._create_course_group(grade_scale_template=enums.GRADE_SCALE_9_0,
+                                             grade_scale=gradeutils.preset_grade_scale(enums.GRADE_SCALE_9_0))
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data['grade_scale_template'], enums.GRADE_SCALE_4_5)
+        self.assertEqual(response.data['grade_scale_template'], enums.GRADE_SCALE_9_0)
 
     def test_put_with_template_and_a_conflicting_scale_is_rejected(self):
         # GIVEN
@@ -123,7 +123,7 @@ class TestCaseCourseGroupGradeScaleViews(APITestCase):
         course_group = coursegrouphelper.given_course_group_exists(user)
 
         # WHEN
-        response = self._put_course_group(course_group, grade_scale_template=enums.GRADE_SCALE_4_5,
+        response = self._put_course_group(course_group, grade_scale_template=enums.GRADE_SCALE_9_0,
                                           grade_scale=_CUSTOM_SCALE)
 
         # THEN
@@ -137,7 +137,7 @@ class TestCaseCourseGroupGradeScaleViews(APITestCase):
         coursegrouphelper.given_course_group_exists(user, start_date=datetime.date(2016, 1, 6),
                                                     grade_scale=_CUSTOM_SCALE)
         coursegrouphelper.given_course_group_exists(user, start_date=datetime.date(2017, 1, 6), example_schedule=True,
-                                                    grade_scale_template=enums.GRADE_SCALE_4_5)
+                                                    grade_scale_template=enums.GRADE_SCALE_9_0)
 
         # WHEN
         response = self._create_course_group()
@@ -151,7 +151,7 @@ class TestCaseCourseGroupGradeScaleViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         coursegrouphelper.given_course_group_exists(user, start_date=datetime.date(2016, 1, 6),
-                                                    grade_scale_template=enums.GRADE_SCALE_4_5)
+                                                    grade_scale_template=enums.GRADE_SCALE_9_0)
         coursegrouphelper.given_course_group_exists(user, start_date=datetime.date(2017, 1, 6),
                                                     grade_scale_template=enums.GRADE_SCALE_NONE)
 
@@ -223,12 +223,12 @@ class TestCaseCourseGroupGradeScaleViews(APITestCase):
         course = coursehelper.given_graded_course_exists(course_group, 96, credits=3)
 
         # WHEN
-        response = self._put_course_group(course_group, grade_scale_template=enums.GRADE_SCALE_4_5)
+        response = self._put_course_group(course_group, grade_scale_template=enums.GRADE_SCALE_9_0)
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(float(response.data['gpa']), 4.5)
-        self.assertEqual(float(Course.objects.get(pk=course.pk).grade_point), 4.5)
+        self.assertEqual(float(response.data['gpa']), 9.0)
+        self.assertEqual(float(Course.objects.get(pk=course.pk).grade_point), 9.0)
 
     def test_switching_to_no_scale_clears_grade_points_and_gpa(self):
         # GIVEN

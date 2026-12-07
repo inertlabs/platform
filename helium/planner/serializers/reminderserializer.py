@@ -1,4 +1,5 @@
 import logging
+from zoneinfo import ZoneInfo
 
 from django.utils.translation import gettext
 from rest_framework import serializers
@@ -72,17 +73,19 @@ class ReminderSerializer(serializers.ModelSerializer):
             course = attrs.get('course') or (self.instance and self.instance.course)
             offset = attrs.get('offset', getattr(self.instance, 'offset', None))
             offset_type = attrs.get('offset_type', getattr(self.instance, 'offset_type', None))
-            offset_delta = datetimeutils.offset_to_timedelta(offset, offset_type)
 
             if homework:
-                attrs['start_of_range'] = homework.start - offset_delta
+                attrs['start_of_range'] = datetimeutils.subtract_offset(
+                    homework.start, offset, offset_type, ZoneInfo(homework.get_user().settings.time_zone))
             elif event:
-                attrs['start_of_range'] = event.start - offset_delta
+                attrs['start_of_range'] = datetimeutils.subtract_offset(
+                    event.start, offset, offset_type, ZoneInfo(event.get_user().settings.time_zone))
             elif course:
                 temp = Reminder(course=course, offset=offset, offset_type=offset_type)
                 next_start = temp._get_next_course_occurrence_start()
                 if next_start:
-                    attrs['start_of_range'] = next_start - offset_delta
+                    attrs['start_of_range'] = datetimeutils.subtract_offset(
+                        next_start, offset, offset_type, ZoneInfo(course.get_user().settings.time_zone))
                 else:
                     attrs['start_of_range'] = None
 

@@ -67,10 +67,10 @@ class GradeCourseSerializer(GradeHolderSerializer):
                   'the group has no grade scale.')
     grade_scale_template = serializers.IntegerField(
         allow_null=True,
-        help_text='The course\'s preset grade scale, or null when it uses the group\'s `grade_scale`.')
+        help_text='The preset the course\'s own grade scale matches, or null for a custom scale or the group\'s.')
     grade_scale = GradeScaleBandSerializer(
         many=True,
-        help_text='The bands that turn the course\'s grade into its `grade_point`: its preset\'s, else the group\'s.')
+        help_text='The bands that turn the course\'s grade into its `grade_point`: its own, else the group\'s.')
     categories = GradeCategorySerializer(many=True)
 
 
