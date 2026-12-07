@@ -10,6 +10,7 @@ from rest_framework.test import APITestCase
 
 from helium.auth.models import UserSettings
 from helium.auth.tests.helpers import oauthhelper, userhelper
+from helium.common import enums
 from helium.common.tests.helpers import commonhelper
 from helium.importexport.tests.helpers import exampleschedulehelper
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, homeworkhelper
@@ -560,7 +561,7 @@ class TestCaseUserViews(APITestCase):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         UserOAuthProvider.objects.create(
             user=user,
-            provider=UserOAuthProvider.PROVIDER_GOOGLE,
+            provider=enums.GOOGLE,
             provider_user_id='firebase-uid-123'
         )
 

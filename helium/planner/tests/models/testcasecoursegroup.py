@@ -15,14 +15,14 @@ class TestCaseCourseGroup(TestCase):
         course = coursehelper.given_graded_course_exists(course_group, 96, credits=3)
 
         # WHEN
-        course_group.grade_scale = gradeutils.preset_grade_scale(enums.GRADE_SCALE_4_5)
+        course_group.grade_scale = gradeutils.preset_grade_scale(enums.GRADE_SCALE_9_0)
         course_group.save()
 
         # THEN
         course_group = CourseGroup.objects.get(pk=course_group.pk)
-        self.assertEqual(course_group.grade_scale_template, enums.GRADE_SCALE_4_5)
-        self.assertEqual(float(course_group.gpa), 4.5)
-        self.assertEqual(float(Course.objects.get(pk=course.pk).grade_point), 4.5)
+        self.assertEqual(course_group.grade_scale_template, enums.GRADE_SCALE_9_0)
+        self.assertEqual(float(course_group.gpa), 9.0)
+        self.assertEqual(float(Course.objects.get(pk=course.pk).grade_point), 9.0)
 
     def test_saving_a_custom_scale_clears_its_template(self):
         # GIVEN
@@ -43,3 +43,36 @@ class TestCaseCourseGroup(TestCase):
         self.assertIsNone(course_group.grade_scale_template)
         self.assertEqual(float(course_group.gpa), 3)
         self.assertEqual(float(Course.objects.get(pk=course.pk).grade_point), 3)
+
+    def test_changing_the_scale_keeps_class_bands_that_still_fit(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group, grade_scale=coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+
+        # WHEN
+        course_group.grade_scale = gradeutils.preset_grade_scale(enums.GRADE_SCALE_4_0_PLUS_MINUS)
+        course_group.save()
+
+        # THEN
+        course.refresh_from_db()
+        self.assertEqual(course.grade_scale, coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+
+    def test_changing_the_scale_returns_classes_that_no_longer_fit_to_the_group_scale(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        custom = coursehelper.given_course_exists(course_group, grade_scale=coursehelper.CUSTOM_FOUR_POINT_GRADE_SCALE)
+        preset = coursehelper.given_course_exists(course_group, grade_scale_template=enums.GRADE_SCALE_4_0)
+
+        # WHEN
+        course_group.grade_scale = gradeutils.preset_grade_scale(enums.GRADE_SCALE_10_0)
+        course_group.save()
+
+        # THEN
+        custom.refresh_from_db()
+        preset.refresh_from_db()
+        self.assertIsNone(custom.grade_scale)
+        self.assertIsNone(custom.grade_scale_template)
+        self.assertIsNone(preset.grade_scale)
+        self.assertIsNone(preset.grade_scale_template)

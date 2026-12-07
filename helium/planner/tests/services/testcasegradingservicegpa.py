@@ -179,7 +179,7 @@ class TestCaseGradingServiceGpa(TestCase):
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_graded_course_exists(course_group, 96, credits=3)
         CourseGroup.objects.filter(pk=course_group.pk).update(
-            grade_scale=gradeutils.preset_grade_scale(enums.GRADE_SCALE_4_5))
+            grade_scale=gradeutils.preset_grade_scale(enums.GRADE_SCALE_9_0))
 
         # WHEN
         gradingservice.recalculate_course_group_gpa(course_group.pk)
@@ -187,8 +187,8 @@ class TestCaseGradingServiceGpa(TestCase):
         # THEN
         course.refresh_from_db()
         course_group.refresh_from_db()
-        self.assertEqual(float(course.grade_point), 4.5)
-        self.assertEqual(float(course_group.gpa), 4.5)
+        self.assertEqual(float(course.grade_point), 9.0)
+        self.assertEqual(float(course_group.gpa), 9.0)
 
     def test_group_without_a_scale_has_no_grade_points_or_gpa(self):
         # GIVEN
@@ -261,7 +261,7 @@ class TestCaseGradingServiceGpa(TestCase):
 
         # WHEN
         course = Course.objects.get(pk=course.pk)
-        course.grade_scale_template = enums.GRADE_SCALE_4_0
+        course.grade_scale = gradeutils.preset_grade_scale(enums.GRADE_SCALE_4_0)
         course.save()
 
         # THEN

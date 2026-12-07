@@ -1,22 +1,14 @@
 from django.conf import settings
 from django.db import models
 
+from helium.common import enums
+
 
 class UserOAuthProvider(models.Model):
     """
     Tracks which OAuth providers a user has linked to their account.
     Allows users to have multiple authentication methods and switch between providers.
     """
-    PROVIDER_GOOGLE = 'google'
-    PROVIDER_APPLE = 'apple'
-    PROVIDER_MICROSOFT = 'microsoft'
-
-    PROVIDER_CHOICES = [
-        (PROVIDER_GOOGLE, 'Google'),
-        (PROVIDER_APPLE, 'Apple'),
-        (PROVIDER_MICROSOFT, 'Microsoft'),
-    ]
-
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -26,7 +18,7 @@ class UserOAuthProvider(models.Model):
 
     provider = models.CharField(
         max_length=50,
-        choices=PROVIDER_CHOICES,
+        choices=enums.OAUTH_PROVIDER_CHOICES,
         help_text='The OAuth provider.'
     )
 

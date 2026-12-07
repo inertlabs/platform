@@ -74,8 +74,8 @@ class SharedScheduleView(GenericViewSet, HeliumAPIView):
     def import_shared(self, request, share_token, *args, **kwargs):
         """
         Copy what the share link with this `share_token` shares, as it is now, into the authenticated user's account.
-        The copy is the user's own and doesn't follow later changes. A shared course whose `grade_scale_template`
-        doesn't fit the `course_group`'s `grade_scale` uses the group's `grade_scale` instead. A link that doesn't
+        The copy is the user's own and doesn't follow later changes. A shared course whose own `grade_scale` doesn't
+        fit the `course_group`'s `grade_scale` uses the group's `grade_scale` instead. A link that doesn't
         exist, was rotated, or has sharing off returns `404`.
         """
         dry_run = is_dry_run(request)

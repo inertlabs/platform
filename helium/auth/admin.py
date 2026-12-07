@@ -31,6 +31,7 @@ from helium.auth.services.pushtokenservice import revoke_push_tokens
 from helium.auth.services.tokenservice import blacklist_refresh_tokens, revoke_auth_tokens
 from helium.auth.tasks import send_password_reset_email, send_dormant_user_warning_email
 from helium.auth.utils.userutils import generate_unique_username_from_email, is_admin_allowed_email
+from helium.common import enums
 from helium.common.admin import admin_site, BaseModelAdmin, ObjectActionsMixin, staff_filter, \
     has_course_schedule_filter, has_credits_filter, has_weighted_grading_filter, prompt_for_review_filter, \
     review_prompts_requested_filter, logged_action
@@ -116,7 +117,7 @@ class OAuthProviderFilter(SimpleListFilter):
     parameter_name = 'oauth_provider'
 
     def lookups(self, request, model_admin):
-        return [('none', 'None (password only)')] + list(UserOAuthProvider.PROVIDER_CHOICES)
+        return [('none', 'None (password only)')] + list(enums.OAUTH_PROVIDER_CHOICES)
 
     def queryset(self, request, queryset):
         if self.value() == 'none':
@@ -407,7 +408,7 @@ class UserAdmin(ObjectActionsMixin, admin.UserAdmin, BaseModelAdmin):
                    'settings__show_getting_started',
                    'settings__default_view', 'settings__remember_filter_state',
                    'settings__calendar_event_limit', 'settings__default_reminder_type',
-                   'settings__color_scheme_theme', 'settings__calendar_use_category_colors',
+                   'settings__color_scheme_theme', 'settings__calendar_use_category_colors', 'settings__language',
                    OAuthProviderFilter, ClientFilter, HasApiTokenFilter, HasConnectedAppFilter,
                    has_weighted_grading_filter('course_groups__courses__categories__weight'),
                    has_credits_filter('course_groups__courses__credits'),
@@ -552,7 +553,7 @@ class UserSettingsAdmin(BaseModelAdmin):
                     'review_prompts_requested', 'get_last_activity']
     list_filter = ['default_view', 'week_starts_on', 'date_format', 'time_format', 'number_format',
                    'remember_filter_state', 'calendar_event_limit', 'calendar_use_category_colors',
-                   'default_reminder_type', 'color_scheme_theme',
+                   'default_reminder_type', 'color_scheme_theme', 'language', 'setup_state',
                    prompt_for_review_filter('prompt_for_review'),
                    review_prompts_requested_filter('review_prompts_requested'), staff_filter('user')]
     search_fields = ('user__id', 'user__email')

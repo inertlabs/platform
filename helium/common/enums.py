@@ -216,7 +216,6 @@ GRADE_SCALE_NONE = 0
 GRADE_SCALE_4_0 = 1
 GRADE_SCALE_4_0_PLUS_MINUS = 2
 GRADE_SCALE_4_33_PLUS_MINUS = 3
-GRADE_SCALE_4_5 = 4
 GRADE_SCALE_7_0 = 5
 GRADE_SCALE_9_0 = 6
 GRADE_SCALE_10_0 = 7
@@ -233,9 +232,6 @@ GRADE_SCALE_TEMPLATES = {
         (0, 0, 'F'), (60, 0.67, 'D-'), (63, 1, 'D'), (67, 1.33, 'D+'), (70, 1.67, 'C-'), (73, 2, 'C'),
         (77, 2.33, 'C+'), (80, 2.67, 'B-'), (83, 3, 'B'), (87, 3.33, 'B+'), (90, 3.67, 'A-'), (93, 4, 'A'),
         (97, 4.33, 'A+'))},
-    GRADE_SCALE_4_5: {'label': '4.5', 'scale': _grade_scale(
-        (0, 0, 'F'), (60, 1, 'D'), (65, 1.5, 'D+'), (70, 2, 'C'), (75, 2.5, 'C+'), (80, 3, 'B'), (85, 3.5, 'B+'),
-        (90, 4, 'A'), (95, 4.5, 'A+'))},
     GRADE_SCALE_7_0: {'label': '7.0', 'scale': _grade_scale(
         (0, 1, 'F'), (25, 2, 'F'), (40, 3, 'F'), (50, 4, 'P'), (65, 5, 'C'), (75, 6, 'D'), (85, 7, 'HD'))},
     GRADE_SCALE_9_0: {'label': '9.0', 'scale': _grade_scale(
@@ -254,6 +250,15 @@ GRADE_SCALE_TEMPLATES = {
 GRADE_SCALE_TEMPLATE_CHOICES = tuple((key, template['label']) for key, template in GRADE_SCALE_TEMPLATES.items())
 COURSE_GRADE_SCALE_TEMPLATE_CHOICES = tuple(choice for choice in GRADE_SCALE_TEMPLATE_CHOICES
                                             if choice[0] != GRADE_SCALE_NONE)
+
+GOOGLE = 'google'
+APPLE = 'apple'
+MICROSOFT = 'microsoft'
+OAUTH_PROVIDER_CHOICES = (
+    (GOOGLE, 'Google'),
+    (APPLE, 'Apple'),
+    (MICROSOFT, 'Microsoft'),
+)
 
 PLANNER_READ = 'planner:read'
 PLANNER_NOTES_READ = 'planner:notes:read'

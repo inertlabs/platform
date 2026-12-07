@@ -6,6 +6,7 @@ from django.db.models.functions import Cast, Length
 from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 
+from helium.common import enums
 from helium.common.admin import admin_site, BaseModelAdmin, ObjectActionsMixin, staff_filter, \
     has_course_schedule_filter, has_credits_filter, has_weighted_grading_filter, logged_action
 from helium.planner.models import CourseGroup, Course, Category, Attachment, ResourceGroup, Resource, Event, \
@@ -128,11 +129,31 @@ class AttachmentAdmin(BaseModelAdmin):
     linked_entity.short_description = 'Linked Entity'
 
 
+class GradeScaleFilter(SimpleListFilter):
+    title = 'grade scale'
+    parameter_name = 'grade_scale'
+
+    def lookups(self, request, model_admin):
+        if model_admin.model is Course:
+            return [*((str(key), label) for key, label in enums.COURSE_GRADE_SCALE_TEMPLATE_CHOICES),
+                    ('custom', 'Custom'), ('group', "Group's")]
+        return [*((str(key), label) for key, label in enums.GRADE_SCALE_TEMPLATE_CHOICES), ('custom', 'Custom')]
+
+    def queryset(self, request, queryset):
+        if self.value() == 'custom':
+            return queryset.filter(grade_scale_template__isnull=True, grade_scale__isnull=False)
+        if self.value() == 'group':
+            return queryset.filter(grade_scale__isnull=True)
+        if self.value():
+            return queryset.filter(grade_scale_template=self.value())
+        return queryset
+
+
 class CourseGroupAdmin(ObjectActionsMixin, BaseModelAdmin):
     list_display = ('title', 'shown_on_calendar', 'start_date', 'num_courses', 'num_homework',
                     'num_attachments', 'updated_at', 'get_user',)
     list_filter = ('shown_on_calendar', 'example_schedule', has_course_schedule_filter('courses__schedules'),
-                   staff_filter('user'))
+                   GradeScaleFilter, 'share_enabled', staff_filter('user'))
     search_fields = ('id', 'user__username', 'user__email', 'title')
     autocomplete_fields = ('user',)
     actions = [recalculate_grade]
@@ -217,8 +238,8 @@ class CourseAdmin(ObjectActionsMixin, BaseModelAdmin):
                     'num_attachments', 'updated_at', 'get_user',)
     list_filter = ('is_online', 'course_group__shown_on_calendar', 'course_group__example_schedule',
                    has_course_schedule_filter('schedules'), has_weighted_grading_filter('categories__weight'),
-                   has_credits_filter('credits'), HasReminderFilter, HasAttachmentFilter,
-                   staff_filter('course_group__user'))
+                   has_credits_filter('credits'), GradeScaleFilter, 'share_enabled', HasReminderFilter,
+                   HasAttachmentFilter, staff_filter('course_group__user'))
     search_fields = ('id', 'title', 'teacher_email', 'course_group__id', 'course_group__user__username',
                      'course_group__user__email')
     autocomplete_fields = ('course_group',)
@@ -294,7 +315,7 @@ class HasCourseScheduleFilter(SimpleListFilter):
 class CourseScheduleAdmin(BaseModelAdmin):
     list_display = ('days_of_week', 'get_course', 'get_course_group', 'updated_at', 'get_user')
     list_filter = ('course__course_group__shown_on_calendar', 'course__course_group__example_schedule',
-                   HasCourseScheduleFilter, staff_filter('course__course_group__user'))
+                   HasCourseScheduleFilter, 'template', staff_filter('course__course_group__user'))
     search_fields = ('id', 'course__id', 'course__course_group__user__username', 'course__course_group__user__email')
     autocomplete_fields = ('course',)
 
@@ -512,8 +533,8 @@ class ResourceGroupAdmin(BaseModelAdmin):
 class ResourceAdmin(BaseModelAdmin):
     list_display = ('title', 'get_resource_group', 'status', 'condition', 'num_attachments', 'updated_at',
                     'get_user',)
-    list_filter = ('resource_group__shown_on_calendar', 'resource_group__example_schedule', HasAttachmentFilter,
-                   staff_filter('resource_group__user'))
+    list_filter = ('resource_group__shown_on_calendar', 'resource_group__example_schedule', 'status', 'condition',
+                   HasAttachmentFilter, staff_filter('resource_group__user'))
     search_fields = ('id', 'title', 'resource_group__id', 'resource_group__user__username',
                      'resource_group__user__email')
     autocomplete_fields = ('resource_group',)
@@ -595,7 +616,7 @@ def mark_reminders_unsent(modeladmin, request, queryset):
 
 class ReminderAdmin(ObjectActionsMixin, BaseModelAdmin):
     list_display = ('message', 'start_of_range', 'type', 'sent', 'dismissed', 'updated_at', 'get_user',)
-    list_filter = ('type', 'sent', 'dismissed', ReminderTypeFilter,
+    list_filter = ('type', 'offset_type', 'sent', 'dismissed', ReminderTypeFilter,
                    ReminderExampleScheduleFilter, staff_filter('user'))
     search_fields = ('id', 'message', 'user__username', 'user__email')
     ordering = ('-start_of_range',)

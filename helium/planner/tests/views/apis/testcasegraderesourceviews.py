@@ -490,7 +490,7 @@ class TestCaseGradeResourceViews(APITestCase):
                                                              start_date=datetime.date(2018, 1, 8))
         abroad = coursegrouphelper.given_course_group_exists(user, title='Abroad',
                                                              start_date=datetime.date(2017, 5, 1),
-                                                             grade_scale_template=enums.GRADE_SCALE_4_5)
+                                                             grade_scale_template=enums.GRADE_SCALE_9_0)
         example = coursegrouphelper.given_course_group_exists(user, title='Example',
                                                               start_date=datetime.date(2019, 1, 1),
                                                               example_schedule=True)

@@ -65,7 +65,7 @@ def recalculate_course_grade(self, course_id, retries=0, recalculate_group=True)
         course_group = course.course_group
 
         gradingservice.recalculate_course_grade(
-            course_id, gradeutils.effective_grade_scale(course.grade_scale_template, course_group.grade_scale))
+            course_id, gradeutils.effective_grade_scale(course.grade_scale, course_group.grade_scale))
 
         if recalculate_group:
             recalculate_course_group_grade(course_group.id)

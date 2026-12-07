@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 16:28+0000\n"
+"POT-Creation-Date: 2026-12-07 10:40-0600\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1018,6 +1018,7 @@ msgid ""
 msgstr ""
 
 #: planner/serializers/coursegroupserializer.py
+#: planner/serializers/courseserializer.py
 msgid ""
 "Doesn't match `grade_scale`. Send one or the other, or values that match the "
 "preset."

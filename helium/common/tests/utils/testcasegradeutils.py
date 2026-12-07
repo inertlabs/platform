@@ -65,12 +65,12 @@ class TestCaseGradeUtils(SimpleTestCase):
         # THEN
         self.assertEqual(compatible, [])
 
-    def test_effective_grade_scale_is_the_presets_when_set(self):
+    def test_effective_grade_scale_is_the_courses_when_set(self):
         # GIVEN
         group_scale = preset_grade_scale(enums.GRADE_SCALE_4_0_PLUS_MINUS)
 
         # WHEN
-        with_preset = effective_grade_scale(enums.GRADE_SCALE_4_0, group_scale)
+        with_preset = effective_grade_scale(preset_grade_scale(enums.GRADE_SCALE_4_0), group_scale)
         without = effective_grade_scale(None, group_scale)
 
         # THEN
@@ -79,7 +79,7 @@ class TestCaseGradeUtils(SimpleTestCase):
 
     def test_effective_grade_scale_is_none_when_the_group_has_none(self):
         # WHEN
-        scale = effective_grade_scale(enums.GRADE_SCALE_4_0, [])
+        scale = effective_grade_scale(preset_grade_scale(enums.GRADE_SCALE_4_0), [])
 
         # THEN
         self.assertEqual(scale, [])

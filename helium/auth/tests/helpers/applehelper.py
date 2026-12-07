@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from django.test import override_settings
 
 from helium.auth.models import UserOAuthProvider
+from helium.common import enums
 from helium.common.utils import cryptoutils
 
 
@@ -21,7 +22,7 @@ def given_apple_sign_in_configured():
 
 
 def given_apple_provider_with_refresh_token(user, refresh_token='apple-refresh-token', provider_user_id='apple-uid'):
-    return UserOAuthProvider.objects.create(user=user, provider=UserOAuthProvider.PROVIDER_APPLE,
+    return UserOAuthProvider.objects.create(user=user, provider=enums.APPLE,
                                             provider_user_id=provider_user_id,
                                             encrypted_refresh_token=cryptoutils.encrypt(refresh_token),
                                             client_id='com.heliumedu.heliumapp')

@@ -40,8 +40,8 @@ SHARE_RULES = {
         replace=('user',),
         never=_ROW_KEYS + ('shown_on_calendar', 'example_schedule', 'share_token', 'share_enabled')),
     Course: ShareRule(
-        share=('title', 'room', 'credits', 'color', 'website', 'is_online', 'grade_scale_template', 'teacher_name',
-               'teacher_email', 'start_date', 'end_date', 'exceptions'),
+        share=('title', 'room', 'credits', 'color', 'website', 'is_online', 'grade_scale', 'grade_scale_template',
+               'teacher_name', 'teacher_email', 'start_date', 'end_date', 'exceptions'),
         reset={'current_grade': enums.NO_GRADE, 'grade_point': enums.NO_GRADE, 'trend': None},
         replace=('course_group',),
         never=_ROW_KEYS + ('share_token', 'share_enabled')),

@@ -6,7 +6,7 @@ from helium.common import enums
 from helium.common.errormessages import EXCEPTION_DATES_OUTSIDE_GROUP_MESSAGE
 from helium.common.models import BaseModel
 from helium.common.utils.cryptoutils import generate_secret_token
-from helium.common.utils.gradeutils import compatible_presets, default_grade_scale, preset_for
+from helium.common.utils.gradeutils import default_grade_scale, is_compatible_grade_scale, preset_for
 from helium.common.utils.validators import validate_and_normalize_date_csv
 from helium.planner.managers.coursegroupmanager import CourseGroupManager
 
@@ -80,9 +80,11 @@ class CourseGroup(BaseModel):
         return f'{self.title} ({self.get_user().get_username()})'
 
     def _clear_incompatible_course_grade_scales(self):
-        (self.courses.filter(grade_scale_template__isnull=False)
-         .exclude(grade_scale_template__in=compatible_presets(self.grade_scale))
-         .update(grade_scale_template=None))
+        courses = self.courses.filter(grade_scale__isnull=False).only('pk', 'grade_scale')
+        incompatible = [course.pk for course in courses
+                        if not is_compatible_grade_scale(course.grade_scale, self.grade_scale)]
+        if incompatible:
+            self.courses.filter(pk__in=incompatible).update(grade_scale=None, grade_scale_template=None)
 
     def get_user(self):
         return self.user

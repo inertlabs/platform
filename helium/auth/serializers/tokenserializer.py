@@ -16,7 +16,7 @@ from rest_framework_simplejwt.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.utils import get_md5_hash_password
 
-from helium.auth.models import UserClientActivity, UserOAuthProvider, UserSettings
+from helium.auth.models import UserClientActivity, UserSettings
 from helium.auth.tasks import blacklist_refresh_token
 from helium.auth.utils.userutils import mark_user_active
 from helium.common import enums, errorcodes
@@ -203,7 +203,7 @@ class OAuthLoginSerializer(serializers.Serializer):
         write_only=True
     )
     provider = serializers.ChoiceField(
-        choices=UserOAuthProvider.PROVIDER_CHOICES,
+        choices=enums.OAUTH_PROVIDER_CHOICES,
         help_text='The OAuth provider (google or apple).',
         write_only=True
     )
