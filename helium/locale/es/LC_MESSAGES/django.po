@@ -427,11 +427,6 @@ msgstr "Nota"
 
 #: common/errormessages.py
 #, python-format
-msgid "Admin email must be within an allowed domain (%(domains)s)."
-msgstr "El correo electrónico del administrador debe pertenecer a un dominio permitido (%(domains)s)."
-
-#: common/errormessages.py
-#, python-format
 msgid "Attachment \"%(name)s\" file type is not allowed."
 msgstr "No se permite el tipo de archivo del adjunto \"%(name)s\"."
 

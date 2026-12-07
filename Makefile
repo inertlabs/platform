@@ -2,7 +2,7 @@
 
 SHELL := /usr/bin/env bash
 PYTHON_BIN := python
-PLATFORM_VENV ?= venv
+PLATFORM_VENV ?= .venv
 TAG_VERSION ?= latest
 PLATFORM ?= arm64
 
@@ -113,18 +113,22 @@ check: install-dev
 		cd helium; \
 		catalog=locale/en/LC_MESSAGES/django.po; \
 		saved="$$(mktemp)"; \
+		translatable="$$(mktemp)"; \
 		cp "$$catalog" "$$saved"; \
-		trap 'mv "$$saved" "$$catalog"' EXIT; \
+		trap 'mv "$$saved" "$$catalog"; rm -f "$$translatable"' EXIT; \
 		ENVIRONMENT=local python ../manage.py makemessages $(MAKEMESSAGES_ARGS); \
 		diff -I '^"POT-Creation-Date: ' "$$saved" "$$catalog" || \
 			{ echo "helium/locale is out of date: run make build-messages"; exit 1; }; \
+		msggrep --invert-match --msgctxt --regexp='^admin$$' -o "$$translatable" "$$catalog"; \
 		for translation in locale/*/LC_MESSAGES/django.po; do \
 			[ "$$translation" = "$$catalog" ] && continue; \
 			stats="$$(msgfmt --check --statistics -o /dev/null "$$translation" 2>&1)" || \
 				{ echo "$$stats"; echo "$$translation has format errors"; exit 1; }; \
+			grep -q '^msgctxt "admin"$$' "$$translation" && \
+				{ echo "$$translation translates admin-only messages (msgctxt \"admin\"), which stay English"; exit 1; }; \
 			stale="$$(msgcmp --use-untranslated "$$catalog" "$$translation" 2>&1)" || \
 				{ echo "$$stale"; echo "$$translation has messages $$catalog no longer has"; exit 1; }; \
-			missing="$$(msgcmp --use-untranslated "$$translation" "$$catalog" 2>&1)" || \
+			missing="$$(msgcmp --use-untranslated "$$translation" "$$translatable" 2>&1)" || \
 				{ echo "$$missing"; echo "$$translation is missing messages $$catalog has"; exit 1; }; \
 			echo "$$translation: $$stats"; \
 			case "$$stats" in *untranslated*|*fuzzy*) \

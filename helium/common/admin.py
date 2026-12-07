@@ -108,6 +108,16 @@ class PlatformAdminSite(_AdminBase):
                  name='periodic-tasks'),
         ] + super().get_urls()
 
+    def register_proxy(self, proxy_model, admin_class):
+        """
+        Register a proxy that shows a third-party model under one of the platform's apps. The concrete model is
+        registered too, hidden from the index, because Django only renders related-object lookups and add/change links
+        for registered models.
+        """
+        self.register(proxy_model, admin_class)
+        self.register(proxy_model._meta.concrete_model,
+                      type(admin_class.__name__, (admin_class,), {'has_module_permission': lambda _, request: False}))
+
     def get_app_list(self, request, app_label=None):
         app_list = super().get_app_list(request, app_label)
         if app_label is not None:

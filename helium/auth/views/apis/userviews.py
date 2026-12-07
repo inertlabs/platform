@@ -3,7 +3,7 @@ import logging
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from django.utils.translation import gettext
+from django.utils.translation import gettext, pgettext
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated, NotFound, ValidationError
@@ -105,11 +105,19 @@ class UserDeleteResourceView(HeliumAPIView):
         OAuth-only users (no usable password) may submit an empty body; the access token already
         proves authentication.
 
+        Admin accounts are rejected with a 400 (`admin_account_undeletable`); they can only be deleted from the Django
+        admin.
+
         The response is immediate. Outstanding refresh tokens are blacklisted before returning, but the
         actual data deletion runs in the background — accounts and their data may persist for a short
         window after the response.
         """
         user = self.get_object()
+
+        if user.is_superuser:
+            raise ValidationError(
+                {'non_field_errors': [pgettext('admin', 'Admin accounts can only be deleted from the Django admin.')]},
+                code=errorcodes.ADMIN_ACCOUNT_UNDELETABLE)
 
         # Only require password verification if user has a usable password
         if user.has_usable_password():
