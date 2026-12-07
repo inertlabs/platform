@@ -53,8 +53,8 @@ class UserOAuthProvider(models.Model):
             ('provider', 'provider_user_id'),
         ]
         ordering = ['-created_at']
-        verbose_name = 'OAuth provider'
-        verbose_name_plural = 'OAuth providers'
+        verbose_name = 'Linked sign-in account'
+        verbose_name_plural = 'Linked sign-in accounts'
 
     def __str__(self):
         return f"{self.user.username} - {self.get_provider_display()}"
