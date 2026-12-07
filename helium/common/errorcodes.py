@@ -47,6 +47,7 @@ SUPPORT_DELIVERY_FAILED = 'support_delivery_failed'
 
 ACCOUNT_INACTIVE = 'account_inactive'
 ACCOUNT_NO_LONGER_ACTIVE = 'account_no_longer_active'
+ADMIN_ACCOUNT_UNDELETABLE = 'admin_account_undeletable'
 ADMIN_EMAIL_DOMAIN_NOT_ALLOWED = 'admin_email_domain_not_allowed'
 BAD_AUTHORIZATION_HEADER = 'bad_authorization_header'
 CONSENT_ACCOUNT_CHANGED = 'consent_account_changed'

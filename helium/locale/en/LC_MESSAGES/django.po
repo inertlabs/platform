@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 10:40-0600\n"
+"POT-Creation-Date: 2026-12-07 20:50+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -367,6 +367,11 @@ msgid "The example schedule was cleared, except for anything that changed."
 msgstr ""
 
 #: auth/views/apis/userviews.py
+msgctxt "admin"
+msgid "Admin accounts can only be deleted from the Django admin."
+msgstr ""
+
+#: auth/views/apis/userviews.py
 msgid "The password is incorrect."
 msgstr ""
 
@@ -482,6 +487,7 @@ msgstr ""
 
 #: common/errormessages.py
 #, python-format
+msgctxt "admin"
 msgid "Admin email must be within an allowed domain (%(domains)s)."
 msgstr ""
 

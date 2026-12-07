@@ -1,3 +1,4 @@
+from .oauthproxy import OAuthAccessTokenProxy, OAuthApplicationProxy, OAuthGrantProxy, OAuthRefreshTokenProxy
 from .tokenproxy import BlacklistedTokenProxy, OutstandingTokenProxy
 from .user import User
 from .userclientactivity import UserClientActivity

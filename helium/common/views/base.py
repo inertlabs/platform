@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext
 from drf_spectacular.utils import OpenApiParameter
+from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.generics import GenericAPIView
 
@@ -82,6 +83,10 @@ class HeliumAPIView(GenericAPIView):
 
         if request.user and request.user.is_authenticated:
             metricutils.record_presence(request.user)
+
+        email_throttle = getattr(request, 'email_throttle', None)
+        if email_throttle and status.is_success(response.status_code):
+            email_throttle.record()
 
         return response
 

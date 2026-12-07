@@ -1,7 +1,7 @@
 import math
 
 from django.conf import settings
-from django.utils.translation import gettext, gettext_lazy, ngettext
+from django.utils.translation import gettext, gettext_lazy, ngettext, pgettext
 
 EMAIL_IN_USE_MESSAGE = gettext_lazy("That email is already in use. Try signing in instead.")
 EMAIL_IN_USE_SIGNED_IN_MESSAGE = gettext_lazy("That email is already in use.")
@@ -38,7 +38,7 @@ def admin_allowed_email_error() -> str:
     """
     The message shown when an admin email falls outside ADMIN_ALLOWED_DOMAINS.
     """
-    return gettext('Admin email must be within an allowed domain (%(domains)s).') % {
+    return pgettext('admin', 'Admin email must be within an allowed domain (%(domains)s).') % {
         'domains': ', '.join(settings.ADMIN_ALLOWED_DOMAINS)}
 
 
