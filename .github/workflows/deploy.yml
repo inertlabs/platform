@@ -101,7 +101,6 @@ jobs:
       version_variable: helium_version
       status_url: ${{ inputs.environment == 'prod' && 'https://api.heliumedu.com/info' || format('https://api.{0}.heliumedu.com/info', inputs.environment) }}
       other_release_prefix: "[connector]"
-      tag_infra: true
     secrets:
       terraform_api_token: ${{ secrets.TERRAFORM_API_TOKEN }}
       helium_bot_app_id: ${{ secrets.HELIUM_BOT_APP_ID }}

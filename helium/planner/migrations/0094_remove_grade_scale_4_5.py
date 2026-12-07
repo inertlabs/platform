@@ -3,10 +3,8 @@
 from django.db import migrations, models
 
 
-def ensure_no_grade_scale_4_5(apps, schema_editor):
-    for model_name in ('CourseGroup', 'Course'):
-        if apps.get_model('planner', model_name).objects.filter(grade_scale_template=4).exists():
-            raise RuntimeError(f'A {model_name} still uses the 4.5 grade scale preset being removed.')
+def make_grade_scale_4_5_groups_custom(apps, schema_editor):
+    apps.get_model('planner', 'CourseGroup').objects.filter(grade_scale_template=4).update(grade_scale_template=None)
 
 
 class Migration(migrations.Migration):
@@ -16,7 +14,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(ensure_no_grade_scale_4_5, migrations.RunPython.noop),
+        migrations.RunPython(make_grade_scale_4_5_groups_custom, migrations.RunPython.noop),
         migrations.AlterField(
             model_name='course',
             name='grade_scale_template',

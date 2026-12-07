@@ -408,7 +408,7 @@ class UserAdmin(ObjectActionsMixin, admin.UserAdmin, BaseModelAdmin):
                    'settings__show_getting_started',
                    'settings__default_view', 'settings__remember_filter_state',
                    'settings__calendar_event_limit', 'settings__default_reminder_type',
-                   'settings__color_scheme_theme', 'settings__calendar_use_category_colors',
+                   'settings__color_scheme_theme', 'settings__calendar_use_category_colors', 'settings__language',
                    OAuthProviderFilter, ClientFilter, HasApiTokenFilter, HasConnectedAppFilter,
                    has_weighted_grading_filter('course_groups__courses__categories__weight'),
                    has_credits_filter('course_groups__courses__credits'),
@@ -553,7 +553,7 @@ class UserSettingsAdmin(BaseModelAdmin):
                     'review_prompts_requested', 'get_last_activity']
     list_filter = ['default_view', 'week_starts_on', 'date_format', 'time_format', 'number_format',
                    'remember_filter_state', 'calendar_event_limit', 'calendar_use_category_colors',
-                   'default_reminder_type', 'color_scheme_theme',
+                   'default_reminder_type', 'color_scheme_theme', 'language', 'setup_state',
                    prompt_for_review_filter('prompt_for_review'),
                    review_prompts_requested_filter('review_prompts_requested'), staff_filter('user')]
     search_fields = ('user__id', 'user__email')

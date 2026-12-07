@@ -45,3 +45,21 @@ class TestCaseFillCourseGradeScales(TestCase):
         course.refresh_from_db()
         self.assertIsNone(course.grade_scale)
         self.assertIsNone(course.grade_scale_template)
+
+    def test_a_class_on_the_removed_4_5_preset_keeps_its_rules_as_a_custom_scale(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user, grade_scale=migration._GRADE_SCALE_4_5_BANDS)
+        course = coursehelper.given_graded_course_exists(course_group, 96, credits=3)
+        grade_point = Course.objects.get(pk=course.pk).grade_point
+        Course.objects.filter(pk=course.pk).update(grade_scale=None, grade_scale_template=4)
+
+        # WHEN
+        migration.fill_course_grade_scales(apps, None)
+
+        # THEN
+        course.refresh_from_db()
+        self.assertEqual(course.grade_scale, migration._GRADE_SCALE_4_5_BANDS)
+        self.assertIsNone(course.grade_scale_template)
+        self.assertEqual(course.grade_point, grade_point)
+        self.assertEqual(float(grade_point), 4.5)

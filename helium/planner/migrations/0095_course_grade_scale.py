@@ -5,13 +5,31 @@ from django.db import migrations, models
 from helium.common.utils.gradeutils import preset_grade_scale
 
 
+_GRADE_SCALE_4_5 = 4
+_GRADE_SCALE_4_5_BANDS = [
+    {'min_grade': 0.0, 'grade_point': 0.0, 'label': 'F'},
+    {'min_grade': 60.0, 'grade_point': 1.0, 'label': 'D'},
+    {'min_grade': 65.0, 'grade_point': 1.5, 'label': 'D+'},
+    {'min_grade': 70.0, 'grade_point': 2.0, 'label': 'C'},
+    {'min_grade': 75.0, 'grade_point': 2.5, 'label': 'C+'},
+    {'min_grade': 80.0, 'grade_point': 3.0, 'label': 'B'},
+    {'min_grade': 85.0, 'grade_point': 3.5, 'label': 'B+'},
+    {'min_grade': 90.0, 'grade_point': 4.0, 'label': 'A'},
+    {'min_grade': 95.0, 'grade_point': 4.5, 'label': 'A+'},
+]
+
+
 def fill_course_grade_scales(apps, schema_editor):
     Course = apps.get_model('planner', 'Course')
     courses = list(Course.objects.filter(grade_scale_template__isnull=False)
                    .only('pk', 'grade_scale_template'))
     for course in courses:
-        course.grade_scale = preset_grade_scale(course.grade_scale_template)
-    Course.objects.bulk_update(courses, ['grade_scale'], batch_size=1000)
+        if course.grade_scale_template == _GRADE_SCALE_4_5:
+            course.grade_scale = _GRADE_SCALE_4_5_BANDS
+            course.grade_scale_template = None
+        else:
+            course.grade_scale = preset_grade_scale(course.grade_scale_template)
+    Course.objects.bulk_update(courses, ['grade_scale', 'grade_scale_template'], batch_size=1000)
 
 
 class Migration(migrations.Migration):
