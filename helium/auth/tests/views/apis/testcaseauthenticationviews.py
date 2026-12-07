@@ -93,6 +93,18 @@ class TestCaseAuthenticationViews(TestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
 
+    def test_password_reset_for_an_unregistered_address_is_throttled_like_a_registered_one(self):
+        # GIVEN
+        self.client.put(reverse('auth_user_resource_forgot'), json.dumps({'email': 'fake@fake.com'}),
+                        content_type='application/json')
+
+        # WHEN
+        response = self.client.put(reverse('auth_user_resource_forgot'), json.dumps({'email': 'fake@fake.com'}),
+                                   content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
     def test_password_reset_real_fake_user_same_response(self):
         # GIVEN
         userhelper.given_a_user_exists()
@@ -247,6 +259,50 @@ class TestCaseAuthenticationViews(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(get_user_model().objects.filter(username='my_test_user').exists())
         self.assertIn('email', response.data)
+
+    def test_registration_corrected_after_a_rejected_attempt_succeeds(self):
+        # GIVEN
+        data = {'email': 'test@test.com', 'password': 'short', 'time_zone': 'America/Chicago'}
+        rejected = self.client.post(reverse('auth_user_resource_register'), json.dumps(data),
+                                    content_type='application/json')
+        self.assertEqual(rejected.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # WHEN
+        response = self.client.post(reverse('auth_user_resource_register'),
+                                    json.dumps({**data, 'password': 'test_pass_1!'}),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_registration_after_a_successful_one_for_the_same_address_is_throttled(self):
+        # GIVEN
+        data = {'email': 'test@test.com', 'password': 'test_pass_1!', 'time_zone': 'America/Chicago'}
+        self.client.post(reverse('auth_user_resource_register'), json.dumps(data), content_type='application/json')
+
+        # WHEN
+        response = self.client.post(reverse('auth_user_resource_register'),
+                                    json.dumps({**data, 'email': 'test+again@test.com'}),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    def test_repeated_rejected_registrations_for_one_address_are_throttled(self):
+        # GIVEN
+        data = {'email': 'test@test.com', 'password': 'short', 'time_zone': 'America/Chicago'}
+        for _ in range(5):
+            self.client.post(reverse('auth_user_resource_register'), json.dumps(data),
+                             content_type='application/json')
+
+        # WHEN
+        response = self.client.post(reverse('auth_user_resource_register'),
+                                    json.dumps({**data, 'password': 'test_pass_1!'}),
+                                    content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertFalse(get_user_model().objects.filter(email='test@test.com').exists())
 
     def test_registration_fails_when_email_pending_deletion(self):
         # GIVEN

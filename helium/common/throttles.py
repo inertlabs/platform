@@ -3,8 +3,9 @@ Rate limits, grouped by intent. Each scope is a rate in ``DEFAULT_THROTTLE_RATES
 
 - ``user``: per verified identity (a signed-in user, a valid refresh token's user, a Feed).
 - ``anon``: per network address, for requests without a verified identity.
-- ``account`` / ``account_total``: sign-in and verification attempts, per account and network address / per account.
-- ``email``: anything that sends an email, per endpoint and destination address.
+- ``account`` / ``account_total``: sign-in, verification, registration and password reset attempts, per account and
+  network address / per account.
+- ``email``: accepted requests to anything that sends an email, per endpoint and destination address.
 - ``support``: messages to Helium's support desk, per network address.
 - ``credential``: credential changes, per user.
 
@@ -132,7 +133,7 @@ class AnonThrottle(HeliumThrottle):
 
 class AccountThrottle(HeliumThrottle):
     """
-    Sign-in and verification attempts, per account and network address.
+    Sign-in, verification, registration and password reset attempts, per account and network address.
     """
     scope = 'account'
 
@@ -142,7 +143,7 @@ class AccountThrottle(HeliumThrottle):
 
 class AccountTotalThrottle(HeliumThrottle):
     """
-    Sign-in and verification attempts, per account from any network address.
+    Sign-in, verification, registration and password reset attempts, per account from any network address.
     """
     scope = 'account_total'
 
@@ -152,12 +153,24 @@ class AccountTotalThrottle(HeliumThrottle):
 
 class EmailThrottle(HeliumThrottle):
     """
-    Anything that sends an email, per endpoint and destination address.
+    Anything that sends an email, per endpoint and destination address. Checked before the request runs, but counted
+    only once it succeeds (:meth:`record`), so a rejected attempt leaves the address's next email available.
     """
     scope = 'email'
 
     def get_ident_for(self, subject, request):
         return f'{subject.endpoint}:{subject.delivery_address}' if subject.delivery_address else None
+
+    def allow_request(self, request, view):
+        self.request = request
+        return super().allow_request(request, view)
+
+    def throttle_success(self):
+        self.request.email_throttle = self
+        return True
+
+    def record(self):
+        super().throttle_success()
 
 
 class SupportThrottle(HeliumThrottle):

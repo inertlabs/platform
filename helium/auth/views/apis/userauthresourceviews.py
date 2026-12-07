@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 )
 class UserRegisterResourceView(GenericViewSet, HeliumAPIView, CreateModelMixin):
     serializer_class = UserSerializer
-    throttle_classes = [AnonThrottle, EmailThrottle]
+    throttle_classes = [AnonThrottle, AccountThrottle, AccountTotalThrottle, EmailThrottle]
 
     @extend_schema(
         operation_id='register',
@@ -85,7 +85,7 @@ class UserVerifyResourceView(ViewSet, HeliumAPIView):
 )
 class UserResendVerificationResourceView(ViewSet, HeliumAPIView):
     serializer_class = UserSerializer
-    throttle_classes = [AnonThrottle, EmailThrottle]
+    throttle_classes = [AnonThrottle, AccountThrottle, AccountTotalThrottle, EmailThrottle]
 
     @extend_schema(
         operation_id='resend_verification_email',
@@ -115,7 +115,7 @@ class UserResendVerificationResourceView(ViewSet, HeliumAPIView):
 @extend_schema(tags=['auth.password-reset'])
 class UserForgotResourceView(ViewSet, HeliumAPIView):
     serializer_class = UserSerializer
-    throttle_classes = [AnonThrottle, EmailThrottle]
+    throttle_classes = [AnonThrottle, AccountThrottle, AccountTotalThrottle, EmailThrottle]
 
     @extend_schema(
         operation_id='forgot_password',
