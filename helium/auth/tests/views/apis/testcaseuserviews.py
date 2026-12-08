@@ -169,24 +169,6 @@ class TestCaseUserViews(APITestCase):
         self.assertEqual(user.email, 'user@test.com')
         self.assertIsNone(user.email_changing)
 
-    def test_password_change(self):
-        # GIVEN
-        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
-
-        # THEN
-        data = {
-            'old_password': 'test_pass_1!',
-            'password': 'new_pass_1!'
-        }
-        response = self.client.put(reverse('auth_user_detail'),
-                                   json.dumps(data),
-                                   content_type='application/json')
-
-        # WHEN
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        user.refresh_from_db()
-        self.assertTrue(user.check_password('new_pass_1!'))
-
     def test_password_change_returns_fresh_working_tokens(self):
         # GIVEN
         userhelper.given_a_user_exists_and_is_authenticated(self.client)

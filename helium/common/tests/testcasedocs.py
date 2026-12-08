@@ -42,6 +42,21 @@ class TestCaseDocs(TestCase):
 
 
 class TestCaseDocsSidebar(TestCase):
+    def test_grade_scale_templates_list_their_preset_bands(self):
+        # GIVEN
+        response = self.client.get('/schema/?format=json')
+
+        # WHEN
+        schemas = json.loads(response.content)['components']['schemas']
+        term_presets = schemas['GradeScaleTemplateEnum']['x-enumDescriptions']
+        course_presets = schemas['CourseRequest']['properties']['grade_scale_template']['x-enumDescriptions']
+
+        # THEN
+        self.assertEqual('Percentages only', term_presets['0'])
+        self.assertEqual('4.0: A 90%+ = 4.00, B 80%+ = 3.00, C 70%+ = 2.00, D 60%+ = 1.00, F 0%+ = 0.00',
+                         term_presets['1'])
+        self.assertTrue(course_presets['8'].startswith('1.0-5.0 (pass at 50%): 95%+ = 1.00, 90%+ = 1.30,'))
+
     def test_every_tag_is_in_a_sidebar_group(self):
         # GIVEN
         response = self.client.get('/schema/?format=json')

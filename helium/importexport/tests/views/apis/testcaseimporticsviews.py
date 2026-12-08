@@ -7,7 +7,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
-from helium.common import enums
+from helium.common import limits
 from helium.planner.models import Category, Course, Event, Homework, Note
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper
 
@@ -373,7 +373,7 @@ class TestCaseImportICSViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data['homework']['message'],
-                         f'"Daily log": An assignment can repeat at most {enums.MAX_OCCURRENCES} times.')
+                         f'"Daily log": An assignment can repeat at most {limits.MAX_OCCURRENCES} times.')
         self.assertFalse(Homework.objects.filter(course=course).exists())
 
     def test_import_ics_field_error_names_the_entry(self):

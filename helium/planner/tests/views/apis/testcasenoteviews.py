@@ -71,11 +71,13 @@ class TestCaseNoteViews(APITestCase):
 
     def test_get_note_by_id(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
-        note = notehelper.given_note_exists(user)
+        content = {'ops': [{'insert': 'Detailed content\n'}]}
+        note = notehelper.given_note_exists(user, content=content)
         response = self.client.get(reverse('planner_notes_detail', kwargs={'pk': note.pk}))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['id'], note.pk)
         self.assertEqual(response.data['title'], note.title)
+        self.assertEqual(response.data['content'], content)
 
     def test_get_note_includes_link_info(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -361,18 +363,6 @@ class TestCaseNoteViews(APITestCase):
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]['id'], note2.pk)
 
-    def test_update_standalone_note(self):
-        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
-        note = notehelper.given_note_exists(user)
-        new_content = {'ops': [{'insert': 'Updated standalone\n'}]}
-        data = {'title': note.title, 'content': new_content}
-        response = self.client.put(reverse('planner_notes_detail', kwargs={'pk': note.pk}),
-                                   json.dumps(data),
-                                   content_type='application/json')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        note.refresh_from_db()
-        self.assertEqual(note.content, new_content)
-
     def test_get_note_includes_colors_for_homework(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         course_group = coursegrouphelper.given_course_group_exists(user)
@@ -541,15 +531,6 @@ class TestCaseNoteViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
         self.assertNotIn('content', response.data[0])
-
-    def test_detail_includes_content(self):
-        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
-        content = {'ops': [{'insert': 'Detailed content\n'}]}
-        note = notehelper.given_note_exists(user, content=content)
-        response = self.client.get(reverse('planner_notes_detail', kwargs={'pk': note.pk}))
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIn('content', response.data)
-        self.assertEqual(response.data['content'], content)
 
     def test_delete_entity_deletes_linked_note(self):
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)

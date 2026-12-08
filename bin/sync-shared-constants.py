@@ -3,7 +3,7 @@
 """
 Write the platform constants that the frontend and connector mirror, so they can't drift.
 
-Reads ``helium/common/enums.py`` (and, for the field limits, the models) and writes:
+Reads ``helium/common/enums.py`` and ``limits.py`` (and, for the field limits, the models) and writes:
 
 * ``projects/frontend/lib/utils/grade_scale_constants.dart`` — the grade scale templates (``GRADE_SCALE_TEMPLATES``);
   names with words, and "Custom", are read from ``app_en.arb`` keys.
@@ -15,8 +15,9 @@ Reads ``helium/common/enums.py`` (and, for the field limits, the models) and wri
   mirror (``MAX_OCCURRENCES``, ``RECURRENCE_HORIZON_YEARS``, ``MAX_GRADE_PERCENT``, the cycle length bounds), and
   the model fields' own limits (``max_length``, ``MaxValueValidator``, ``max_digits``). Fails, writing nothing, when
   fields that share one of these limits disagree.
-* ``projects/connector/helium_connector/platform_enums.py`` — resource status and condition labels, the ungraded
-  sentinels, the recurrence horizon, the grade scale preset names and ids, and the OAuth scopes.
+* ``projects/connector/helium_connector/platform_constants.py`` — resource status and condition labels, the ungraded
+  sentinels, the recurrence horizon, the cycle length and grade scale band limits, the grade scale preset names and
+  ids, and the OAuth scopes.
 """
 
 import json
@@ -36,16 +37,16 @@ _FRONTEND_RESOURCES = _FRONTEND_UTILS / "resource_constants.dart"
 _FRONTEND_COLORS = _FRONTEND_UTILS / "preferred_colors.dart"
 _FRONTEND_LIMITS = _FRONTEND_UTILS / "platform_limits.dart"
 _FRONTEND_ARB = _PROJECTS / "frontend" / "lib" / "l10n" / "app_en.arb"
-_CONNECTOR_ENUMS = _PROJECTS / "connector" / "helium_connector" / "platform_enums.py"
+_CONNECTOR_CONSTANTS = _PROJECTS / "connector" / "helium_connector" / "platform_constants.py"
 
 _DART_BANNER = ("// AUTO-GENERATED — DO NOT EDIT.\n"
                 "// Written from platform/helium/common/enums.py by:\n"
                 "//   platform/bin/sync-shared-constants.py\n")
 _DART_LIMITS_BANNER = ("// AUTO-GENERATED — DO NOT EDIT.\n"
-                       "// Written from platform/helium/common/enums.py and the platform's models by:\n"
+                       "// Written from platform/helium/common/limits.py and the platform's models by:\n"
                        "//   platform/bin/sync-shared-constants.py\n")
 _PY_BANNER = ("# AUTO-GENERATED — DO NOT EDIT.\n"
-              "# Written from platform/helium/common/enums.py by:\n"
+              "# Written from platform/helium/common/enums.py and limits.py by:\n"
               "#   platform/bin/sync-shared-constants.py\n")
 
 
@@ -223,20 +224,20 @@ def _dart_limit(name: str, value: int | Decimal) -> str:
     return f"  static const int {name} = {value};\n"
 
 
-def _render_limits(enums: ModuleType, field_limits: dict[str, int | Decimal]) -> str:
-    limits = {
-        "maxOccurrences": enums.MAX_OCCURRENCES,
-        "recurrenceHorizonYears": enums.RECURRENCE_HORIZON_YEARS,
-        "maxGradePercent": enums.MAX_GRADE_PERCENT,
-        "minCycleLength": enums.MIN_CYCLE_LENGTH,
-        "maxCycleLength": enums.MAX_CYCLE_LENGTH,
+def _render_limits(limits: ModuleType, field_limits: dict[str, int | Decimal]) -> str:
+    values = {
+        "maxOccurrences": limits.MAX_OCCURRENCES,
+        "recurrenceHorizonYears": limits.RECURRENCE_HORIZON_YEARS,
+        "maxGradePercent": limits.MAX_GRADE_PERCENT,
+        "minCycleLength": limits.MIN_CYCLE_LENGTH,
+        "maxCycleLength": limits.MAX_CYCLE_LENGTH,
         **field_limits,
     }
     return (f"{_DART_LIMITS_BANNER}\nclass PlatformLimits {{\n  PlatformLimits._();\n\n"
-            + "\n".join(_dart_limit(name, value) for name, value in limits.items()) + "}\n")
+            + "\n".join(_dart_limit(name, value) for name, value in values.items()) + "}\n")
 
 
-def _render_connector(enums: ModuleType) -> str:
+def _render_connector(enums: ModuleType, limits: ModuleType) -> str:
     def as_tuple(labels: Iterable[str]) -> str:
         return "(\n" + "".join(f'    "{label}",\n' for label in labels) + ")"
 
@@ -252,7 +253,11 @@ RESOURCE_STATUSES: Final = {as_tuple(_labels(enums.RESOURCE_STATUS_CHOICES))}
 RESOURCE_CONDITIONS: Final = {as_tuple(_labels(enums.CONDITION_CHOICES))}
 UNGRADED: Final = "{enums.UNGRADED}"
 NO_GRADE: Final = {enums.NO_GRADE}
-RECURRENCE_HORIZON_YEARS: Final = {enums.RECURRENCE_HORIZON_YEARS}
+RECURRENCE_HORIZON_YEARS: Final = {limits.RECURRENCE_HORIZON_YEARS}
+MIN_CYCLE_LENGTH: Final = {limits.MIN_CYCLE_LENGTH}
+MAX_CYCLE_LENGTH: Final = {limits.MAX_CYCLE_LENGTH}
+MIN_GRADE_SCALE_BANDS: Final = {limits.MIN_GRADE_SCALE_BANDS}
+MAX_GRADE_SCALE_BANDS: Final = {limits.MAX_GRADE_SCALE_BANDS}
 GradeScalePreset = Literal[
 {grade_scale_preset_names}]
 GRADE_SCALE_PRESETS: Final[dict[GradeScalePreset, int]] = {{
@@ -267,7 +272,7 @@ def main() -> None:
     import django
 
     django.setup()
-    from helium.common import enums
+    from helium.common import enums, limits
 
     arb = json.loads(_FRONTEND_ARB.read_text(encoding="utf-8"))
     missing = (_missing_grade_scale_messages(arb, enums)
@@ -280,8 +285,8 @@ def main() -> None:
     for path, content in ((_FRONTEND_GRADE_SCALES, _render_grade_scales(enums)),
                           (_FRONTEND_RESOURCES, _render_resources(enums)),
                           (_FRONTEND_COLORS, _render_colors(enums)),
-                          (_FRONTEND_LIMITS, _render_limits(enums, _field_limits())),
-                          (_CONNECTOR_ENUMS, _render_connector(enums))):
+                          (_FRONTEND_LIMITS, _render_limits(limits, _field_limits())),
+                          (_CONNECTOR_CONSTANTS, _render_connector(enums, limits))):
         path.write_text(content, encoding="utf-8")
         print(f"Wrote {path.relative_to(_PROJECTS)}")
 

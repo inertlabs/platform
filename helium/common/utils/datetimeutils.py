@@ -6,7 +6,7 @@ from dateutil.rrule import rrulestr
 from django.utils import timezone, translation
 from django.utils.translation import gettext
 
-from helium.common import enums
+from helium.common import enums, limits
 from helium.common.utils.validators import join_recurrence_rule, occurs_within_horizon, parse_recurrence_rule
 
 
@@ -208,8 +208,8 @@ def expand_recurrence(rule, start, end, tz, all_day=False, exception_dates=None,
     Occurrences keep their wall-clock time in ``tz`` across DST. An all-day series expands on local dates; see
     :func:`occurrence_end` for how each ``end`` is derived. An occurrence is skipped when an exception falls on
     its local date. A date-only ``UNTIL`` includes that whole local day, as SfCalendar reads it. Expansion
-    stops at ``enums.RECURRENCE_HORIZON_YEARS`` from now, and a series with no occurrence within
-    ``enums.RECURRENCE_HORIZON_YEARS`` of its start yields nothing.
+    stops at ``limits.RECURRENCE_HORIZON_YEARS`` from now, and a series with no occurrence within
+    ``limits.RECURRENCE_HORIZON_YEARS`` of its start yields nothing.
 
     :param rule: The RRULE string, bare or ``RRULE:`` prefixed.
     :param start: The aware first occurrence start.
@@ -230,7 +230,7 @@ def expand_recurrence(rule, start, end, tz, all_day=False, exception_dates=None,
     dtstart = local_start if until.endswith('Z') else local_start.replace(tzinfo=None)
     if not occurs_within_horizon(rule, dtstart):
         return
-    horizon = timezone.now() + relativedelta(years=enums.RECURRENCE_HORIZON_YEARS)
+    horizon = timezone.now() + relativedelta(years=limits.RECURRENCE_HORIZON_YEARS)
 
     for occurrence in rrulestr(join_recurrence_rule('', parts), dtstart=dtstart):
         occurrence = occurrence.replace(tzinfo=tz) if occurrence.tzinfo is None else occurrence.astimezone(tz)

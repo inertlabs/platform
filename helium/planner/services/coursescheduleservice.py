@@ -19,14 +19,6 @@ from helium.planner.utils import deeplinkutils
 
 logger = logging.getLogger(__name__)
 
-_SUNDAY = 0
-_MONDAY = 1
-_TUESDAY = 2
-_WEDNESDAY = 3
-_THURSDAY = 4
-_FRIDAY = 5
-_SATURDAY = 6
-
 _HELIUM_TO_PYTHON_WEEKDAY = {helium: python for python, helium in enums.PYTHON_TO_HELIUM_DAY_OF_WEEK.items()}
 
 # Which weekdays a cycle schedule advances on and can hold meetings, as Python weekday ints
@@ -42,48 +34,48 @@ class HeliumCourseScheduleError(HeliumError):
 
 
 def _get_start_time_for_weekday(course_schedule, weekday):
-    if _SUNDAY < weekday > _SATURDAY:
+    if not enums.SUNDAY <= weekday <= enums.SATURDAY:
         raise HeliumCourseScheduleError(f'"{weekday}" is an invalid weekday value. Allowed values are [0-6].')
 
     if course_schedule.days_of_week[weekday] != "1":
         return None
 
-    if weekday == _SUNDAY:
+    if weekday == enums.SUNDAY:
         return course_schedule.sun_start_time
-    elif weekday == _MONDAY:
+    elif weekday == enums.MONDAY:
         return course_schedule.mon_start_time
-    elif weekday == _TUESDAY:
+    elif weekday == enums.TUESDAY:
         return course_schedule.tue_start_time
-    elif weekday == _WEDNESDAY:
+    elif weekday == enums.WEDNESDAY:
         return course_schedule.wed_start_time
-    elif weekday == _THURSDAY:
+    elif weekday == enums.THURSDAY:
         return course_schedule.thu_start_time
-    elif weekday == _FRIDAY:
+    elif weekday == enums.FRIDAY:
         return course_schedule.fri_start_time
-    elif weekday == _SATURDAY:
+    elif weekday == enums.SATURDAY:
         return course_schedule.sat_start_time
 
 
 def _get_end_time_for_weekday(course_schedule, weekday):
-    if _SUNDAY < weekday > _SATURDAY:
+    if not enums.SUNDAY <= weekday <= enums.SATURDAY:
         raise HeliumCourseScheduleError(f'"{weekday}" is an invalid weekday value. Allowed values are [0-6].')
 
     if course_schedule.days_of_week[weekday] != "1":
         return None
 
-    if weekday == _SUNDAY:
+    if weekday == enums.SUNDAY:
         return course_schedule.sun_end_time
-    elif weekday == _MONDAY:
+    elif weekday == enums.MONDAY:
         return course_schedule.mon_end_time
-    elif weekday == _TUESDAY:
+    elif weekday == enums.TUESDAY:
         return course_schedule.tue_end_time
-    elif weekday == _WEDNESDAY:
+    elif weekday == enums.WEDNESDAY:
         return course_schedule.wed_end_time
-    elif weekday == _THURSDAY:
+    elif weekday == enums.THURSDAY:
         return course_schedule.thu_end_time
-    elif weekday == _FRIDAY:
+    elif weekday == enums.FRIDAY:
         return course_schedule.fri_end_time
-    elif weekday == _SATURDAY:
+    elif weekday == enums.SATURDAY:
         return course_schedule.sat_end_time
 
 

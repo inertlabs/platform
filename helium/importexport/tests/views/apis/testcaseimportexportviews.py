@@ -14,7 +14,7 @@ from rest_framework.test import APITestCase
 
 from helium.auth.models import UserSettings
 from helium.auth.tests.helpers import userhelper
-from helium.common import enums
+from helium.common import enums, limits
 from helium.common.tests.helpers import commonhelper
 from helium.common.utils import gradeutils
 from helium.feed.models import ExternalCalendar
@@ -673,7 +673,7 @@ class TestCaseImportExportViews(APITestCase):
         # THEN
         self.assertEqual(import_response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual([f'Assignment "{export_data["homework"][0]["title"]}": An assignment can repeat at most '
-                          f'{enums.MAX_OCCURRENCES} times.'],
+                          f'{limits.MAX_OCCURRENCES} times.'],
                          [error['message'] for error in import_response.data['homework']])
         self.assertEqual(Homework.objects.for_user(user.pk).count(), 1)
 
@@ -1355,6 +1355,25 @@ class TestCaseImportExportViews(APITestCase):
         row_error = response.data['row_errors'][0]
         self.assertEqual(('courses', 1, 'credits'), (row_error['section'], row_error['id'], row_error['field']))
         self.assertEqual(response.data['courses'][0]['message'], f'Class "C": {row_error["message"]}')
+
+    def test_rejected_import_names_each_invalid_grade_scale_band(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['course_groups'][0]['grade_scale'] = [
+            {'min_grade': 0, 'grade_point': 0, 'label': ''},
+            {'min_grade': '60.123', 'grade_point': 3, 'label': 'Upper Second'},
+            {'min_grade': 70, 'grade_point': 4, 'label': 'First Class'}]
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload,
+                                                  headers={'X-Helium-Structured-Errors': '1'})
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual([('grade_scale', '{`min_grade`: Ensure that there are no more than 2 decimal places.}'),
+                          ('grade_scale', '{`label`: Ensure this field has no more than 10 characters.}')],
+                         [(row_error['field'], row_error['message']) for row_error in response.data['row_errors']])
 
     def test_rejected_import_reports_a_non_field_row_error_without_a_field(self):
         # GIVEN

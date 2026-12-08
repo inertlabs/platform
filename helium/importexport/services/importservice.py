@@ -62,13 +62,33 @@ def _row_validation_error(section, row, errors, title=None):
     messages = []
     row_errors = []
     for field, field_errors in errors.items():
-        for error in (field_errors if isinstance(field_errors, (list, tuple)) else [field_errors]):
+        errors_by_text = {str(error): error for error in _flatten_field_errors(field_errors)}
+        for error in errors_by_text.values():
             code = error.code if isinstance(error, ErrorDetail) else errorcodes.IMPORT_ROW_INVALID
             row_field = None if field == api_settings.NON_FIELD_ERRORS_KEY else field
             messages.append(ErrorDetail(import_row_message(section, title, error), code=code))
             row_errors.append({'section': section, 'id': row.get('id'), 'field': row_field, 'message': str(error)})
 
     return ImportRowValidationError({section: messages}, row_errors)
+
+
+def _flatten_field_errors(field_errors, nested_field=None):
+    """
+    Yield a field's errors as flat messages. A field holding a list of objects (a grade scale's bands) reports its
+    errors per item; each comes out in braces with the item's own field, e.g.
+    ``{`label`: Ensure this field has no more than 10 characters.}``
+    """
+    if isinstance(field_errors, dict):
+        for key, nested in field_errors.items():
+            yield from _flatten_field_errors(nested, key if isinstance(key, str) else nested_field)
+    elif isinstance(field_errors, (list, tuple)):
+        for nested in field_errors:
+            yield from _flatten_field_errors(nested, nested_field)
+    elif nested_field:
+        code = field_errors.code if isinstance(field_errors, ErrorDetail) else errorcodes.IMPORT_ROW_INVALID
+        yield ErrorDetail(f'{{`{nested_field}`: {field_errors}}}', code=code)
+    else:
+        yield field_errors
 
 
 class _SectionErrors:

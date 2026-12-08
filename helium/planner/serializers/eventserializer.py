@@ -5,7 +5,7 @@ from django.utils.translation import ngettext
 from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
-from helium.common import enums, errorcodes
+from helium.common import enums, errorcodes, limits
 from helium.common.serializers.fields import ExceptionDatesField, TzAwareDateTimeField
 from helium.common.serializers.validation import validate_start_before_end
 from helium.common.utils.validators import parse_recurrence_rule, validate_recurrence_rule
@@ -49,11 +49,11 @@ class EventSerializer(serializers.ModelSerializer):
         validate_start_before_end(attrs, self.instance)
 
         count = self._count(attrs.get('recurrence_rule'))
-        if count > enums.MAX_OCCURRENCES and count != self._count(getattr(self.instance, 'recurrence_rule', None)):
+        if count > limits.MAX_OCCURRENCES and count != self._count(getattr(self.instance, 'recurrence_rule', None)):
             raise serializers.ValidationError(
                 {'recurrence_rule': ngettext('An event can repeat at most %(count)s time.',
                                              'An event can repeat at most %(count)s times.',
-                                             enums.MAX_OCCURRENCES) % {'count': enums.MAX_OCCURRENCES}},
+                                             limits.MAX_OCCURRENCES) % {'count': limits.MAX_OCCURRENCES}},
                 code=errorcodes.RECURRENCE_RULE_TOO_MANY_OCCURRENCES)
 
         return attrs

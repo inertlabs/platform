@@ -7,7 +7,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
-from helium.common import enums, errorcodes
+from helium.common import enums, errorcodes, limits
 from helium.common.errormessages import EXCEPTION_DATES_OUTSIDE_SCHEDULE_MESSAGE
 from helium.common.serializers.fields import ExceptionDatesField, TzAwareDateTimeField
 from helium.common.serializers.validation import normalize_exceptions
@@ -199,9 +199,9 @@ class CourseScheduleSerializer(serializers.ModelSerializer):
         self._validate_weekly(attrs)
 
     def _validate_cycle(self, cycle_length, anchor_date, cycle_slots):
-        if not enums.MIN_CYCLE_LENGTH <= cycle_length <= enums.MAX_CYCLE_LENGTH:
+        if not limits.MIN_CYCLE_LENGTH <= cycle_length <= limits.MAX_CYCLE_LENGTH:
             raise ValidationError(gettext("`cycle_length` must be between %(min)s and %(max)s.") % {
-                'min': enums.MIN_CYCLE_LENGTH, 'max': enums.MAX_CYCLE_LENGTH},
+                'min': limits.MIN_CYCLE_LENGTH, 'max': limits.MAX_CYCLE_LENGTH},
                 code=errorcodes.SCHEDULE_CYCLE_LENGTH_OUT_OF_RANGE)
         if anchor_date is None:
             raise ValidationError(gettext("`anchor_date` is required for a cycle schedule."),

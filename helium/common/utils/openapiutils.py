@@ -3,6 +3,7 @@ from collections import defaultdict
 from django.conf import settings
 from drf_spectacular.openapi import AutoSchema
 
+from helium.common import enums
 from helium.common.pagination import DefaultPageNumberPagination
 
 
@@ -102,6 +103,17 @@ TAG_GROUPS = [
 ]
 
 
+_GRADE_SCALE_TEMPLATE_ENUMS = ('GradeScaleTemplateEnum', 'CourseGradeScaleTemplateEnum')
+
+
+def _grade_scale_template_description(template, label):
+    bands = enums.GRADE_SCALE_TEMPLATES[template]['scale']
+    if not bands:
+        return label
+    return f"{label}: " + ', '.join(
+        f"{band['label']} {band['min_grade']:g}%+ = {band['grade_point']:.2f}".strip() for band in reversed(bands))
+
+
 def add_enum_descriptions(result, generator, request, public):
     """
     Inject ``x-enumDescriptions`` into every schema location that Redoc renders for each enum
@@ -115,18 +127,22 @@ def add_enum_descriptions(result, generator, request, public):
     3. Any inline ``enum`` array (e.g. filter parameters) where drf-spectacular never emits a
        ``$ref``. Matched by value set; when multiple components share the same value set the
        last entry in ``ENUM_NAME_OVERRIDES`` wins.
+
+    A grade scale template's description also lists its preset's bands, so a client can tell whether a school's scale
+    matches a preset or needs its own ``grade_scale``.
     """
     from drf_spectacular.settings import spectacular_settings
 
     name_to_desc = {
-        name: {str(v): label for v, label in choices}
+        name: {str(v): _grade_scale_template_description(v, label) if name in _GRADE_SCALE_TEMPLATE_ENUMS else label
+               for v, label in choices}
         for name, choices in spectacular_settings.ENUM_NAME_OVERRIDES.items()
     }
 
     # Last-match-wins so dict order in ENUM_NAME_OVERRIDES controls ambiguous ties.
     values_to_desc = {}
-    for choices in spectacular_settings.ENUM_NAME_OVERRIDES.values():
-        values_to_desc[frozenset(str(v) for v, _ in choices)] = {str(v): label for v, label in choices}
+    for name, desc in name_to_desc.items():
+        values_to_desc[frozenset(desc)] = desc
 
     schemas = result.get('components', {}).get('schemas', {})
     for name, desc in name_to_desc.items():

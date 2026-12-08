@@ -10,7 +10,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
-from helium.common import enums
+from helium.common import enums, limits
 from helium.common.tests.helpers import commonhelper
 from helium.common.utils import datetimeutils
 from helium.planner.models import Homework, Reminder
@@ -1339,7 +1339,7 @@ class TestCaseHomeworkOccurrenceViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data['recurrence_rule']['message'],
-                         f'An assignment can repeat at most {enums.MAX_OCCURRENCES} times.')
+                         f'An assignment can repeat at most {limits.MAX_OCCURRENCES} times.')
         self.assertFalse(Homework.objects.exists())
 
     def test_create_repeating_homework_with_no_dates_by_the_class_last_day_returns_400(self):

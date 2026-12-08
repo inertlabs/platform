@@ -9,7 +9,7 @@ from dateutil.rrule import rrulestr
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext, ngettext
 
-from helium.common import enums, errorcodes
+from helium.common import enums, errorcodes, limits
 from helium.common.errormessages import EXCEPTION_DATES_OUT_OF_RANGE_MESSAGE
 from helium.common.utils import commonutils
 
@@ -24,8 +24,6 @@ _ORDINAL_WEEKDAY = re.compile(r'^([+-]?\d{1,2})(MO|TU|WE|TH|FR|SA|SU)$')
 _SFCALENDAR_SINGLE_VALUE_PARTS = ('BYDAY', 'BYMONTHDAY', 'BYMONTH', 'BYSETPOS')
 _SFCALENDAR_SET_POSITIONS = frozenset({1, 2, 3, 4, -1, -2})
 _GREGORIAN_CYCLE_YEARS = 400
-_MIN_GRADE_SCALE_BANDS = 2
-_MAX_GRADE_SCALE_BANDS = 20
 
 
 def validate_fraction(value):
@@ -53,7 +51,7 @@ def validate_fraction(value):
         raise ValidationError(gettext('The denominator must be greater than zero.'),
                               code=errorcodes.FRACTION_DENOMINATOR_NOT_POSITIVE)
 
-    if abs(n / d * 100) > enums.MAX_GRADE_PERCENT:
+    if abs(n / d * 100) > limits.MAX_GRADE_PERCENT:
         raise ValidationError(gettext('The grade does not appear to be valid.'), code=errorcodes.GRADE_OUT_OF_RANGE)
 
     return f'{commonutils.remove_exponent(n.normalize())}/{commonutils.remove_exponent(d.normalize())}'
@@ -67,10 +65,10 @@ def validate_hex_color(value):
 def validate_grade_scale(grade_scale):
     if not grade_scale:
         return
-    if not _MIN_GRADE_SCALE_BANDS <= len(grade_scale) <= _MAX_GRADE_SCALE_BANDS:
+    if not limits.MIN_GRADE_SCALE_BANDS <= len(grade_scale) <= limits.MAX_GRADE_SCALE_BANDS:
         raise ValidationError(
             gettext('A grade scale must have between %(min)s and %(max)s bands.') % {
-                'min': _MIN_GRADE_SCALE_BANDS, 'max': _MAX_GRADE_SCALE_BANDS},
+                'min': limits.MIN_GRADE_SCALE_BANDS, 'max': limits.MAX_GRADE_SCALE_BANDS},
             code=errorcodes.GRADE_SCALE_BAND_COUNT)
     if grade_scale[0]['min_grade'] != 0:
         raise ValidationError(gettext("The first band's `min_grade` must be 0."),
@@ -267,7 +265,7 @@ def shift_recurrence_rule_for_user(value, old_start, new_start, user):
 
 def occurs_within_horizon(rule, dtstart):
     """
-    Return whether ``rule`` from ``dtstart`` has an occurrence within ``enums.RECURRENCE_HORIZON_YEARS``, ignoring its
+    Return whether ``rule`` from ``dtstart`` has an occurrence within ``limits.RECURRENCE_HORIZON_YEARS``, ignoring its
     ``COUNT`` and ``UNTIL``.
 
     dateutil only stops at ``COUNT`` or ``UNTIL`` once a rule produces a date, so a rule that never does (e.g.
@@ -281,10 +279,10 @@ def occurs_within_horizon(rule, dtstart):
     _, parts = parse_recurrence_rule(rule)
     parts.pop('COUNT', None)
     parts.pop('UNTIL', None)
-    cycles = (datetime.MAXYEAR - enums.RECURRENCE_HORIZON_YEARS - dtstart.year) // _GREGORIAN_CYCLE_YEARS
+    cycles = (datetime.MAXYEAR - limits.RECURRENCE_HORIZON_YEARS - dtstart.year) // _GREGORIAN_CYCLE_YEARS
     probe_start = dtstart.replace(year=dtstart.year + cycles * _GREGORIAN_CYCLE_YEARS, tzinfo=None)
     first = next(iter(rrulestr(join_recurrence_rule('', parts), dtstart=probe_start)), None)
-    return first is not None and first < probe_start + relativedelta(years=enums.RECURRENCE_HORIZON_YEARS)
+    return first is not None and first < probe_start + relativedelta(years=limits.RECURRENCE_HORIZON_YEARS)
 
 
 def _validate_sfcalendar_monthly_or_yearly(freq, parts):
@@ -381,7 +379,7 @@ def validate_recurrence_rule(value):
     if not occurs_within_horizon(value, _RRULE_VALIDATION_DTSTART):
         raise ValidationError(ngettext('This repeat rule has no dates in the next %(years)s year.',
                                        'This repeat rule has no dates in the next %(years)s years.',
-                                       enums.RECURRENCE_HORIZON_YEARS) % {'years': enums.RECURRENCE_HORIZON_YEARS},
+                                       limits.RECURRENCE_HORIZON_YEARS) % {'years': limits.RECURRENCE_HORIZON_YEARS},
                               code=errorcodes.RECURRENCE_RULE_OUTSIDE_HORIZON)
 
     if freq in ('MONTHLY', 'YEARLY'):
