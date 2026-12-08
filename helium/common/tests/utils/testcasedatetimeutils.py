@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.utils import timezone, translation
 
 from helium.auth.models import UserSettings
-from helium.common import enums
+from helium.common import enums, limits
 from helium.common.utils.datetimeutils import event_in_range, expand_recurrence, format_date, format_date_time, \
     format_date_time_range, format_short_time, format_time, format_weekday, local_midnight_as_utc, occurrence_end, \
     reanchor_recurrence_rule, shift_datetime_to_date, shift_exception_dates, shifted_series_bounds
@@ -210,7 +210,7 @@ class TestCaseExpandRecurrence(TestCase):
         occurrences = list(expand_recurrence('FREQ=YEARLY', start, start, tz))
 
         # THEN
-        self.assertEqual(len(occurrences), enums.RECURRENCE_HORIZON_YEARS + 1)
+        self.assertEqual(len(occurrences), limits.RECURRENCE_HORIZON_YEARS + 1)
 
     def test_occurrence_past_the_horizon_is_not_found(self):
         # GIVEN

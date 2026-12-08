@@ -9,7 +9,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
-from helium.common import enums
+from helium.common import enums, limits
 from helium.common.tests.helpers import commonhelper
 from helium.common.utils import datetimeutils
 from helium.planner.models import Event, Reminder
@@ -572,8 +572,8 @@ class TestCaseEventViews(APITestCase):
             'priority': 50,
         }
 
-        for count, expected_status in ((enums.MAX_OCCURRENCES, status.HTTP_201_CREATED),
-                                       (enums.MAX_OCCURRENCES + 1, status.HTTP_400_BAD_REQUEST)):
+        for count, expected_status in ((limits.MAX_OCCURRENCES, status.HTTP_201_CREATED),
+                                       (limits.MAX_OCCURRENCES + 1, status.HTTP_400_BAD_REQUEST)):
             with self.subTest(count=count):
                 # WHEN
                 response = self.client.post(reverse('planner_events_list'),
@@ -584,7 +584,7 @@ class TestCaseEventViews(APITestCase):
                 self.assertEqual(response.status_code, expected_status, response.data)
                 if expected_status == status.HTTP_400_BAD_REQUEST:
                     self.assertEqual(response.data['recurrence_rule'][0]['message'],
-                                     f'An event can repeat at most {enums.MAX_OCCURRENCES} times.')
+                                     f'An event can repeat at most {limits.MAX_OCCURRENCES} times.')
 
     def test_create_event_weekly_rrule_without_byday_inferred(self):
         # GIVEN

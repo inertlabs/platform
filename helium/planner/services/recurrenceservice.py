@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.utils.translation import gettext, ngettext
 from rest_framework.exceptions import ValidationError
 
-from helium.common import enums, errorcodes
+from helium.common import enums, errorcodes, limits
 from helium.common.errormessages import changed_on_another_device_message
 from helium.common.utils import datetimeutils
 from helium.common.utils.validators import join_recurrence_rule, normalize_recurrence_rule_for_user, \
@@ -60,7 +60,7 @@ def bound_to_course(rule, start, end, all_day, course):
     Return a repeating Homework's ``rule`` ending by its class's last day: a rule without ``COUNT`` or ``UNTIL`` is
     given an ``UNTIL`` at the end of ``course.end_date``.
 
-    :raises ValidationError: if the rule then has no occurrences, or more than ``enums.MAX_OCCURRENCES``
+    :raises ValidationError: if the rule then has no occurrences, or more than ``limits.MAX_OCCURRENCES``
     """
     tz = ZoneInfo(course.get_user().settings.time_zone)
     prefix, parts = parse_recurrence_rule(rule)
@@ -69,16 +69,16 @@ def bound_to_course(rule, start, end, all_day, course):
         rule = join_recurrence_rule(prefix, parts)
 
     count = sum(1 for _ in itertools.islice(datetimeutils.expand_recurrence(rule, start, end, tz, all_day=all_day),
-                                            enums.MAX_OCCURRENCES + 1))
+                                            limits.MAX_OCCURRENCES + 1))
     if count == 0:
         raise ValidationError({'recurrence_rule': gettext("This assignment is after its class ends, so it can't "
                                                           'repeat.')},
                               code=errorcodes.RECURRENCE_RULE_AFTER_CLASS_END)
-    if count > enums.MAX_OCCURRENCES:
+    if count > limits.MAX_OCCURRENCES:
         raise ValidationError({'recurrence_rule': ngettext('An assignment can repeat at most %(count)s time.',
                                                            'An assignment can repeat at most %(count)s times.',
-                                                           enums.MAX_OCCURRENCES) % {
-            'count': enums.MAX_OCCURRENCES}}, code=errorcodes.RECURRENCE_RULE_TOO_MANY_OCCURRENCES)
+                                                           limits.MAX_OCCURRENCES) % {
+            'count': limits.MAX_OCCURRENCES}}, code=errorcodes.RECURRENCE_RULE_TOO_MANY_OCCURRENCES)
     return rule
 
 

@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from helium.auth.tests.helpers import userhelper
-from helium.common import enums
+from helium.common import limits
 from helium.common.utils import validators
 from helium.common.utils.validators import (
     infer_byday_for_weekly_rrule,
@@ -185,7 +185,7 @@ class TestCaseValidateRecurrenceRule(TestCase):
 
         # THEN
         self.assertEqual(raised.exception.messages,
-                         [f'This repeat rule has no dates in the next {enums.RECURRENCE_HORIZON_YEARS} years.'])
+                         [f'This repeat rule has no dates in the next {limits.RECURRENCE_HORIZON_YEARS} years.'])
 
     def test_daily_and_weekly_rules_unaffected_by_monthly_and_yearly_checks(self):
         for rule in ('FREQ=DAILY', 'FREQ=DAILY;INTERVAL=2;COUNT=10', 'FREQ=WEEKLY',
