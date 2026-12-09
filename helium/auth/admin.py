@@ -333,8 +333,18 @@ def heal_orphaned_reminders(modeladmin, request, queryset):
 @logged_action
 @django_admin.action(description='Disable feeds for selected users')
 def disable_feeds(modeladmin, request, queryset):
-    updated = UserSettings.objects.filter(user__in=queryset, private_slug__isnull=False).update(private_slug=None)
+    updated = UserSettings.objects.filter(user__in=queryset, private_feeds_enabled=True).update(
+        private_feeds_enabled=False)
     modeladmin.message_user(request, f'Feeds disabled for {updated} user(s).')
+
+
+@logged_action
+@django_admin.action(description='Rotate feeds for selected users')
+def rotate_feeds(modeladmin, request, queryset):
+    settings_with_feeds = UserSettings.objects.filter(user__in=queryset, private_slug__isnull=False)
+    for user_settings in settings_with_feeds:
+        user_settings.rotate_private_slug()
+    modeladmin.message_user(request, f'Feeds rotated for {len(settings_with_feeds)} user(s).')
 
 
 @logged_action
@@ -427,7 +437,7 @@ class UserAdmin(ObjectActionsMixin, admin.UserAdmin, BaseModelAdmin):
     fieldsets = None
     filter_horizontal = ()
     actions = [mark_email_verified, send_password_reset, purge_push_tokens, force_logout,
-               send_dormant_warning, recalculate_all_grades, heal_orphaned_reminders, disable_feeds,
+               send_dormant_warning, recalculate_all_grades, heal_orphaned_reminders, disable_feeds, rotate_feeds,
                reset_whats_new, force_review_prompt, remove_from_ses_suppression]
     object_actions = [
         (mark_email_verified, 'Mark email verified'),
@@ -438,6 +448,7 @@ class UserAdmin(ObjectActionsMixin, admin.UserAdmin, BaseModelAdmin):
         (recalculate_all_grades, 'Recalculate all grades'),
         (heal_orphaned_reminders, 'Heal orphaned reminders'),
         (disable_feeds, 'Disable feeds'),
+        (rotate_feeds, 'Rotate feeds'),
         (reset_whats_new, "Reset What's New"),
         (force_review_prompt, 'Trigger review prompt'),
         (remove_from_ses_suppression, 'Remove from SES suppression'),

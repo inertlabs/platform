@@ -31,8 +31,7 @@ def get_shared_scope(share_token) -> Union[CourseGroup, Course]:
 def import_shared_schedule(request, share_token, dry_run=False, course_group_id=None, resource_group_id=None,
                            include_resources=True):
     """
-    Copy what a share link shares, as it is now, into the requesting user's account. Each copied course remembers
-    the course it was copied from.
+    Copy what a share link shares, as it is now, into the requesting user's account.
 
     :param request: The request performing the import.
     :param share_token: The token from the share link.

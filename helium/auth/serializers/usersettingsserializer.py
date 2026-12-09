@@ -43,6 +43,12 @@ class UserSettingsSerializer(serializers.ModelSerializer):
 
         return attrs
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not instance.private_feeds_enabled:
+            data['private_slug'] = None
+        return data
+
     def update(self, instance, validated_data):
         if validated_data.pop('getting_started_due', True) is False:
             instance.getting_started_last_shown_at = timezone.now()
