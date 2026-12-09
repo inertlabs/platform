@@ -3,7 +3,7 @@ from django.urls import path
 from helium.feed.views.apis.externalcalendaraseventsviews import ExternalCalendarAsEventsListView, \
     UserExternalCalendarAsEventsListView
 from helium.feed.views.apis.externalcalendarviews import ExternalCalendarsApiListView, ExternalCalendarsApiDetailView
-from helium.feed.views.apis.feedresourceviews import FeedsEnableView, FeedsDisableView
+from helium.feed.views.apis.feedresourceviews import FeedsEnableView, FeedsDisableView, FeedsRotateView
 from helium.feed.views.feedviews import EventsFeedView, HomeworkFeedView, \
     CourseSchedulesFeedView, AllFeedView
 
@@ -28,6 +28,8 @@ urlpatterns = [
          name='feed_enable'),
     path('feed/private/disable/', FeedsDisableView.as_view({'put': 'disable'}),
          name='feed_disable'),
+    path('feed/private/rotate/', FeedsRotateView.as_view({'put': 'rotate'}),
+         name='feed_rotate'),
     path('feed/externalcalendars/<int:pk>/events/',
          ExternalCalendarAsEventsListView.as_view(),
          name='feed_resource_externalcalendars_events'),

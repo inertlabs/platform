@@ -132,7 +132,8 @@ class UserManager(BaseUserManager):
         )
 
     def get_by_private_slug(self, private_slug):
-        return self.select_related('settings').get(settings__private_slug=private_slug)
+        return self.select_related('settings').get(settings__private_slug=private_slug,
+                                                   settings__private_feeds_enabled=True)
 
     def get_queryset(self):
         return UserQuerySet(self.model, using=self._db)

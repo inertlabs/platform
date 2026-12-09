@@ -52,7 +52,8 @@ class TestCaseFeedResourceViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         user.refresh_from_db()
-        self.assertIsNone(user.settings.private_slug)
+        self.assertEqual(user.settings.private_slug, private_slug)
+        self.assertFalse(user.settings.private_feeds_enabled)
         self.assertEqual(
             self.client.get(reverse('feed_events', kwargs={'private_slug': private_slug})).status_code,
             status.HTTP_404_NOT_FOUND)
@@ -61,4 +62,44 @@ class TestCaseFeedResourceViews(APITestCase):
             status.HTTP_404_NOT_FOUND)
         self.assertEqual(
             self.client.get(reverse('feed_courseschedules', kwargs={'private_slug': private_slug})).status_code,
+            status.HTTP_404_NOT_FOUND)
+
+    def test_rotate_private_url(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        user.settings.enable_private_slug()
+        old_private_slug = user.settings.private_slug
+
+        # WHEN
+        response = self.client.put(reverse('feed_rotate'))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        user.refresh_from_db()
+        self.assertNotEqual(user.settings.private_slug, old_private_slug)
+        self.assertTrue(user.settings.private_feeds_enabled)
+        self.assertEqual(
+            self.client.get(reverse('feed_all', kwargs={'private_slug': old_private_slug})).status_code,
+            status.HTTP_404_NOT_FOUND)
+        self.assertEqual(
+            self.client.get(reverse('feed_all', kwargs={'private_slug': user.settings.private_slug})).status_code,
+            status.HTTP_200_OK)
+
+    def test_rotate_private_url_while_disabled(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        user.settings.enable_private_slug()
+        user.settings.disable_private_slug()
+        old_private_slug = user.settings.private_slug
+
+        # WHEN
+        response = self.client.put(reverse('feed_rotate'))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        user.refresh_from_db()
+        self.assertNotEqual(user.settings.private_slug, old_private_slug)
+        self.assertFalse(user.settings.private_feeds_enabled)
+        self.assertEqual(
+            self.client.get(reverse('feed_all', kwargs={'private_slug': user.settings.private_slug})).status_code,
             status.HTTP_404_NOT_FOUND)

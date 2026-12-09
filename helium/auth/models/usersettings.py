@@ -126,6 +126,10 @@ class UserSettings(BaseModel):
 
     private_slug = models.SlugField(blank=True, null=True)
 
+    private_feeds_enabled = models.BooleanField(
+        help_text='Whether the user\'s Feeds can be opened. Off by default.',
+        default=False, db_default=False)
+
     last_deletion_at = models.DateTimeField(
         help_text='Timestamp of the most recent deletion of planner data by this user.',
         blank=True, null=True)
@@ -164,8 +168,13 @@ class UserSettings(BaseModel):
     def enable_private_slug(self):
         if not self.private_slug:
             self.private_slug = generate_secret_token()
-            self.save()
+        self.private_feeds_enabled = True
+        self.save()
 
     def disable_private_slug(self):
-        self.private_slug = None
+        self.private_feeds_enabled = False
+        self.save()
+
+    def rotate_private_slug(self):
+        self.private_slug = generate_secret_token()
         self.save()

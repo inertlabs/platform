@@ -27,7 +27,8 @@ class FeedsEnableView(GenericViewSet, HeliumAPIView):
     def enable(self, request, *args, **kwargs):
         """
         Enable the Feed URLs for the authenticated user. It is safe to make this request multiple times, and if
-        Feeds are already enabled, the response will simply contain links to the Feeds.
+        Feeds are already enabled, the response will simply contain links to the Feeds. Enabling again keeps the
+        existing URLs; the first time, new ones are created.
         """
         user = self.request.user
 
@@ -58,10 +59,34 @@ class FeedsDisableView(GenericViewSet, HeliumAPIView):
     )
     def disable(self, request, *args, **kwargs):
         """
-        Disable the Feed URLs for the authenticated user.
+        Disable the Feed URLs for the authenticated user. They stop opening until Feeds are enabled again.
         """
         user = self.request.user
 
         user.settings.disable_private_slug()
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(
+    tags=['feed.private']
+)
+class FeedsRotateView(GenericViewSet, HeliumAPIView):
+    permission_classes = (IsAuthenticated,)
+    serializer_class = FeedUrlsSerializer
+
+    @extend_schema(
+        summary='Rotate Feeds',
+        request=None,
+        responses={status.HTTP_204_NO_CONTENT: None}
+    )
+    def rotate(self, request, *args, **kwargs):
+        """
+        Replace the Feed URLs for the authenticated user, so the old ones never open again. Feeds stay enabled or
+        disabled as they were; while enabled, the new `private_slug` is in the user's settings.
+        """
+        user = self.request.user
+
+        user.settings.rotate_private_slug()
 
         return Response(status=status.HTTP_204_NO_CONTENT)
