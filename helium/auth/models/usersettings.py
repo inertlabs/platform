@@ -94,7 +94,8 @@ class UserSettings(BaseModel):
         default=70, validators=[MaxValueValidator(100)])
 
     on_track_tolerance = models.PositiveIntegerField(
-        help_text='The percentage tolerance within which a course grade is considered on track.',
+        help_text='How far, in percentage points, work can be off pace and still be On Track, and how far above '
+                  '`at_risk_threshold` a grade shows as a warning.',
         default=10, validators=[MaxValueValidator(100)])
 
     prior_credits = models.DecimalField(
