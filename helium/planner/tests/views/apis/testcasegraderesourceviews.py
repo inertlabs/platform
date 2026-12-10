@@ -395,7 +395,7 @@ class TestCaseGradeResourceViews(APITestCase):
         # THEN
         self.assertEqual([status.HTTP_400_BAD_REQUEST] * 6, [response.status_code for response in responses])
         self.assertEqual('Add credits to this class to plan for a GPA.', responses[0].data['desired_gpa']['message'])
-        self.assertEqual("Set a grade scale on the class's group to plan for a GPA.",
+        self.assertEqual("Set a grade scale on the class's term to plan for a GPA.",
                          responses[1].data['desired_gpa']['message'])
         self.assertEqual(['Only one of `desired_grade` or `desired_gpa` may be given.'],
                          [error['message'] for error in responses[2].data])

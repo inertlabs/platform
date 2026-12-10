@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 20:50+0000\n"
+"POT-Creation-Date: 2026-12-10 15:25+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -411,7 +411,7 @@ msgstr ""
 
 # Holidays & Breaks is a Helium feature name.
 #: common/errormessages.py
-msgid "Holidays & Breaks must fall within the group's dates."
+msgid "Holidays & Breaks must fall within the term's dates."
 msgstr ""
 
 # Cancellations is a Helium feature name.
@@ -442,7 +442,7 @@ msgstr ""
 
 # The kind of item an import error is about, e.g. Class "Biology": This field is required.
 #: common/errormessages.py
-msgid "Group"
+msgid "Term"
 msgstr ""
 
 # The kind of item an import error is about, e.g. Class "Biology": This field is required.
@@ -458,6 +458,11 @@ msgstr ""
 # The kind of item an import error is about, e.g. Class "Biology": This field is required.
 #: common/errormessages.py
 msgid "Category"
+msgstr ""
+
+# The kind of item an import error is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+msgid "Group"
 msgstr ""
 
 # The kind of item an import error is about, e.g. Class "Biology": This field is required.
@@ -506,11 +511,15 @@ msgid "Class not found."
 msgstr ""
 
 #: common/errormessages.py
-msgid "Group not found."
+msgid "Term not found."
 msgstr ""
 
 #: common/errormessages.py
 msgid "Resource not found."
+msgstr ""
+
+#: common/errormessages.py
+msgid "Group not found."
 msgstr ""
 
 #: common/errormessages.py
@@ -1107,12 +1116,12 @@ msgstr ""
 #: planner/serializers/courseserializer.py
 #, python-format
 msgid ""
-"This grade scale doesn't fit the group's grade scale. Compatible scales: "
+"This grade scale doesn't fit the term's grade scale. Compatible scales: "
 "%(presets)s."
 msgstr ""
 
 #: planner/serializers/courseserializer.py
-msgid "This grade scale doesn't fit the group's grade scale."
+msgid "This grade scale doesn't fit the term's grade scale."
 msgstr ""
 
 #: planner/serializers/eventserializer.py
@@ -1224,7 +1233,7 @@ msgid "Select an ungraded assignment in this class."
 msgstr ""
 
 #: planner/services/neededgradeservice.py
-msgid "Set a grade scale on the class's group to plan for a GPA."
+msgid "Set a grade scale on the class's term to plan for a GPA."
 msgstr ""
 
 #: planner/services/neededgradeservice.py

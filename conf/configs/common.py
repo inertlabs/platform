@@ -2,7 +2,7 @@
 Settings common to all deployment methods.
 """
 
-__version__ = "2.11.12"
+__version__ = "2.11.13"
 
 import json
 import os
@@ -383,8 +383,8 @@ SPECTACULAR_SETTINGS = {
     'DESCRIPTION': (
         f"{PROJECT_NAME} is a free, color-coded online student planner for classes, "
         "homework, grades, and notes. "
-        "The API exposes all entities in the app: class groups "
-        "(terms), classes, recurring class schedules, weighted grading categories, "
+        "The API exposes all entities in the app: terms, "
+        "classes, recurring class schedules, weighted grading categories, "
         "assignments, events, reminders, notes, file attachments, resources, external "
         "calendars (Google Calendar, Apple Calendar, Outlook, etc.) shown in Helium, Feeds that publish "
         "Helium's calendars to other calendar apps, and full account import/export.\n\n"
@@ -414,13 +414,14 @@ SPECTACULAR_SETTINGS = {
         "## Vocabulary\n\n"
         f"The wire format uses some names that differ from what users see in the "
         f"{PROJECT_NAME} App. Each wire name (used in API paths and JSON keys) below "
-        f"corresponds to the term displayed in the app.\n\n"
+        f"corresponds to the name displayed in the app.\n\n"
         '<table class="vocabulary">\n'
         '<thead><tr><th>Wire (API)</th><th>User-facing</th><th>Notes</th></tr></thead>\n'
         '<tbody>\n'
-        '<tr><td><code>course_group</code></td><td><strong>class group</strong> (semester / quarter / term)</td>'
+        '<tr><td><code>course_group</code></td><td><strong>term</strong> (any period, e.g. a semester, quarter, or '
+        'school year)</td>'
         '<td>Container for the classes a user is taking in a given period.</td></tr>\n'
-        '<tr><td><code>course</code></td><td><strong>class</strong></td><td>A single class within a class group. '
+        '<tr><td><code>course</code></td><td><strong>class</strong></td><td>A single class within a term. '
         'The API uses <code>course</code> to avoid the reserved word <code>class</code>.</td></tr>\n'
         '<tr><td><code>homework</code></td><td><strong>assignment</strong></td>'
         '<td>A graded item for a class.</td></tr>\n'
@@ -429,7 +430,7 @@ SPECTACULAR_SETTINGS = {
         'plus its Todos list of assignments.</td></tr>\n'
         '</tbody>\n'
         '</table>\n\n'
-        "Integrations that surface these to end users should use the user-facing terms "
+        "Integrations that surface these to end users should use the user-facing names "
         f"to match the {PROJECT_NAME} App.\n\n"
         "## Importing a schedule from a syllabus\n\n"
         "Helium's Support Portal documents an [LLM-assisted workflow for importing a syllabus into a schedule]"
@@ -463,8 +464,8 @@ SPECTACULAR_SETTINGS = {
         "whose grades its course group's scale also awards.\n\n"
         "### Incremental edits via REST\n\n"
         "POST in this order so each create succeeds:\n\n"
-        "1. `POST /planner/coursegroups/` — the course group (semester / quarter), with its grade scale and its "
-        "holidays and breaks in `exceptions` (`YYYYMMDD` CSV).\n"
+        "1. `POST /planner/coursegroups/` — the course group (a term, e.g. a semester or quarter), with its grade "
+        "scale and its holidays and breaks in `exceptions` (`YYYYMMDD` CSV).\n"
         "2. `POST /planner/coursegroups/{course_group}/courses/` — each course within the course group. "
         "Use `\"0.00\"` for `credits` when the syllabus is silent, rather than guessing. "
         "Put days only this course doesn't meet in its own `exceptions`; the course group's apply to every course.\n"

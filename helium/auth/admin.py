@@ -319,7 +319,7 @@ def recalculate_all_grades(modeladmin, request, queryset):
             priority=settings.CELERY_PRIORITY_LOW,
         )
         count += 1
-    modeladmin.message_user(request, f'Grade recalculation queued for {count} course group(s).')
+    modeladmin.message_user(request, f'Grade recalculation queued for {count} term(s).')
 
 
 @logged_action

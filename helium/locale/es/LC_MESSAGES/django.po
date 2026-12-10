@@ -352,8 +352,8 @@ msgid "Cancellations must fall within the class's dates."
 msgstr "Las Cancelaciones deben estar dentro de las fechas de la clase."
 
 #: common/errormessages.py
-msgid "Holidays & Breaks must fall within the group's dates."
-msgstr "Las fechas de Días festivos y vacaciones deben estar dentro de las fechas del grupo."
+msgid "Holidays & Breaks must fall within the term's dates."
+msgstr "Las fechas de Días festivos y vacaciones deben estar dentro de las fechas del periodo."
 
 #: common/errormessages.py
 msgid "Cancellations must fall within the schedule's dates."
@@ -379,6 +379,11 @@ msgstr "Ese código no parece correcto. Revísalo e inténtalo de nuevo."
 #: common/errormessages.py
 msgid "External calendar"
 msgstr "Calendario externo"
+
+# The kind of item an import error is about, e.g. Class "Biology": This field is required.
+#: common/errormessages.py
+msgid "Term"
+msgstr "Periodo"
 
 # The kind of item an import error is about, e.g. Class "Biology": This field is required.
 #: common/errormessages.py
@@ -438,6 +443,10 @@ msgstr "Esta clase ya tiene una categoría llamada \"%(title)s\"."
 #: common/errormessages.py
 msgid "Class not found."
 msgstr "Clase no encontrada."
+
+#: common/errormessages.py
+msgid "Term not found."
+msgstr "Periodo no encontrado."
 
 #: common/errormessages.py
 msgid "Group not found."
@@ -1014,12 +1023,12 @@ msgstr "Un horario debe tener clases al menos un día."
 
 #: planner/serializers/courseserializer.py
 #, python-format
-msgid "This grade scale doesn't fit the group's grade scale. Compatible scales: %(presets)s."
-msgstr "Esta escala de calificaciones no se ajusta a la escala de calificaciones del grupo. Escalas compatibles: %(presets)s."
+msgid "This grade scale doesn't fit the term's grade scale. Compatible scales: %(presets)s."
+msgstr "Esta escala de calificaciones no se ajusta a la escala de calificaciones del periodo. Escalas compatibles: %(presets)s."
 
 #: planner/serializers/courseserializer.py
-msgid "This grade scale doesn't fit the group's grade scale."
-msgstr "Esta escala de calificaciones no se ajusta a la escala de calificaciones del grupo."
+msgid "This grade scale doesn't fit the term's grade scale."
+msgstr "Esta escala de calificaciones no se ajusta a la escala de calificaciones del periodo."
 
 #: planner/serializers/eventserializer.py
 #, python-format
@@ -1126,8 +1135,8 @@ msgid "Select an ungraded assignment in this class."
 msgstr "Selecciona una tarea sin calificar de esta clase."
 
 #: planner/services/neededgradeservice.py
-msgid "Set a grade scale on the class's group to plan for a GPA."
-msgstr "Establece una escala de calificaciones en el grupo de la clase para planificar un promedio."
+msgid "Set a grade scale on the class's term to plan for a GPA."
+msgstr "Establece una escala de calificaciones en el periodo de la clase para planificar un promedio."
 
 #: planner/services/neededgradeservice.py
 msgid "Add credits to this class to plan for a GPA."

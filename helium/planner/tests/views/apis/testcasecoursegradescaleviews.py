@@ -82,7 +82,7 @@ class TestCaseCourseGradeScaleViews(APITestCase):
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("This grade scale doesn't fit the group's grade scale.",
+        self.assertIn("This grade scale doesn't fit the term's grade scale.",
                       str(response.data['grade_scale_template']))
 
     def test_create_with_the_none_preset_is_rejected(self):

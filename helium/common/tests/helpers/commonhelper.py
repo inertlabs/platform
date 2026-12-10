@@ -6,7 +6,7 @@ from unittest import mock
 from django.utils import translation
 from rest_framework import status
 
-NOT_FOUND_MESSAGE_PATTERN = r'^(Item|Class|Group|Resource) not found\.$'
+NOT_FOUND_MESSAGE_PATTERN = r'^(Item|Class|Term|Group|Resource) not found\.$'
 
 
 def given_urlopen_response_value(status, mock_urlopen):
