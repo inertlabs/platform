@@ -20,6 +20,10 @@ Writes the result to:
 * ``projects/frontend/lib/utils/time_zone_constants.dart`` — flat ``all`` list
   consumed by the frontend dropdown, plus an ``aliases`` map of IANA link names
   to the selectable zone they resolve to.
+* ``projects/frontend/lib/utils/time_zone_names.dart`` — each zone's label in the
+  app's languages: CLDR city names (Babel) where a language's name differs from
+  English, and the region and other non-city words of a zone ID mapped to their
+  ARB keys. English labels are the zone ID with spaces.
 
 The allow-list is canonical-only on purpose: it populates a picker, where listing
 both ``Asia/Calcutta`` and ``Asia/Kolkata`` would be noise. Device APIs, however,
@@ -46,6 +50,8 @@ from importlib import resources
 from pathlib import Path
 
 import tzdata
+from babel import Locale
+from babel.core import get_global
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _DEFAULT_PLATFORM_FILE = _REPO_ROOT / "helium" / "common" / "timezones.py"
@@ -55,8 +61,48 @@ _DEFAULT_FRONTEND_FILE = (
 _DEFAULT_FRONTEND_ALIAS_FILE = (
     _REPO_ROOT.parent / "frontend" / "lib" / "utils" / "time_zone_aliases.dart"
 )
+_DEFAULT_FRONTEND_NAMES_FILE = (
+    _REPO_ROOT.parent / "frontend" / "lib" / "utils" / "time_zone_names.dart"
+)
+_FRONTEND_L10N_DIR = _REPO_ROOT.parent / "frontend" / "lib" / "l10n"
 
 _REGIONLESS_ZONES = {"GMT", "UTC"}
+
+_REGION_KEYS = {
+    "Africa": "timeZoneRegionAfrica",
+    "America": "timeZoneRegionAmerica",
+    "Antarctica": "timeZoneRegionAntarctica",
+    "Arctic": "timeZoneRegionArctic",
+    "Asia": "timeZoneRegionAsia",
+    "Atlantic": "timeZoneRegionAtlantic",
+    "Australia": "timeZoneRegionAustralia",
+    "Canada": "timeZoneRegionCanada",
+    "Europe": "timeZoneRegionEurope",
+    "Indian": "timeZoneRegionIndian",
+    "Pacific": "timeZoneRegionPacific",
+    "US": "timeZoneRegionUs",
+}
+
+_SUBREGION_KEYS = {
+    "Argentina": "timeZoneSubregionArgentina",
+    "Indiana": "timeZoneSubregionIndiana",
+    "Kentucky": "timeZoneSubregionKentucky",
+    "North_Dakota": "timeZoneSubregionNorthDakota",
+}
+
+_NAMED_ZONE_REGIONS = {"US", "Canada"}
+
+_NAMED_ZONE_KEYS = {
+    "Alaska": "timeZoneNameAlaska",
+    "Arizona": "timeZoneNameArizona",
+    "Atlantic": "timeZoneNameAtlantic",
+    "Central": "timeZoneNameCentral",
+    "Eastern": "timeZoneNameEastern",
+    "Hawaii": "timeZoneNameHawaii",
+    "Mountain": "timeZoneNameMountain",
+    "Newfoundland": "timeZoneNameNewfoundland",
+    "Pacific": "timeZoneNamePacific",
+}
 
 _TZ_PATTERN = re.compile(r"'([A-Za-z]+(?:/[A-Za-z][A-Za-z0-9_+\-]*)+)'")
 _ALIAS_PATTERN = re.compile(
@@ -117,6 +163,66 @@ def _label_for(tz: str) -> str:
     return " - ".join(parts[1:])
 
 
+def _app_languages(l10n_dir: Path) -> list[str]:
+    return sorted(
+        path.stem.removeprefix("app_")
+        for path in l10n_dir.glob("app_*.arb")
+        if path.stem != "app_en"
+    )
+
+
+def _cldr_keys_by_zone() -> dict[str, list[str]]:
+    keys: dict[str, list[str]] = {}
+    for alias, zone in get_global("zone_aliases").items():
+        keys.setdefault(zone, []).append(alias)
+    return keys
+
+
+def _cldr_city(locale: Locale, key: str, tz: str) -> str | None:
+    city = locale.time_zones.get(key, {}).get("city")
+    if city is None:
+        return None
+    return city.split(", ")[0] if tz.count("/") > 1 else city
+
+
+def _city_names(zones: list[str], language: str) -> dict[str, str]:
+    locale, english = Locale.parse(language), Locale.parse("en")
+    cldr_keys = _cldr_keys_by_zone()
+    names: dict[str, str] = {}
+    for tz in zones:
+        if tz in _REGIONLESS_ZONES or tz.split("/")[0] in _NAMED_ZONE_REGIONS:
+            continue
+        key = next((k for k in (tz, *cldr_keys.get(tz, [])) if _cldr_city(locale, k, tz) is not None), None)
+        if key is None:
+            continue
+        city = _cldr_city(locale, key, tz)
+        english_city = _cldr_city(english, key, tz) or key.rsplit("/", 1)[-1].replace("_", " ")
+        if city != english_city:
+            names[tz] = city
+    return names
+
+
+def _segment_keys(zones: list[str]) -> tuple[dict[str, str], dict[str, str]]:
+    path_keys: dict[str, str] = {}
+    named_zone_keys: dict[str, str] = {}
+    for tz in zones:
+        if tz in _REGIONLESS_ZONES:
+            continue
+        region, *middle, last = tz.split("/")
+        if region not in _REGION_KEYS:
+            raise ValueError(f"No ARB key for time zone region {region!r} ({tz})")
+        path_keys[region] = _REGION_KEYS[region]
+        for segment in middle:
+            if segment not in _SUBREGION_KEYS:
+                raise ValueError(f"No ARB key for time zone subregion {segment!r} ({tz})")
+            path_keys[segment] = _SUBREGION_KEYS[segment]
+        if region in _NAMED_ZONE_REGIONS:
+            if last not in _NAMED_ZONE_KEYS:
+                raise ValueError(f"No ARB key for time zone name {last!r} ({tz})")
+            named_zone_keys[last] = _NAMED_ZONE_KEYS[last]
+    return dict(sorted(path_keys.items())), dict(sorted(named_zone_keys.items()))
+
+
 def _group_by_region(zones: list[str]) -> dict[str, list[str]]:
     groups: dict[str, list[str]] = {}
     for tz in zones:
@@ -174,6 +280,8 @@ def _render_frontend(zones: list[str], iana_release: str) -> str:
         _autogen_banner_dart(iana_release).rstrip(),
         "",
         "import 'package:heliumapp/data/models/dropdown_item_model.dart';",
+        "import 'package:heliumapp/l10n/app_localizations.dart';",
+        "import 'package:heliumapp/utils/time_zone_names.dart';",
         "",
         "class TimeZoneConstants {",
         "  static final List<String> all = [",
@@ -188,12 +296,84 @@ def _render_frontend(zones: list[str], iana_release: str) -> str:
     lines.extend([
         "  ];",
         "",
-        "  static String _humanize(String tz) => tz.replaceAll('_', ' ').replaceAll('/', ' / ');",
+        "  static final Map<String, List<DropdownItemModel<String>>> _itemsByLocale = {};",
         "",
-        "  static final List<DropdownItemModel<String>> items = List.generate(",
-        "    all.length,",
-        "    (i) => DropdownItemModel(id: i, value: all[i], label: _humanize(all[i])),",
+        "  static List<DropdownItemModel<String>> itemsFor(AppLocalizations l10n) => _itemsByLocale.putIfAbsent(",
+        "    l10n.localeName,",
+        "    () => List.generate(",
+        "      all.length,",
+        "      (i) => DropdownItemModel(",
+        "        id: i,",
+        "        value: all[i],",
+        "        label: TimeZoneNames.labelFor(l10n, all[i]),",
+        "        searchText: TimeZoneNames.englishLabelFor(all[i]),",
+        "      ),",
+        "    ),",
         "  );",
+        "}",
+        "",
+    ])
+    return "\n".join(lines)
+
+
+def _render_frontend_names(zones: list[str], languages: list[str], iana_release: str) -> str:
+    path_keys, named_zone_keys = _segment_keys(zones)
+    lines = [
+        _autogen_banner_dart(iana_release).rstrip(),
+        "// City names: Unicode CLDR, via Babel.",
+        "",
+        "import 'package:heliumapp/l10n/app_localizations.dart';",
+        "",
+        "/// Time zone labels in the app's languages, shaped like the zone's IANA ID:",
+        "/// \"America / Los Angeles\", \"América / Los Ángeles\".",
+        "class TimeZoneNames {",
+        "  TimeZoneNames._();",
+        "",
+        "  static const Set<String> _namedZoneRegions = {"
+        + ", ".join(f"'{region}'" for region in sorted(_NAMED_ZONE_REGIONS))
+        + "};",
+        "",
+        "  static const Map<String, Map<String, String>> _cities = {",
+    ]
+    for language in languages:
+        lines.append(f"    '{language}': {{")
+        for tz, city in _city_names(zones, language).items():
+            lines.append(f"      '{tz}': '{city}',")
+        lines.append("    },")
+    lines.extend([
+        "  };",
+        "",
+        "  static String labelFor(AppLocalizations l10n, String timeZone) {",
+        "    final segments = timeZone.split('/');",
+        "    if (segments.length == 1) return timeZone;",
+        "",
+        "    final last = segments.last;",
+        "    final lastLabel = _namedZoneRegions.contains(segments.first)",
+        "        ? _namedZoneLabel(l10n, last)",
+        "        : _cities[l10n.localeName]?[timeZone] ?? _spaced(last);",
+        "    return [...segments.take(segments.length - 1).map((segment) => _pathLabel(l10n, segment)), "
+        "lastLabel].join(' / ');",
+        "  }",
+        "",
+        "  static String englishLabelFor(String timeZone) => _spaced(timeZone).replaceAll('/', ' / ');",
+        "",
+        "  static String _spaced(String segment) => segment.replaceAll('_', ' ');",
+        "",
+        "  static String _pathLabel(AppLocalizations l10n, String segment) => switch (segment) {",
+    ])
+    for segment, key in path_keys.items():
+        lines.append(f"    '{segment}' => l10n.{key},")
+    lines.extend([
+        "    _ => throw ArgumentError.value(segment, 'segment', 'No label for this time zone segment'),",
+        "  };",
+        "",
+        "  static String _namedZoneLabel(AppLocalizations l10n, String name) => switch (name) {",
+    ])
+    for name, key in named_zone_keys.items():
+        lines.append(f"    '{name}' => l10n.{key},")
+    lines.extend([
+        "    _ => throw ArgumentError.value(name, 'name', 'No label for this time zone name'),",
+        "  };",
         "}",
         "",
     ])
@@ -223,7 +403,11 @@ def _render_frontend_aliases(aliases: dict[str, str], iana_release: str) -> str:
 
 
 def refresh(
-    platform_file: Path, frontend_file: Path, frontend_alias_file: Path
+    platform_file: Path,
+    frontend_file: Path,
+    frontend_alias_file: Path,
+    frontend_names_file: Path,
+    l10n_dir: Path,
 ) -> tuple[int, int, int]:
     iana_release = tzdata.IANA_VERSION
     links = _read_iana_links()
@@ -240,19 +424,27 @@ def refresh(
     platform_file.write_text(_render_platform(zones, country_by_zone, iana_release), encoding="utf-8")
     frontend_file.write_text(_render_frontend(zones, iana_release), encoding="utf-8")
     frontend_alias_file.write_text(_render_frontend_aliases(aliases, iana_release), encoding="utf-8")
+    frontend_names_file.write_text(
+        _render_frontend_names(zones, _app_languages(l10n_dir), iana_release), encoding="utf-8"
+    )
 
     return len(zones), len(on_disk - canonical), len(aliases)
 
 
 def main() -> int:
     total, deprecated_only, alias_count = refresh(
-        _DEFAULT_PLATFORM_FILE, _DEFAULT_FRONTEND_FILE, _DEFAULT_FRONTEND_ALIAS_FILE
+        _DEFAULT_PLATFORM_FILE,
+        _DEFAULT_FRONTEND_FILE,
+        _DEFAULT_FRONTEND_ALIAS_FILE,
+        _DEFAULT_FRONTEND_NAMES_FILE,
+        _FRONTEND_L10N_DIR,
     )
     print(f"Wrote {total} zones ({deprecated_only} preserved as deprecated aliases) "
           f"and {alias_count} alias mappings to:")
     print(f"  {_DEFAULT_PLATFORM_FILE}")
     print(f"  {_DEFAULT_FRONTEND_FILE}")
     print(f"  {_DEFAULT_FRONTEND_ALIAS_FILE}")
+    print(f"  {_DEFAULT_FRONTEND_NAMES_FILE}")
     return 0
 
 
