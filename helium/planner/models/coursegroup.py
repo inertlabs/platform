@@ -60,7 +60,7 @@ class CourseGroup(BaseModel):
     objects = CourseGroupManager()
 
     class Meta:
-        verbose_name = 'Class group'
+        verbose_name = 'Term'
         ordering = ('start_date', 'title')
 
     def clean(self):

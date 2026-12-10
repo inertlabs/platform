@@ -194,7 +194,7 @@ def get_needed_grade(user_id, course_id, target_id, desired_grade=None, desired_
 def _grade_band_for_gpa(course_group, course, desired_gpa):
     grade_scale = course['grade_scale']
     if not grade_scale:
-        raise ValidationError({'desired_gpa': gettext("Set a grade scale on the class's group to plan for a GPA.")},
+        raise ValidationError({'desired_gpa': gettext("Set a grade scale on the class's term to plan for a GPA.")},
                               code=errorcodes.NEEDED_GRADE_NO_GRADE_SCALE)
     credits = Decimal(str(course['credits']))
     if credits <= 0:

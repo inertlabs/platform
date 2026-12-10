@@ -136,7 +136,7 @@ class GradeScaleFilter(SimpleListFilter):
     def lookups(self, request, model_admin):
         if model_admin.model is Course:
             return [*((str(key), label) for key, label in enums.COURSE_GRADE_SCALE_TEMPLATE_CHOICES),
-                    ('custom', 'Custom'), ('group', "Group's")]
+                    ('custom', 'Custom'), ('group', "Term's")]
         return [*((str(key), label) for key, label in enums.GRADE_SCALE_TEMPLATE_CHOICES), ('custom', 'Custom')]
 
     def queryset(self, request, queryset):
@@ -260,7 +260,7 @@ class CourseAdmin(ObjectActionsMixin, BaseModelAdmin):
     def get_course_group(self, obj):
         return obj.course_group.title
 
-    get_course_group.short_description = 'Class Group'
+    get_course_group.short_description = 'Term'
     get_course_group.admin_order_field = 'course_group__title'
 
     def linked_notes(self, obj):
@@ -336,7 +336,7 @@ class CourseScheduleAdmin(BaseModelAdmin):
     def get_course_group(self, obj):
         return obj.course.course_group.title
 
-    get_course_group.short_description = 'Class group'
+    get_course_group.short_description = 'Term'
     get_course_group.admin_order_field = 'course__course_group__title'
 
     def get_user(self, obj):
@@ -378,7 +378,7 @@ class CategoryAdmin(ObjectActionsMixin, BaseModelAdmin):
     def get_course_group(self, obj):
         return obj.course.course_group.title
 
-    get_course_group.short_description = 'Class group'
+    get_course_group.short_description = 'Term'
     get_course_group.admin_order_field = 'course__course_group__title'
 
     def num_homework(self, obj):
@@ -476,7 +476,7 @@ class HomeworkAdmin(BaseModelAdmin):
     def get_course_group(self, obj):
         return obj.course.course_group.title
 
-    get_course_group.short_description = 'Class group'
+    get_course_group.short_description = 'Term'
     get_course_group.admin_order_field = 'course__course_group__title'
 
     def num_reminders(self, obj):

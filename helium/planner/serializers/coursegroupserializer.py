@@ -19,8 +19,8 @@ logger = logging.getLogger(__name__)
 
 
 @extend_schema_serializer(description=(
-    'A group of courses within a given timeframe (typically a semester or quarter). `overall_grade` is a flat '
-    f"average of member courses. See {support_article_url('classes/setting-up-and-managing-classes')}. For "
+    'A group of courses within a period of any length (a term, e.g. a semester or quarter). `overall_grade` is a '
+    f"flat average of member courses. See {support_article_url('classes/setting-up-and-managing-classes')}#terms. For "
     'full course group imports, see also "Bulk import" in the API description.'
 ))
 class CourseGroupSerializer(serializers.ModelSerializer):

@@ -8,7 +8,7 @@ EMAIL_IN_USE_SIGNED_IN_MESSAGE = gettext_lazy("That email is already in use.")
 
 EXCEPTION_DATES_OUT_OF_RANGE_MESSAGE = gettext_lazy('Cancellations must fall within the dates.')
 EXCEPTION_DATES_OUTSIDE_CLASS_MESSAGE = gettext_lazy("Cancellations must fall within the class's dates.")
-EXCEPTION_DATES_OUTSIDE_GROUP_MESSAGE = gettext_lazy("Holidays & Breaks must fall within the group's dates.")
+EXCEPTION_DATES_OUTSIDE_GROUP_MESSAGE = gettext_lazy("Holidays & Breaks must fall within the term's dates.")
 EXCEPTION_DATES_OUTSIDE_SCHEDULE_MESSAGE = gettext_lazy("Cancellations must fall within the schedule's dates.")
 
 REGISTRATION_RETRY_MESSAGE = gettext_lazy('Please wait a moment and try again.')
@@ -21,7 +21,7 @@ VERIFICATION_CODE_INVALID_MESSAGE = gettext_lazy("That code doesn't look right. 
 
 _IMPORT_SECTION_ITEM_NAMES = {
     'external_calendars': gettext_lazy('External calendar'),
-    'course_groups': gettext_lazy('Group'),
+    'course_groups': gettext_lazy('Term'),
     'courses': gettext_lazy('Class'),
     'course_schedules': gettext_lazy('Class schedule'),
     'categories': gettext_lazy('Category'),
@@ -53,7 +53,7 @@ def category_title_duplicate_message(title) -> str:
 def not_found_message(model) -> str:
     return {
         'course': gettext('Class not found.'),
-        'coursegroup': gettext('Group not found.'),
+        'coursegroup': gettext('Term not found.'),
         'resource': gettext('Resource not found.'),
         'resourcegroup': gettext('Group not found.'),
     }.get(model._meta.model_name, gettext('Item not found.'))

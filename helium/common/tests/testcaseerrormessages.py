@@ -9,7 +9,7 @@ from helium.planner.models import Course, CourseGroup, Event, Homework, Resource
 class TestCaseErrorMessages(TestCase):
     def test_not_found_message_names_the_item_as_the_app_does(self):
         for model, message in ((Course, 'Class not found.'),
-                               (CourseGroup, 'Group not found.'),
+                               (CourseGroup, 'Term not found.'),
                                (ResourceGroup, 'Group not found.'),
                                (Resource, 'Resource not found.'),
                                (Homework, 'Item not found.'),

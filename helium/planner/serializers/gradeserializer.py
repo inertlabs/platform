@@ -22,9 +22,9 @@ class HomeworkSeriesItemSerializer(serializers.Serializer):
     impact_score = serializers.FloatField(allow_null=True)
     gpa = serializers.FloatField(
         allow_null=True,
-        help_text='In a group\'s series, the group\'s `gpa` as of this graded homework, or `-1` when no course with '
-                  'credits is graded yet or the group has no grade scale. Null on ungraded homework, and in course '
-                  'and category series.')
+        help_text='In a course group\'s series, the group\'s `gpa` as of this graded homework, or `-1` when no course '
+                  'with credits is graded yet or the group has no grade scale. Null on ungraded homework, and in '
+                  'course and category series.')
 
 
 class GradeHolderSerializer(serializers.Serializer):
@@ -83,7 +83,7 @@ class GradeCourseGroupSerializer(GradeHolderSerializer):
     in_cumulative_gpa = serializers.BooleanField(
         help_text='Whether the group\'s courses count toward `cumulative_gpa`.')
     example_schedule = serializers.BooleanField(
-        help_text='Whether the group is part of the example schedule.')
+        help_text='Whether the course group is part of the example schedule.')
     courses = GradeCourseSerializer(many=True)
 
 
@@ -91,10 +91,10 @@ class GradeSerializer(serializers.Serializer):
     course_groups = GradeCourseGroupSerializer(many=True)
     cumulative_gpa = serializers.DecimalField(
         7, 4, coerce_to_string=False,
-        help_text='The credit-weighted GPA across every group outside the example schedule on the same grade scale '
-                  'as the most recent group with one, plus the user\'s `prior_credits` at `prior_gpa` from their '
-                  'settings, or `-1` when no such group exists, or none has a graded course with credits and there '
-                  'are no prior credits.')
+        help_text='The credit-weighted GPA across every course group outside the example schedule on the same grade '
+                  'scale as the most recent group with one, plus the user\'s `prior_credits` at `prior_gpa` from '
+                  'their settings, or `-1` when no such group exists, or none has a graded course with credits and '
+                  'there are no prior credits.')
 
 
 class NeededGradeTargetSerializer(serializers.Serializer):

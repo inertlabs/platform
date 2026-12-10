@@ -173,9 +173,9 @@ class CourseSerializer(serializers.ModelSerializer):
         compatible = [enums.GRADE_SCALE_TEMPLATES[preset]['label']
                       for preset in gradeutils.compatible_presets(group_grade_scale)]
         if compatible:
-            message = gettext("This grade scale doesn't fit the group's grade scale. Compatible scales: "
+            message = gettext("This grade scale doesn't fit the term's grade scale. Compatible scales: "
                               "%(presets)s.") % {'presets': ', '.join(compatible)}
         else:
-            message = gettext("This grade scale doesn't fit the group's grade scale.")
+            message = gettext("This grade scale doesn't fit the term's grade scale.")
         field = 'grade_scale_template' if self.initial_data.get('grade_scale_template') is not None else 'grade_scale'
         raise serializers.ValidationError({field: message}, code=errorcodes.GRADE_SCALE_TEMPLATE_INCOMPATIBLE)
