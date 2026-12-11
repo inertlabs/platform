@@ -65,7 +65,7 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(response2.status_code, status.HTTP_200_OK)
         self.assertEqual(
             {'external_calendars': 1, 'course_groups': 2, 'courses': 2, 'course_schedules': 2, 'categories': 2,
-             'resource_groups': 1, 'resources': 1, 'events': 2, 'homework': 2, 'reminders': 2, 'notes': 5},
+             'resource_groups': 0, 'resources': 1, 'events': 2, 'homework': 2, 'reminders': 2, 'notes': 5},
             {key: value for key, value in response2.data.items() if key != 'ids'})
         external_calendars = ExternalCalendar.objects.all()
         course_groups = CourseGroup.objects.all()
@@ -82,7 +82,7 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(len(courses), 4)
         self.assertEqual(len(course_schedules), 4)
         self.assertEqual(len(categories), 6)
-        self.assertEqual(len(resource_groups), 2)
+        self.assertEqual(len(resource_groups), 1)
         self.assertEqual(len(resources), 2)
         self.assertEqual(len(events), 4)
         self.assertEqual(len(homework), 4)
@@ -166,13 +166,13 @@ class TestCaseImportExportViews(APITestCase):
                                                     {'title': 'Uncategorized', 'weight': 0.0, 'color': '#4986e7',
                                                      'average_grade': 66.6667, 'grade_by_weight': 0.0, 'trend': None,
                                                      'course': courses[2].pk})
-        resourcegrouphelper.verify_resource_group_matches_data(self, resource_groups[1],
+        resourcegrouphelper.verify_resource_group_matches_data(self, resource_groups[0],
                                                                {'title': '📚 Test Material Group',
                                                                 'shown_on_calendar': True, 'user': user.pk})
         resourcehelper.verify_resource_matches_data(self, resources[1],
                                                     {'title': '📘 Test Material', 'status': 3, 'condition': 7,
                                                      'website': 'http://www.material.com', 'price': '9.99',
-                                                     'resource_group': resource_groups[1].pk, 'courses': []})
+                                                     'resource_group': resource_groups[0].pk, 'courses': []})
         self.assertTrue(resources[1].notes_set.exists())
         resource_note = resources[1].notes_set.first()
         self.assertIn('ops', resource_note.content)
@@ -1301,6 +1301,106 @@ class TestCaseImportExportViews(APITestCase):
         course = Course.objects.get(pk=response.data['ids']['courses']['1'])
         self.assertEqual(course_group.pk, course.course_group_id)
         self.assertTrue(Category.objects.filter(course=course, title='Default').exists())
+
+    def test_import_merges_resource_groups_into_a_same_titled_group(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        existing = resourcegrouphelper.given_resource_group_exists(user, title='Textbooks')
+        payload = self._minimal_import_payload()
+        payload['resource_groups'][0]['title'] = '  textbooks '
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual((0, 1), (response.data['resource_groups'], response.data['resources']))
+        self.assertEqual([existing.pk], list(ResourceGroup.objects.for_user(user.pk).values_list('pk', flat=True)))
+        self.assertEqual(existing.pk, response.data['ids']['resource_groups']['1'])
+        resource = Resource.objects.get(pk=response.data['ids']['resources']['1'])
+        self.assertEqual(existing.pk, resource.resource_group_id)
+
+    def test_import_merges_resource_groups_into_the_oldest_same_titled_group(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        oldest = resourcegrouphelper.given_resource_group_exists(user, title='Textbooks')
+        resourcegrouphelper.given_resource_group_exists(user, title='Textbooks')
+        payload = self._minimal_import_payload()
+        payload['resource_groups'][0]['title'] = 'Textbooks'
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(oldest.pk, response.data['ids']['resource_groups']['1'])
+        self.assertEqual(2, ResourceGroup.objects.for_user(user.pk).count())
+
+    def test_import_does_not_merge_resource_groups_into_hidden_or_example_groups(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        hidden = resourcegrouphelper.given_resource_group_exists(user, title='Textbooks', shown_on_calendar=False)
+        example = resourcegrouphelper.given_resource_group_exists(user, title='Textbooks')
+        example.example_schedule = True
+        example.save()
+        payload = self._minimal_import_payload()
+        payload['resource_groups'][0]['title'] = 'Textbooks'
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(1, response.data['resource_groups'])
+        self.assertNotIn(response.data['ids']['resource_groups']['1'], (hidden.pk, example.pk))
+        self.assertEqual(3, ResourceGroup.objects.for_user(user.pk).count())
+
+    def test_import_merges_same_titled_resource_groups_within_the_file(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['resource_groups'].append(dict(payload['resource_groups'][0], id=2, title='mg'))
+        payload['resources'].append(dict(payload['resources'][0], id=2, resource_group=2))
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual((1, 2), (response.data['resource_groups'], response.data['resources']))
+        self.assertEqual(response.data['ids']['resource_groups']['1'], response.data['ids']['resource_groups']['2'])
+        self.assertEqual(1, ResourceGroup.objects.for_user(user.pk).count())
+
+    def test_import_does_not_merge_hidden_resource_groups(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        existing = resourcegrouphelper.given_resource_group_exists(user, title='MG')
+        payload = self._minimal_import_payload()
+        payload['resource_groups'][0]['shown_on_calendar'] = False
+        payload['resource_groups'].append(dict(payload['resource_groups'][0], id=2))
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(2, response.data['resource_groups'])
+        ids = response.data['ids']['resource_groups']
+        self.assertEqual(3, len({existing.pk, ids['1'], ids['2']}))
+
+    def test_dry_run_import_counts_merged_resource_groups_as_not_created(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        resourcegrouphelper.given_resource_group_exists(user, title='MG')
+        payload = self._minimal_import_payload()
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload, dry_run='true')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual((0, 1), (response.data['resource_groups'], response.data['resources']))
+        self.assertFalse(Resource.objects.exists())
 
     def test_import_into_another_users_course_group_is_refused(self):
         # GIVEN

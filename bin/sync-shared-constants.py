@@ -135,7 +135,7 @@ def _render_resources(enums: ModuleType) -> str:
     condition = _labels(enums.CONDITION_CHOICES)
     return f"""{_DART_BANNER}
 import 'package:heliumapp/config/locale_notifier.dart';
-import 'package:heliumapp/data/models/drop_down_item.dart';
+import 'package:heliumapp/data/models/dropdown_item_model.dart';
 import 'package:heliumapp/utils/dropdown_extensions.dart';
 
 class ResourceConstants {{
@@ -150,7 +150,7 @@ class ResourceConstants {{
     ];
   }}
 
-  static List<DropDownItem<String>> get statusItems => statusLabels.toDropDownItems();
+  static List<DropdownItemModel<String>> get statusItems => statusLabels.toDropdownItems();
 
   static List<String> get conditionLabels {{
     final l10n = LocaleNotifier().localizations;
@@ -159,7 +159,7 @@ class ResourceConstants {{
     ];
   }}
 
-  static List<DropDownItem<String>> get conditionItems => conditionLabels.toDropDownItems();
+  static List<DropdownItemModel<String>> get conditionItems => conditionLabels.toDropdownItems();
 }}
 """
 
@@ -243,6 +243,7 @@ def _render_connector(enums: ModuleType, limits: ModuleType) -> str:
 
     presets = {key: template['label'] for key, template in enums.GRADE_SCALE_TEMPLATES.items()
                if key != enums.GRADE_SCALE_NONE}
+    resource_status_names = "".join(f'    "{label}",\n' for label in _labels(enums.RESOURCE_STATUS_CHOICES))
     grade_scale_preset_names = "".join(f'    "{label}",\n' for label in presets.values())
     grade_scale_presets = "".join(f'    "{label}": {key},\n' for key, label in presets.items())
 
@@ -251,6 +252,8 @@ from typing import Final, Literal
 
 RESOURCE_STATUSES: Final = {as_tuple(_labels(enums.RESOURCE_STATUS_CHOICES))}
 RESOURCE_CONDITIONS: Final = {as_tuple(_labels(enums.CONDITION_CHOICES))}
+ResourceStatus = Literal[
+{resource_status_names}]
 UNGRADED: Final = "{enums.UNGRADED}"
 NO_GRADE: Final = {enums.NO_GRADE}
 RECURRENCE_HORIZON_YEARS: Final = {limits.RECURRENCE_HORIZON_YEARS}

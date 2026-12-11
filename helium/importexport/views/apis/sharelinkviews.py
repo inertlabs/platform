@@ -61,7 +61,7 @@ class SharedScheduleView(GenericViewSet, HeliumAPIView):
                 name='resource_group',
                 type=int,
                 description='A resource group to add the shared resources to. Without it, the shared resource groups '
-                            'are imported as new ones.',
+                            'are imported too.',
             ),
             OpenApiParameter(
                 name='include_resources',

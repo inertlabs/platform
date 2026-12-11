@@ -388,22 +388,40 @@ def _merge_uncategorized(category, request, course_id):
 
 def _import_resource_groups(resource_groups, user):
     resource_group_remap = {}
+    groups_by_title = {}
+    for group in ResourceGroup.objects.for_user(user.pk).filter(shown_on_calendar=True,
+                                                                example_schedule=False).order_by('pk'):
+        groups_by_title.setdefault(_resource_group_title_key(group.title), group.pk)
+    created = 0
 
     errors = _SectionErrors('resource_groups')
     for resource_group in resource_groups:
         with errors.row(resource_group):
             serializer = ResourceGroupSerializer(data=resource_group)
 
-            if serializer.is_valid():
-                instance = serializer.save(user=user, example_schedule=False)
-                resource_group_remap[resource_group['id']] = instance.pk
-            else:
+            if not serializer.is_valid():
                 raise _row_validation_error('resource_groups', resource_group, serializer.errors)
+
+            title_key = _resource_group_title_key(serializer.validated_data['title'])
+            shown = serializer.validated_data.get('shown_on_calendar', True)
+            if shown and title_key in groups_by_title:
+                resource_group_remap[resource_group['id']] = groups_by_title[title_key]
+                continue
+
+            instance = serializer.save(user=user, example_schedule=False)
+            resource_group_remap[resource_group['id']] = instance.pk
+            created += 1
+            if shown:
+                groups_by_title[title_key] = instance.pk
     errors.raise_if_any()
 
-    logger.info(f"Imported {len(resource_groups)} resource groups.")
+    logger.info(f"Imported {created} resource groups.")
 
-    return resource_group_remap
+    return resource_group_remap, created
+
+
+def _resource_group_title_key(title):
+    return title.strip().casefold()
 
 
 def _import_resources(resources, resource_group_remap, course_remap, user, existing_resource_group_id=None):
@@ -678,7 +696,8 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
     category_remap = _import_categories(categories, request, course_remap) if categories else {}
 
     resource_groups = data.get('resource_groups', [])
-    resource_group_remap = _import_resource_groups(resource_groups, request.user) if resource_groups else {}
+    resource_group_remap, resource_groups_count = _import_resource_groups(
+        resource_groups, request.user) if resource_groups else ({}, 0)
 
     resources = data.get('resources', [])
     resource_remap = _import_resources(resources, resource_group_remap, course_remap,
@@ -705,7 +724,7 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
 
     time_zone = ZoneInfo(request.user.settings.time_zone)
     counts = (external_calendar_count, len(course_group_remap), len(course_remap), course_schedules_count,
-              len(category_remap), len(resource_group_remap), len(resource_remap),
+              len(category_remap), resource_groups_count, len(resource_remap),
               recurrenceservice.count_occurrences(Event.objects.filter(pk__in=event_remap.values()), time_zone),
               recurrenceservice.count_occurrences(Homework.objects.filter(pk__in=homework_remap.values()), time_zone),
               reminders_count, notes_count)
