@@ -84,12 +84,14 @@ RESOURCE_STATUS_CHOICES = (
     (OWNED, 'Owned'),
     (RENTED, 'Rented'),
     (ORDERED, 'Ordered'),
-    (SHIPPED, 'Shipped'),
     (NEED, 'Needed'),
-    (RECEIVED, 'Received'),
     (TO_SELL, 'To Sell'),
     (DIGITAL, 'Digital')
 )
+DEPRECATED_RESOURCE_STATUSES = {
+    SHIPPED: ORDERED,
+    RECEIVED: OWNED,
+}
 
 BRAND_NEW = 0
 REFURBISHED = 1

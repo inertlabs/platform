@@ -1,6 +1,7 @@
 from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
+from helium.common import enums
 from helium.planner.models import Resource, ResourceGroup, Course
 
 
@@ -18,6 +19,16 @@ class ResourceSerializer(serializers.ModelSerializer):
         if self.context.get('request', None):
             self.fields['resource_group'].queryset = ResourceGroup.objects.for_user(self.context['request'].user.pk)
             self.fields['courses'].child_relation.queryset = Course.objects.for_user(self.context['request'].user.pk)
+
+    def to_internal_value(self, data):
+        """
+        Store a deprecated status as the status that replaced it.
+        """
+        deprecated = {str(old): new for old, new in enums.DEPRECATED_RESOURCE_STATUSES.items()}
+        if str(data.get('status')) in deprecated:
+            data = data.copy()
+            data['status'] = deprecated[str(data['status'])]
+        return super().to_internal_value(data)
 
     class Meta:
         model = Resource

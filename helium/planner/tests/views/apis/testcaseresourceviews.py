@@ -90,6 +90,75 @@ class TestCaseResourceViews(APITestCase):
         resource = Resource.objects.get(pk=response.data['id'])
         resourcehelper.verify_resource_matches_data(self, resource, response.data)
 
+    def test_create_resource_with_deprecated_status_stores_its_replacement(self):
+        for deprecated, replacement in enums.DEPRECATED_RESOURCE_STATUSES.items():
+            with self.subTest(status=deprecated):
+                # GIVEN
+                user = userhelper.given_a_user_exists_and_is_authenticated(self.client, username=f'user_{deprecated}',
+                                                                           email=f'user_{deprecated}@test.com')
+                resource_group = resourcegrouphelper.given_resource_group_exists(user)
+
+                # WHEN
+                data = {
+                    'title': 'some title',
+                    'status': deprecated,
+                    'condition': enums.USED_POOR,
+                    'resource_group': resource_group.pk,
+                }
+                response = self.client.post(
+                    reverse('planner_resourcegroups_resources_list', kwargs={'resource_group': resource_group.pk}),
+                    json.dumps(data),
+                    content_type='application/json')
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+                self.assertEqual(response.data['status'], replacement)
+                self.assertEqual(Resource.objects.get(pk=response.data['id']).status, replacement)
+
+    def test_update_resource_with_deprecated_status_stores_its_replacement(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        resource_group = resourcegrouphelper.given_resource_group_exists(user)
+        resource = resourcehelper.given_resource_exists(resource_group, status=enums.OWNED)
+
+        # WHEN
+        data = {
+            'title': resource.title,
+            'status': enums.SHIPPED,
+            'condition': resource.condition,
+        }
+        response = self.client.put(
+            reverse('planner_resourcegroups_resources_detail',
+                    kwargs={'resource_group': resource_group.pk, 'pk': resource.pk}),
+            json.dumps(data),
+            content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        resource.refresh_from_db()
+        self.assertEqual(resource.status, enums.ORDERED)
+
+    def test_create_resource_with_unknown_status_is_rejected(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        resource_group = resourcegrouphelper.given_resource_group_exists(user)
+
+        # WHEN
+        data = {
+            'title': 'some title',
+            'status': 9,
+            'condition': enums.USED_POOR,
+            'resource_group': resource_group.pk,
+        }
+        response = self.client.post(
+            reverse('planner_resourcegroups_resources_list', kwargs={'resource_group': resource_group.pk}),
+            json.dumps(data),
+            content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('status', response.data)
+
     def test_update_resource_without_group_keeps_group(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
