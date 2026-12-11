@@ -348,13 +348,6 @@ def rotate_feeds(modeladmin, request, queryset):
 
 
 @logged_action
-@django_admin.action(description="Reset \"What's New\" for selected users")
-def reset_whats_new(modeladmin, request, queryset):
-    updated = UserSettings.objects.filter(user__in=queryset).update(whats_new_version_seen=0)
-    modeladmin.message_user(request, f'"What\'s New" reset for {updated} user(s).')
-
-
-@logged_action
 @django_admin.action(description='Trigger review prompt for selected users')
 def force_review_prompt(modeladmin, request, queryset):
     updated = UserSettings.objects.filter(user__in=queryset).update(prompt_for_review=True)
@@ -438,7 +431,7 @@ class UserAdmin(ObjectActionsMixin, admin.UserAdmin, BaseModelAdmin):
     filter_horizontal = ()
     actions = [mark_email_verified, send_password_reset, purge_push_tokens, force_logout,
                send_dormant_warning, recalculate_all_grades, heal_orphaned_reminders, disable_feeds, rotate_feeds,
-               reset_whats_new, force_review_prompt, remove_from_ses_suppression]
+               force_review_prompt, remove_from_ses_suppression]
     object_actions = [
         (mark_email_verified, 'Mark email verified'),
         (send_password_reset, 'Send password reset'),
@@ -449,7 +442,6 @@ class UserAdmin(ObjectActionsMixin, admin.UserAdmin, BaseModelAdmin):
         (heal_orphaned_reminders, 'Heal orphaned reminders'),
         (disable_feeds, 'Disable feeds'),
         (rotate_feeds, 'Rotate feeds'),
-        (reset_whats_new, "Reset What's New"),
         (force_review_prompt, 'Trigger review prompt'),
         (remove_from_ses_suppression, 'Remove from SES suppression'),
     ]
