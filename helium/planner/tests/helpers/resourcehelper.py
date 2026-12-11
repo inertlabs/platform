@@ -2,7 +2,7 @@ from helium.common import enums
 from helium.planner.models import Resource
 
 
-def given_resource_exists(resource_group, title='📘 Test Material', status=enums.SHIPPED, condition=enums.BROKEN,
+def given_resource_exists(resource_group, title='📘 Test Material', status=enums.ORDERED, condition=enums.BROKEN,
                           website='http://www.material.com', price='9.99',
                           courses=None):
     if courses is None:

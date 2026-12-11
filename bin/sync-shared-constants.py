@@ -58,24 +58,25 @@ def _dart_number(value: float) -> str:
     return repr(float(value))
 
 
-def _labels(choices: tuple[tuple[int, str], ...]) -> list[str]:
-    labels = [label for _, label in sorted(choices)]
-    if [value for value, _ in sorted(choices)] != list(range(len(labels))):
-        raise ValueError(f"Choices must be numbered 0..n-1 to mirror as a list: {choices}")
-    return labels
+def _labels(choices: tuple[tuple[int, str], ...]) -> dict[int, str]:
+    return dict(sorted(choices))
 
 
 def _arb_key(prefix: str, label: str) -> str:
     return prefix + "".join(word.capitalize() for word in re.findall(r"[A-Za-z0-9]+", label))
 
 
-def _missing_arb_messages(arb: dict[str, object], prefix: str, labels: list[str]) -> list[str]:
+def _missing_arb_messages(arb: dict[str, object], prefix: str, labels: dict[int, str]) -> list[str]:
     return [f'  "{_arb_key(prefix, label)}": {json.dumps(label)}'
-            for label in labels if arb.get(_arb_key(prefix, label)) != label]
+            for label in labels.values() if arb.get(_arb_key(prefix, label)) != label]
 
 
-def _dart_localized_list(prefix: str, labels: list[str]) -> str:
-    return "\n".join(f"      l10n.{_arb_key(prefix, label)}," for label in labels)
+def _dart_localized_map(prefix: str, labels: dict[int, str]) -> str:
+    return "\n".join(f"      {value}: l10n.{_arb_key(prefix, label)}," for value, label in labels.items())
+
+
+def _value_of(labels: dict[int, str], label: str) -> int:
+    return next(value for value, candidate in labels.items() if candidate == label)
 
 
 def _grade_scale_arb_keys(enums: ModuleType) -> dict[int, str]:
@@ -139,27 +140,27 @@ import 'package:heliumapp/data/models/dropdown_item_model.dart';
 import 'package:heliumapp/utils/dropdown_extensions.dart';
 
 class ResourceConstants {{
-  static const int statusDigital = {status.index('Digital')};
+  static const int statusDigital = {_value_of(status, 'Digital')};
 
-  static const int conditionDigital = {condition.index('Digital')};
+  static const int conditionDigital = {_value_of(condition, 'Digital')};
 
-  static List<String> get statusLabels {{
+  static Map<int, String> get statusLabels {{
     final l10n = LocaleNotifier().localizations;
-    return [
-{_dart_localized_list('resourceStatus', status)}
-    ];
+    return {{
+{_dart_localized_map('resourceStatus', status)}
+    }};
   }}
 
   static List<DropdownItemModel<String>> get statusItems {{
     final items = statusLabels.toDropdownItems();
-    return [items[statusDigital], ...items.where((item) => item.id != statusDigital)];
+    return [...items.where((item) => item.id == statusDigital), ...items.where((item) => item.id != statusDigital)];
   }}
 
-  static List<String> get conditionLabels {{
+  static Map<int, String> get conditionLabels {{
     final l10n = LocaleNotifier().localizations;
-    return [
-{_dart_localized_list('resourceCondition', condition)}
-    ];
+    return {{
+{_dart_localized_map('resourceCondition', condition)}
+    }};
   }}
 
   static List<DropdownItemModel<String>> get conditionItems => conditionLabels.toDropdownItems();
@@ -244,17 +245,20 @@ def _render_connector(enums: ModuleType, limits: ModuleType) -> str:
     def as_tuple(labels: Iterable[str]) -> str:
         return "(\n" + "".join(f'    "{label}",\n' for label in labels) + ")"
 
+    def as_dict(labels: dict[int, str]) -> str:
+        return "{\n" + "".join(f'    {value}: "{label}",\n' for value, label in labels.items()) + "}"
+
     presets = {key: template['label'] for key, template in enums.GRADE_SCALE_TEMPLATES.items()
                if key != enums.GRADE_SCALE_NONE}
-    resource_status_names = "".join(f'    "{label}",\n' for label in _labels(enums.RESOURCE_STATUS_CHOICES))
+    resource_status_names = "".join(f'    "{label}",\n' for label in _labels(enums.RESOURCE_STATUS_CHOICES).values())
     grade_scale_preset_names = "".join(f'    "{label}",\n' for label in presets.values())
     grade_scale_presets = "".join(f'    "{label}": {key},\n' for key, label in presets.items())
 
     return f"""{_PY_BANNER}
 from typing import Final, Literal
 
-RESOURCE_STATUSES: Final = {as_tuple(_labels(enums.RESOURCE_STATUS_CHOICES))}
-RESOURCE_CONDITIONS: Final = {as_tuple(_labels(enums.CONDITION_CHOICES))}
+RESOURCE_STATUSES: Final[dict[int, str]] = {as_dict(_labels(enums.RESOURCE_STATUS_CHOICES))}
+RESOURCE_CONDITIONS: Final[dict[int, str]] = {as_dict(_labels(enums.CONDITION_CHOICES))}
 ResourceStatus = Literal[
 {resource_status_names}]
 UNGRADED: Final = "{enums.UNGRADED}"

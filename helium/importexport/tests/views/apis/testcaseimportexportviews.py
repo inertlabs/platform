@@ -170,7 +170,7 @@ class TestCaseImportExportViews(APITestCase):
                                                                {'title': '📚 Test Material Group',
                                                                 'shown_on_calendar': True, 'user': user.pk})
         resourcehelper.verify_resource_matches_data(self, resources[1],
-                                                    {'title': '📘 Test Material', 'status': 3, 'condition': 7,
+                                                    {'title': '📘 Test Material', 'status': 2, 'condition': 7,
                                                      'website': 'http://www.material.com', 'price': '9.99',
                                                      'resource_group': resource_groups[0].pk, 'courses': []})
         self.assertTrue(resources[1].notes_set.exists())
