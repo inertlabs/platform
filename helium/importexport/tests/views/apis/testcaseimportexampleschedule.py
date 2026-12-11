@@ -386,7 +386,7 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         self.assertEqual(programming.room, '')
         self.assertEqual(float(programming.credits), 3.0)
         self.assertEqual(programming.color, '#05cc90')
-        self.assertEqual(programming.website, 'https://automatetheboringstuff.com')
+        self.assertEqual(programming.website, 'https://www.python.org')
         self.assertTrue(programming.is_online)
         self.assertEqual(float(programming.current_grade), 87.8286)
         self.assertAlmostEqual(programming.trend, 0.005750234265734248)

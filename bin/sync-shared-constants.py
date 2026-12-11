@@ -150,7 +150,10 @@ class ResourceConstants {{
     ];
   }}
 
-  static List<DropdownItemModel<String>> get statusItems => statusLabels.toDropdownItems();
+  static List<DropdownItemModel<String>> get statusItems {{
+    final items = statusLabels.toDropdownItems();
+    return [items[statusDigital], ...items.where((item) => item.id != statusDigital)];
+  }}
 
   static List<String> get conditionLabels {{
     final l10n = LocaleNotifier().localizations;
