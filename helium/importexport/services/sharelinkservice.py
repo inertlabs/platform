@@ -39,7 +39,7 @@ def import_shared_schedule(request, share_token, dry_run=False, course_group_id=
     :param course_group_id: The user's course group to add a shared course to. Ignored when the link shares a course
                             group, which is always imported as a new one.
     :param resource_group_id: The user's resource group to add the shared resources to, or None to import the
-                              shared resource groups as new ones.
+                              shared resource groups.
     :param include_resources: False to import no resources or resource groups, and homework without its resources.
     :return: What `importservice.import_user` returns.
     :raises NotFound: When the link can't be opened (see `get_shared_scope`).

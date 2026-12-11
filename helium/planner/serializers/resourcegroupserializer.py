@@ -17,5 +17,5 @@ class ResourceGroupSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ResourceGroup
-        fields = ('id', 'title', 'shown_on_calendar', 'user', 'created_at', 'updated_at',)
-        read_only_fields = ('user', 'created_at', 'updated_at',)
+        fields = ('id', 'title', 'shown_on_calendar', 'example_schedule', 'user', 'created_at', 'updated_at',)
+        read_only_fields = ('example_schedule', 'user', 'created_at', 'updated_at',)
