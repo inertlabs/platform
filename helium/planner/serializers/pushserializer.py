@@ -13,8 +13,9 @@ class BlankedField(serializers.CharField):
     """
     Sends an empty string in place of the stored value.
 
-    The app needs these keys to read a reminder but never shows them on a push, and they hold text
-    long enough to push a notification past what the delivery service will accept.
+    The app needs these keys to read a reminder but never shows them on a push. Their values have no
+    business in a push: some hold text long enough to push a notification past what the delivery
+    service will accept, others hold secrets that shouldn't pass through it.
     """
 
     def __init__(self, **kwargs):
@@ -39,12 +40,13 @@ class PushCourseSerializer(serializers.ModelSerializer):
     """Course as it appears nested in a push payload."""
 
     exceptions = BlankedField()
+    share_token = BlankedField()
 
     class Meta:
         model = Course
         fields = ('id', 'title', 'room', 'credits', 'color', 'is_online', 'current_grade', 'trend',
                   'teacher_name', 'teacher_email', 'start_date', 'end_date', 'exceptions',
-                  'course_group',)
+                  'share_token', 'share_enabled', 'course_group',)
 
 
 class PushHomeworkSerializer(serializers.ModelSerializer):
