@@ -649,6 +649,48 @@
       "reminders": [],
       "user": 118,
       "calendar_item_type": 0
+    },
+    {
+      "id": 1097,
+      "title": "Term Break",
+      "all_day": true,
+      "show_end_time": true,
+      "start": "2025-12-07T06:00:00Z",
+      "end": "2025-12-14T06:00:00Z",
+      "priority": 50,
+      "owner_id": null,
+      "attachments": [],
+      "reminders": [],
+      "user": 118,
+      "calendar_item_type": 0
+    },
+    {
+      "id": 1098,
+      "title": "Flight Home",
+      "all_day": false,
+      "show_end_time": true,
+      "start": "2025-12-08T17:00:00Z",
+      "end": "2025-12-08T20:00:00Z",
+      "priority": 50,
+      "owner_id": null,
+      "attachments": [],
+      "reminders": [],
+      "user": 118,
+      "calendar_item_type": 0
+    },
+    {
+      "id": 1099,
+      "title": "Grades Posted",
+      "all_day": true,
+      "show_end_time": true,
+      "start": "2025-12-10T06:00:00Z",
+      "end": "2025-12-11T06:00:00Z",
+      "priority": 50,
+      "owner_id": null,
+      "attachments": [],
+      "reminders": [],
+      "user": 118,
+      "calendar_item_type": 0
     }
   ],
   "homework": [

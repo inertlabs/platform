@@ -211,7 +211,7 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         self.assertEqual(Resource.objects.count(), 5)
         self.assertEqual(Homework.objects.count(), 53)
         self.assert_imported_reminder_count(Reminder.objects)
-        self.assertEqual(Event.objects.count(), 9)
+        self.assertEqual(Event.objects.count(), 12)
 
         homework1 = Homework.objects.all()[0]
         self.assertEqual(CourseGroup.objects.all()[0].start_date, start_of_month.date())
@@ -347,7 +347,7 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         self.assertEqual(ResourceGroup.objects.count(), 3)
         self.assertEqual(Resource.objects.count(), 5)
         self.assertEqual(Homework.objects.count(), 53)
-        self.assertEqual(Event.objects.count(), 9)
+        self.assertEqual(Event.objects.count(), 12)
         self.assert_imported_reminder_count(Reminder.objects)
         # 1 standalone + 29 linked = 30
         self.assertEqual(Note.objects.count(), 30)
@@ -513,7 +513,7 @@ class TestCaseImportExampleScheduleViews(APITestCase):
 
         # --- Events ---
         events = Event.objects.all()
-        self.assertEqual(events.count(), 9)
+        self.assertEqual(events.count(), 12)
 
         event_titles = list(events.values_list('title', flat=True))
         self.assertIn('Writing Workshop', event_titles)
