@@ -136,9 +136,13 @@ def confirm_password_reset(request):
     user.set_password(new_password)
     # Completing a password reset proves ownership of the account's email address, so it satisfies
     # the same requirement as clicking the verification link
-    if not user.is_active:
+    activated = not user.is_active
+    if activated:
         user.is_active = True
     user.save()
+    if activated:
+        metricutils.increment('action.user.activated', request=request, user=user,
+                              extra_tags=['method:password_reset'])
 
     revoke_auth_tokens(user)
     revoke_push_tokens([user])
@@ -191,7 +195,7 @@ def verify_email(request):
             else:
                 logger.info('Welcome email not sent, flag disabled')
 
-            metricutils.increment('action.user.verified', request=request, user=user)
+            metricutils.increment('action.user.activated', request=request, user=user, extra_tags=['method:email'])
         elif user.email_changing:
             user.email = user.email_changing
             user.email_changing = None
@@ -407,7 +411,8 @@ def oauth_login(request):
                 user.is_active = True
                 user.save()
                 logger.info(f'Activated inactive user {user.id} via {provider_name} Sign-In')
-                metricutils.increment(f'action.user.{provider_name.lower()}-activated', request=request, user=user)
+                metricutils.increment('action.user.activated', request=request, user=user,
+                                      extra_tags=[f'method:{provider_key}'])
 
             logger.info(
                 f'Existing user {user.id} ({redact_email(user.email)}) logged in via {provider_name} Sign-In '
@@ -421,7 +426,8 @@ def oauth_login(request):
                 user.is_active = True
                 user.save()
                 logger.info(f'Activated inactive user {user.id} via {provider_name} Sign-In')
-                metricutils.increment(f'action.user.{provider_name.lower()}-activated', request=request, user=user)
+                metricutils.increment('action.user.activated', request=request, user=user,
+                                      extra_tags=[f'method:{provider_key}'])
 
             logger.info(f'Existing user {user.id} ({redact_email(user.email)}) logged in via {provider_name} Sign-In')
             metricutils.increment(f'action.user.{provider_name.lower()}-login', request=request, user=user)
@@ -460,7 +466,8 @@ def oauth_login(request):
 
             logger.info(f'New user {user.id} ({redact_email(user.email)}) created via {provider_name} Sign-In')
 
-            metricutils.increment(f'action.user.{provider_name.lower()}-signup', request=request, user=user)
+            metricutils.increment('action.user.activated', request=request, user=user,
+                                  extra_tags=[f'method:{provider_key}'])
 
             # Link OAuth provider to the new user
             UserOAuthProvider.objects.create(

@@ -1,7 +1,10 @@
 import json
 from contextlib import contextmanager
+from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from django.urls import reverse
 from knox.models import AuthToken
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -28,6 +31,16 @@ def given_a_user_exists(username='test_user', email='user@test.com', password='t
     if time_zone:
         user.settings.time_zone = time_zone
         user.settings.save()
+
+    return user
+
+
+def given_a_retained_user_exists(username='test_user', email='user@test.com'):
+    user = given_a_user_exists(username, email)
+    get_user_model().objects.filter(pk=user.pk).update(
+        created_at=timezone.now() - timedelta(days=min(settings.USER_TENURE_MILESTONE_DAYS) + 1),
+        last_activity=timezone.now())
+    user.refresh_from_db()
 
     return user
 

@@ -270,7 +270,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_emits_class_schedules_adoption(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
         courseschedulehelper.given_course_schedule_exists(course)
@@ -288,10 +288,10 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_emits_share_adoption(self, mock_gauge, mock_distribution):
         # GIVEN
-        publisher = userhelper.given_a_user_exists(username='publisher', email='publisher@test.com')
+        publisher = userhelper.given_a_retained_user_exists(username='publisher', email='publisher@test.com')
         course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(publisher))
         Course.objects.filter(pk=course.pk).update(share_enabled=True)
-        userhelper.given_a_user_exists()
+        userhelper.given_a_retained_user_exists()
 
         # WHEN
         emit_nightly_metrics()
@@ -309,7 +309,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_does_not_count_ungraded_assignments_as_grade_tracking(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
         homeworkhelper.given_homework_exists(course)
 
@@ -326,7 +326,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_counts_an_entered_grade_as_grade_tracking(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
         homeworkhelper.given_homework_exists(course, completed=True, current_grade='85/100')
 
@@ -341,7 +341,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_does_not_count_a_grade_on_an_incomplete_assignment(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
         homeworkhelper.given_homework_exists(course, completed=False, current_grade='85/100')
 
@@ -358,7 +358,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_counts_work_from_before_an_example_schedule_reimport(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         first_imported_at = timezone.now()
         course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
         homeworkhelper.given_homework_exists(course, completed=True, current_grade='85/100')
@@ -376,7 +376,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_counts_an_own_grade_in_a_credited_class_as_gpa(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         coursehelper.given_graded_course_exists(coursegrouphelper.given_course_group_exists(user), 85, credits=3)
 
         # WHEN
@@ -389,7 +389,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_does_not_count_an_edited_adopted_example_term_as_gpa(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         coursehelper.given_graded_course_exists(course_group, 85, credits=3)
         userhelper.given_example_schedule_imported(user, timezone.now())
@@ -408,7 +408,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_counts_an_own_grade_in_an_adopted_example_term_as_gpa(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_graded_course_exists(course_group, 85, credits=3)
         userhelper.given_example_schedule_imported(user, timezone.now())
@@ -424,7 +424,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_does_not_count_a_class_without_credits_as_gpa(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         coursehelper.given_graded_course_exists(coursegrouphelper.given_course_group_exists(user), 85, credits=0)
 
         # WHEN
@@ -438,7 +438,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_does_not_count_a_term_without_a_grade_scale_as_gpa(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user, grade_scale_template=enums.GRADE_SCALE_NONE)
         coursehelper.given_graded_course_exists(course_group, 85, credits=3)
 
@@ -453,7 +453,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_excludes_weekly_schedules_from_rotating_adoption(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
         courseschedulehelper.given_course_schedule_exists(course)
@@ -473,7 +473,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_emits_rotating_schedules_adoption(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
         courseschedulehelper.given_cycle_schedule_exists(course)
@@ -490,7 +490,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_counts_week_based_schedules_as_rotating_adoption(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
         courseschedulehelper.given_week_based_schedule_exists(course)
@@ -507,7 +507,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.distribution')
     def test_emit_nightly_metrics_counts_only_graded_homework_as_graded(self, mock_distribution):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
         homeworkhelper.given_homework_exists(course, title='Graded', completed=True, current_grade='8/10')
         homeworkhelper.given_homework_exists(course, title='Completed, ungraded', completed=True)
@@ -525,7 +525,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.distribution')
     def test_emit_nightly_metrics_partitions_schedules_per_user_by_type(self, mock_distribution):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
         courseschedulehelper.given_course_schedule_exists(course)
@@ -555,11 +555,11 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_measures_rotating_adoption_against_scheduled_users(self, mock_gauge):
         # GIVEN
-        scheduled_user = userhelper.given_a_user_exists()
+        scheduled_user = userhelper.given_a_retained_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(scheduled_user)
         course = coursehelper.given_course_exists(course_group)
         courseschedulehelper.given_cycle_schedule_exists(course)
-        userhelper.given_a_user_exists(username='no_schedule', email='no_schedule@test.com')
+        userhelper.given_a_retained_user_exists(username='no_schedule', email='no_schedule@test.com')
 
         # WHEN
         emit_nightly_metrics()
@@ -576,7 +576,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_excludes_schedules_that_meet_no_days_from_class_schedules_adoption(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
         courseschedulehelper.given_course_schedule_exists(course, days_of_week='0000000')
@@ -594,7 +594,7 @@ class TestCaseTasks(APITestCase):
     def test_emit_nightly_metrics_counts_cycle_schedules_with_no_weekdays_as_class_schedules_adoption(
             self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course = coursehelper.given_course_exists(course_group)
         schedule = courseschedulehelper.given_cycle_schedule_exists(course)
@@ -612,7 +612,7 @@ class TestCaseTasks(APITestCase):
     @mock.patch('helium.auth.tasks.metricutils.gauge')
     def test_emit_nightly_metrics_excludes_example_schedule_from_class_schedules_adoption(self, mock_gauge):
         # GIVEN
-        user = userhelper.given_a_user_exists()
+        user = userhelper.given_a_retained_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
         course_group.example_schedule = True
         course_group.save()

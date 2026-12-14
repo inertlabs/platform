@@ -4,12 +4,14 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from helium.auth.utils.userutils import is_staff_user
 from helium.common.models import MetricSample
 from helium.common.services import metricsampleservice
+from helium.common.utils import metricutils
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +27,9 @@ TOTAL_USERS_DELETED_METRIC = 'users.total.deleted'
 def record_deleted_user(user):
     """
     Add a just-deleted user to the day's anonymous deletion tally, so cumulative user counts keep including
-    them once their row is gone. Only the tally is stored, nothing that identifies the user. Unverified and
-    staff accounts are not tallied, since cumulative counts never include them.
+    them once their row is gone, and count the deletion in `action.user.deleted` once it commits. Only the tally
+    is stored, nothing that identifies the user. Unverified and staff accounts are not tallied, since cumulative
+    counts never include them.
 
     :param user: The user whose row was just deleted.
     """
@@ -34,6 +37,7 @@ def record_deleted_user(user):
         return
 
     _increment(DELETED_USERS_METRIC, f'span_days:{_span_days(user.created_at, user.last_activity)}')
+    transaction.on_commit(lambda: metricutils.increment('action.user.deleted', extra_tags=['staff:false']))
     if user.pk > _total_users_seed():
         _increment(TOTAL_USERS_DELETED_METRIC, '')
 
@@ -67,7 +71,7 @@ def record_cumulative_users():
     counts = {
         'total': seed + verified.filter(pk__gt=seed).count() + deleted_since_seed,
         'verified': verified.count() + sum(spans.values()),
-        'tourists': (verified.filter(created_at__lte=tourist_cutoff).exclude(_reached(tourist_days)).count()
+        'tourists': (verified.filter(created_at__lte=tourist_cutoff).exclude(past_tourist_line()).count()
                      + sum(count for span, count in spans.items() if span < tourist_days)),
     }
     for days in settings.USER_TENURE_MILESTONE_DAYS:
@@ -76,6 +80,14 @@ def record_cumulative_users():
 
     for milestone, value in counts.items():
         _record_cumulative(milestone, value)
+
+
+def past_tourist_line():
+    """
+    Filter for users whose last activity is at least the smallest `USER_TENURE_MILESTONE_DAYS` after their account
+    was created: neither a tourist nor too new to tell.
+    """
+    return _reached(min(settings.USER_TENURE_MILESTONE_DAYS))
 
 
 def _reached(days):
