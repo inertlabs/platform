@@ -56,7 +56,8 @@ def emit_nightly_metrics():
 
         for window_tag, days in ADOPTION_WINDOWS:
             cutoff = now_utc - timedelta(days=days)
-            base_qs = UserModel.objects.filter(is_active=True, last_activity__gte=cutoff)
+            base_qs = UserModel.objects.filter(is_active=True, last_activity__gte=cutoff).filter(
+                cumulativeuserservice.past_tourist_line())
 
             for staff_tag, select_cohort in staff_cohorts:
                 active_qs = select_cohort(base_qs)
@@ -267,54 +268,58 @@ def _emit_data_richness_metrics(user_ids, window_staff_tags):
 
 
 def _emit_adoption_metrics(active_qs, total_users, window_staff_tags, days, staff_tag, now_utc):
+    in_window = Q(updated_at__gte=now_utc - timedelta(days=days))
     adopter_counts = {}
     for adoption_metric, adoption_filter in [
         ('class_schedules', Exists(CourseSchedule.objects.filter(
             course__course_group__user=OuterRef('pk'),
             course__course_group__example_schedule=False,
-        ).filter(_changed_since_example_import('course__course_group__user')).meeting())),
+        ).filter(in_window, _changed_since_example_import('course__course_group__user')).meeting())),
         ('rotating_schedules', Exists(CourseSchedule.objects.filter(
             course__course_group__user=OuterRef('pk'),
             course__course_group__example_schedule=False,
-        ).filter(_changed_since_example_import('course__course_group__user')).rotating())),
+        ).filter(in_window, _changed_since_example_import('course__course_group__user')).rotating())),
         ('grade_tracking', Exists(Homework.objects.graded().filter(
             course__course_group__user=OuterRef('pk'),
             course__course_group__example_schedule=False,
-        ).filter(_changed_since_example_import('course__course_group__user')))),
+        ).filter(in_window, _changed_since_example_import('course__course_group__user')))),
         ('gpa', Exists(Homework.objects.graded().filter(
             course__course_group__user=OuterRef('pk'),
             course__course_group__example_schedule=False,
             course__credits__gt=0,
         ).exclude(course__grade_point=enums.NO_GRADE).filter(
-            _changed_since_example_import('course__course_group__user')))),
+            in_window, _changed_since_example_import('course__course_group__user')))),
         ('external_calendars', Exists(ExternalCalendar.objects.filter(
             user=OuterRef('pk'),
             example_schedule=False,
-        ).filter(_changed_since_example_import('user')))),
+        ).filter(in_window, _changed_since_example_import('user')))),
         ('notebook', Exists(Note.objects.filter(
             user=OuterRef('pk'),
             example_schedule=False,
-        ).filter(_changed_since_example_import('user')))),
+        ).filter(in_window, _changed_since_example_import('user')))),
         ('resources', Exists(Resource.objects.filter(
             resource_group__user=OuterRef('pk'),
             resource_group__example_schedule=False,
-        ).filter(_changed_since_example_import('resource_group__user')))),
+        ).filter(in_window, _changed_since_example_import('resource_group__user')))),
         ('reminders', Exists(Reminder.objects.filter(
+            in_window,
             user=OuterRef('pk'),
-            sent=False,
         ).exclude(
             Q(homework__course__course_group__example_schedule=True) |
             Q(event__example_schedule=True) |
             Q(course__course_group__example_schedule=True)
         ).filter(_reminder_item_changed_since_example_import()))),
         ('class_share_published', Exists(CourseGroup.objects.filter(
+            in_window,
             user=OuterRef('pk'),
             share_enabled=True,
         )) | Exists(Course.objects.filter(
+            in_window,
             course_group__user=OuterRef('pk'),
             share_enabled=True,
         ))),
         ('attachments', Exists(Attachment.objects.filter(
+            in_window,
             user=OuterRef('pk'),
         ).exclude(
             Q(course__course_group__example_schedule=True) |
@@ -350,7 +355,7 @@ def _emit_engagement_quality_metrics(UserModel, staff_cohorts):
         active_qs = select_cohort(UserModel.objects.filter(
             is_active=True,
             last_activity__gte=cutoff_30d,
-        ))
+        ).filter(cumulativeuserservice.past_tourist_line()))
         user_ids = list(active_qs.values_list('pk', flat=True))
         total_users = len(user_ids)
         staff_tags = [f'staff:{staff_tag}']
@@ -363,9 +368,11 @@ def _emit_engagement_quality_metrics(UserModel, staff_cohorts):
             course__course_group__example_schedule=False,
         ).filter(_changed_since_example_import('course__course_group__user'))
 
-        _emit_per_entity_distribution('users.engagement.completions_per_user',
-                                      hw_qs.filter(completed=True, completed_at__gte=cutoff_14d),
-                                      'course__course_group__user_id', user_ids, staff_tags)
+        recent_user_ids = list(active_qs.filter(last_activity__gte=cutoff_14d).values_list('pk', flat=True))
+        if recent_user_ids:
+            _emit_per_entity_distribution('users.engagement.completions_per_user',
+                                          hw_qs.filter(completed=True, completed_at__gte=cutoff_14d),
+                                          'course__course_group__user_id', recent_user_ids, staff_tags)
 
         _emit_per_entity_distribution('users.engagement.graded_homework_per_user',
                                       hw_qs.graded(),
