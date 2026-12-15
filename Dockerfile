@@ -1,7 +1,7 @@
 FROM ubuntu:24.04 AS build
 
-RUN apt-get --fix-missing update
-RUN apt-get install -y git python3-virtualenv python3-pip python3-setuptools pkg-config default-libmysqlclient-dev
+RUN apt-get --fix-missing update && \
+    apt-get install -y git python3-virtualenv python3-pip python3-setuptools pkg-config default-libmysqlclient-dev
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONDONTWRITEBYTECODE=1
