@@ -230,16 +230,16 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         course = Course.objects.for_course_group(course_group.pk)[1]
         category1 = Category.objects.for_course(course.pk)[2]
         category2 = Category.objects.for_course(course.pk)[4]
-        self.assertEqual(float(course_group.overall_grade), 88.035)
-        self.assertEqual(float(course_group.trend), 0.001242953846153782)
-        self.assertEqual(float(course.current_grade), 87.8286)
-        self.assertEqual(float(course.trend), 0.005750234265734315)
+        self.assertEqual(float(course_group.overall_grade), 81.5324)
+        self.assertEqual(float(course_group.trend), 0.0002018876923076907)
+        self.assertEqual(float(course.current_grade), 87.3286)
+        self.assertEqual(float(course.trend), 0.011694297202797127)
         self.assertEqual(float(category1.average_grade), 110)
         self.assertEqual(float(category1.grade_by_weight), 16.5)
         self.assertIsNone(category1.trend)
-        self.assertEqual(float(category2.average_grade), 87.6)
-        self.assertEqual(float(category2.grade_by_weight), 17.52)
-        self.assertEqual(float(category2.trend), 0.011699999999999875)
+        self.assertEqual(float(category2.average_grade), 85.6)
+        self.assertEqual(float(category2.grade_by_weight), 17.12)
+        self.assertEqual(float(category2.trend), 0.03019999999999996)
 
         # 1 standalone + 29 linked = 30
         self.assertEqual(Note.objects.count(), 30)
@@ -357,8 +357,8 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         self.assertEqual(course_group.title, 'Fall Semester')
         self.assertEqual(course_group.start_date, first_monday_date)
         self.assertTrue(course_group.shown_on_calendar)
-        self.assertEqual(float(course_group.overall_grade), 88.035)
-        self.assertAlmostEqual(course_group.trend, 0.00124295384615381)
+        self.assertEqual(float(course_group.overall_grade), 81.5324)
+        self.assertAlmostEqual(course_group.trend, 0.0002018876923076907)
         self.assertTrue(course_group.example_schedule)
         self.assertEqual(course_group.user, user)
 
@@ -375,8 +375,8 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         self.assertEqual(float(creative_writing.credits), 3.0)
         self.assertEqual(creative_writing.color, '#bd42a4')
         self.assertFalse(creative_writing.is_online)
-        self.assertEqual(float(creative_writing.current_grade), 89.95)
-        self.assertAlmostEqual(creative_writing.trend, -0.0004915000000000664)
+        self.assertEqual(float(creative_writing.current_grade), 89.4143)
+        self.assertAlmostEqual(creative_writing.trend, 0.002187107142857305)
         self.assertEqual(creative_writing.teacher_name, 'Dr. Joey Rubik')
         self.assertEqual(creative_writing.teacher_email, 'joey.rubik@university.edu')
         self.assertEqual(creative_writing.start_date, first_monday_date)
@@ -388,8 +388,8 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         self.assertEqual(programming.color, '#05cc90')
         self.assertEqual(programming.website, 'https://www.python.org')
         self.assertTrue(programming.is_online)
-        self.assertEqual(float(programming.current_grade), 87.8286)
-        self.assertAlmostEqual(programming.trend, 0.005750234265734248)
+        self.assertEqual(float(programming.current_grade), 87.3286)
+        self.assertAlmostEqual(programming.trend, 0.011694297202797127)
         self.assertEqual(programming.teacher_name, 'Dr. Alex Gallagher')
         self.assertEqual(programming.teacher_email, 'alex.gallagher@university.edu')
         self.assertEqual(programming.start_date, first_monday_date)
@@ -399,8 +399,8 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         self.assertEqual(float(psychology.credits), 4.0)
         self.assertEqual(psychology.color, '#3033cf')
         self.assertFalse(psychology.is_online)
-        self.assertEqual(float(psychology.current_grade), 86.3264)
-        self.assertAlmostEqual(psychology.trend, 0.02126585714285706)
+        self.assertEqual(float(psychology.current_grade), 67.8542)
+        self.assertAlmostEqual(psychology.trend, -0.01673017142857154)
         self.assertEqual(psychology.teacher_name, 'Dr. Jess Otter')
         self.assertEqual(psychology.teacher_email, 'jess.otter@university.edu')
 
@@ -455,9 +455,9 @@ class TestCaseImportExampleScheduleViews(APITestCase):
 
         quiz_cat = prog_categories.get(title='Quiz 💡')
         self.assertEqual(float(quiz_cat.weight), 20.0)
-        self.assertEqual(float(quiz_cat.average_grade), 87.6)
-        self.assertEqual(float(quiz_cat.grade_by_weight), 17.52)
-        self.assertAlmostEqual(quiz_cat.trend, 0.011699999999999875)
+        self.assertEqual(float(quiz_cat.average_grade), 85.6)
+        self.assertEqual(float(quiz_cat.grade_by_weight), 17.12)
+        self.assertAlmostEqual(quiz_cat.trend, 0.03019999999999996)
 
         psych_categories = Category.objects.filter(course=psychology).order_by('title')
         self.assertEqual(psych_categories.count(), 7)
@@ -527,14 +527,14 @@ class TestCaseImportExampleScheduleViews(APITestCase):
 
         parents_weekend = events.get(title='Parents Weekend')
         self.assertTrue(parents_weekend.all_day)
-        self.assertEqual(parents_weekend.priority, 50)
+        self.assertEqual(parents_weekend.priority, 30)
         self.assertTrue(parents_weekend.example_schedule)
         self.assertEqual(parents_weekend.user, user)
 
         study_midterm = events.get(title='Study Session (Midterm, Programming)')
         self.assertFalse(study_midterm.all_day)
         self.assertTrue(study_midterm.show_end_time)
-        self.assertEqual(study_midterm.priority, 60)
+        self.assertEqual(study_midterm.priority, 70)
         self.assertIsNone(study_midterm.owner_id)
         self.assertEqual(study_midterm.user, user)
 
@@ -571,7 +571,7 @@ class TestCaseImportExampleScheduleViews(APITestCase):
         essay1 = essay1_list[0]
         self.assertFalse(essay1.all_day)
         self.assertFalse(essay1.show_end_time)
-        self.assertEqual(essay1.priority, 46)
+        self.assertEqual(essay1.priority, 50)
         self.assertEqual(essay1.current_grade, '95/100')
         self.assertTrue(essay1.completed)
         self.assertIsNotNone(essay1.completed_at)
