@@ -2,7 +2,7 @@
 Settings common to all deployment methods.
 """
 
-__version__ = "2.11.20"
+__version__ = "2.11.21"
 
 import json
 import os
@@ -271,6 +271,7 @@ LANGUAGE_CODE = 'en-us'
 LANGUAGES = [
     ('en', 'English'),
     ('es', 'Spanish'),
+    ('fr', 'French'),
 ]
 LOCALE_PATHS = [os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', 'helium', 'locale'))]
 TIME_ZONE = 'UTC'

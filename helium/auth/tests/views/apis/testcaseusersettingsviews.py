@@ -615,7 +615,7 @@ class TestCaseUserSettingsViews(APITestCase):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
 
-        for language in ('xx', None):
+        for language in ('ia', None):
             with self.subTest(language=language):
                 # WHEN
                 response = self.client.put(reverse('auth_user_settings_detail'), json.dumps({'language': language}),
@@ -649,11 +649,11 @@ class TestCaseUserSettingsViews(APITestCase):
         # WHEN
         responses = [self.client.put(reverse('auth_user_settings_detail'), json.dumps(data),
                                      content_type='application/json')
-                     for data in ({'language': 'xx'}, {'prior_credits': '12'})]
+                     for data in ({'language': 'ia'}, {'prior_credits': '12'})]
 
         # THEN
         self.assertEqual(responses[0].data,
-                         {'language': [{'message': '"xx" is not a valid choice.', 'code': 'invalid_choice'}]})
+                         {'language': [{'message': '"ia" is not a valid choice.', 'code': 'invalid_choice'}]})
         self.assertEqual(responses[1].data,
                          {'prior_gpa': [{'message': 'Enter the GPA for your prior credits.',
                                          'code': 'prior_gpa_required'}]})
