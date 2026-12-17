@@ -1,5 +1,5 @@
 import copy
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import List, Optional, Set, Tuple
 
 from helium.common import enums
@@ -119,3 +119,16 @@ def default_grade_scale():
     :return: No grade scale.
     """
     return preset_grade_scale(enums.GRADE_SCALE_NONE)
+
+
+def normalize_ungraded(grade: str) -> str:
+    """
+    :param grade: A `current_grade` fraction.
+    :return: The ungraded marker if `grade` has a numerator of -1 (e.g. `"-1/50"`), otherwise `grade` unchanged.
+    """
+    numerator, _, denominator = grade.partition('/')
+    try:
+        is_ungraded = Decimal(numerator.strip()) == -1 and Decimal(denominator.strip()) > 0
+    except InvalidOperation:
+        return grade
+    return enums.UNGRADED if is_ungraded else grade

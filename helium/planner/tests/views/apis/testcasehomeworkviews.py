@@ -435,6 +435,47 @@ class TestCaseHomeworkViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         homeworkhelper.verify_homework_matches_data(self, homework, response.data)
 
+    def test_update_homework_stores_any_ungraded_form_as_ungraded(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group, course, category = coursehelper.given_course_with_category_exists(user)
+        homeworkhelper.given_homework_exists(course, category=category, completed=True, current_grade='90/100')
+        homework = homeworkhelper.given_homework_exists(course, category=category, completed=True,
+                                                        current_grade='80/100')
+
+        # WHEN
+        response = self.client.patch(reverse('planner_coursegroups_courses_homework_detail',
+                                             kwargs={'course_group': course_group.pk, 'course': course.pk,
+                                                     'pk': homework.pk}),
+                                     json.dumps({'current_grade': '-1/50'}),
+                                     content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        homework.refresh_from_db()
+        course.refresh_from_db()
+        self.assertEqual(homework.current_grade, enums.UNGRADED)
+        self.assertEqual(float(course.current_grade), 90)
+
+    def test_update_homework_with_negative_score_fails(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group, course, category = coursehelper.given_course_with_category_exists(user)
+        homework = homeworkhelper.given_homework_exists(course, category=category, completed=True,
+                                                        current_grade='80/100')
+
+        # WHEN
+        response = self.client.patch(reverse('planner_coursegroups_courses_homework_detail',
+                                             kwargs={'course_group': course_group.pk, 'course': course.pk,
+                                                     'pk': homework.pk}),
+                                     json.dumps({'current_grade': '-5/100'}),
+                                     content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        homework.refresh_from_db()
+        self.assertEqual(homework.current_grade, '80/100')
+
     def test_update_homework_by_id(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)

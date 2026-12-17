@@ -51,6 +51,9 @@ def validate_fraction(value):
         raise ValidationError(gettext('The denominator must be greater than zero.'),
                               code=errorcodes.FRACTION_DENOMINATOR_NOT_POSITIVE)
 
+    if n < 0 and n != -1:
+        raise ValidationError(gettext('The grade does not appear to be valid.'), code=errorcodes.GRADE_OUT_OF_RANGE)
+
     if abs(n / d * 100) > limits.MAX_GRADE_PERCENT:
         raise ValidationError(gettext('The grade does not appear to be valid.'), code=errorcodes.GRADE_OUT_OF_RANGE)
 

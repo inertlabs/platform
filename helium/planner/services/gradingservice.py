@@ -209,9 +209,7 @@ def get_grade_data(user_id):
                 ungraded_by_course.get(course['id'], [])
             )
 
-            category_homework_series = {}
-            for item in course['homework_series']:
-                category_homework_series.setdefault(item.category_id, []).append(item)
+            category_homework_series = _category_homework_series(course['homework_series'], course_graded_items)
 
             for category in course['categories']:
                 category['homework_series'] = category_homework_series.get(category['id'], [])
@@ -535,6 +533,26 @@ def _points_totals(graded_items):
         points_possible += float(possible)
 
     return points_earned, points_possible
+
+
+def _category_homework_series(homework_series, graded_items):
+    category_totals = {}
+    category_grades = {}
+    for item in graded_items:
+        earned, possible = item['grade'].split('/')
+        if float(possible) <= 0:
+            continue
+        totals = category_totals.setdefault(item['category'], {'earned': 0.0, 'possible': 0.0})
+        totals['earned'] += float(earned)
+        totals['possible'] += float(possible)
+        category_grades[item['id']] = round(totals['earned'] / totals['possible'] * 100, 4)
+
+    series_by_category = {}
+    for item in homework_series:
+        if item.graded:
+            item = replace(item, cumulative_grade=category_grades[item.id])
+        series_by_category.setdefault(item.category_id, []).append(item)
+    return series_by_category
 
 
 def _points_totals_by_category(graded_items):

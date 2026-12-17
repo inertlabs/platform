@@ -2,7 +2,7 @@ from django.test import SimpleTestCase
 
 from helium.common import enums
 from helium.common.utils.gradeutils import at_risk_threshold_for_time_zone, compatible_presets, \
-    effective_grade_scale, format_grade_percent, is_compatible_preset, preset_grade_scale
+    effective_grade_scale, format_grade_percent, is_compatible_preset, normalize_ungraded, preset_grade_scale
 
 
 class TestCaseGradeUtils(SimpleTestCase):
@@ -115,3 +115,21 @@ class TestCaseGradeUtils(SimpleTestCase):
 
                 # THEN
                 self.assertEqual(formatted, '')
+
+    def test_normalize_ungraded_stores_every_ungraded_form_as_the_marker(self):
+        for grade in ('-1/50', '-1.0/100', ' -1 / 20 ', enums.UNGRADED):
+            with self.subTest(grade=grade):
+                # WHEN
+                normalized = normalize_ungraded(grade)
+
+                # THEN
+                self.assertEqual(normalized, enums.UNGRADED)
+
+    def test_normalize_ungraded_leaves_real_grades_unchanged(self):
+        for grade in ('45/50', '0/100', '-1/0', ''):
+            with self.subTest(grade=grade):
+                # WHEN
+                normalized = normalize_ungraded(grade)
+
+                # THEN
+                self.assertEqual(normalized, grade)

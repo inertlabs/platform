@@ -12,6 +12,7 @@ from rest_framework import serializers
 from helium.common import enums, errorcodes
 from helium.common.serializers.fields import ExceptionDatesField, TzAwareDateTimeField
 from helium.common.serializers.validation import validate_start_before_end
+from helium.common.utils import gradeutils
 from helium.common.utils.openapiutils import help_text_with_support_article
 from helium.common.utils.validators import validate_recurrence_rule
 from helium.planner.models import Homework, Category, Resource, Course
@@ -87,6 +88,9 @@ class HomeworkSerializer(serializers.ModelSerializer):
             },
         }
 
+    def validate_current_grade(self, value):
+        return gradeutils.normalize_ungraded(value)
+
     def validate(self, attrs):
         validate_start_before_end(attrs, self.instance)
         self._validate_category_in_course(attrs)
@@ -152,7 +156,7 @@ class HomeworkSerializer(serializers.ModelSerializer):
                 validated_data.get('end', instance.end), validated_data.get('all_day', instance.all_day),
                 validated_data.get('course', instance.course))
 
-        old_category = self.instance.category if 'category' in validated_data and self.instance.category_id != \
+        old_category = self.instance.category if 'category' in validated_data and self.instance.category != \
             validated_data['category'] else None
 
         rule_after = None if instance.recurrence_rule else self._pop_rule_to_repeat_after(validated_data)
