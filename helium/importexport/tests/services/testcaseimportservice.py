@@ -64,7 +64,7 @@ class TestCaseImportService(TestCase):
 
     def test_example_schedule_path_falls_back_to_english(self):
         # WHEN
-        path = examplescheduleimportservice.example_schedule_path('fr')
+        path = examplescheduleimportservice.example_schedule_path('ia')
 
         # THEN
         self.assertEqual(os.path.basename(path), 'example_schedule.json')

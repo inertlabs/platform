@@ -949,7 +949,7 @@ class TestCaseOAuthViews(APITestCase):
     def test_oauth_login_leaves_an_existing_users_language(self, mock_verify_token):
         # GIVEN
         user = userhelper.given_a_user_exists(email='existing@gmail.com')
-        user.settings.language = 'de'
+        user.settings.language = 'ia'
         user.settings.save()
         self._given_new_google_user(mock_verify_token, 'existing@gmail.com')
 
@@ -962,7 +962,7 @@ class TestCaseOAuthViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         user.settings.refresh_from_db()
-        self.assertEqual(user.settings.language, 'de')
+        self.assertEqual(user.settings.language, 'ia')
 
     @patch('helium.auth.services.authservice.firebase_auth.verify_id_token')
     def test_oauth_login_with_an_unsupported_language_fails(self, mock_verify_token):
@@ -971,7 +971,7 @@ class TestCaseOAuthViews(APITestCase):
 
         # WHEN
         response = self.client.post(reverse('auth_token_oauth'),
-                                    json.dumps({'id_token': 'token', 'provider': 'google', 'language': 'xx'}),
+                                    json.dumps({'id_token': 'token', 'provider': 'google', 'language': 'ia'}),
                                     content_type='application/json')
 
         # THEN
@@ -987,7 +987,7 @@ class TestCaseOAuthViews(APITestCase):
 
         # WHEN
         response = self.client.post(reverse('auth_token_oauth'),
-                                    json.dumps({'id_token': 'token', 'provider': 'google', 'language': 'xx'}),
+                                    json.dumps({'id_token': 'token', 'provider': 'google', 'language': 'ia'}),
                                     content_type='application/json')
 
         # THEN

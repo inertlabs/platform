@@ -261,16 +261,17 @@ class TestCaseTokenViews(APITestCase):
     def test_login_error_is_in_the_requested_language(self):
         # GIVEN
         locale_path = self.enterContext(tempfile.TemporaryDirectory())
-        commonhelper.given_a_translation_catalog(locale_path, 'fr', {
+        commonhelper.given_a_translation_catalog(locale_path, 'ia', {
             'Check your credentials and try again.': 'Vérifiez vos identifiants et réessayez.',
         })
-        self.enterContext(self.settings(LANGUAGES=[('en', 'English'), ('fr', 'French')], LOCALE_PATHS=[locale_path]))
+        self.enterContext(self.settings(LANGUAGES=[('en', 'English'), ('ia', 'Interlingua')],
+                                        LOCALE_PATHS=[locale_path]))
         self.addCleanup(translation.deactivate)
 
         # WHEN
         translated = self.client.post(reverse('auth_token_obtain'),
                                       json.dumps({'email': 'not-a-user@test.com', 'password': 'test_pass_1!'}),
-                                      content_type='application/json', HTTP_ACCEPT_LANGUAGE='fr-FR,fr;q=0.9')
+                                      content_type='application/json', HTTP_ACCEPT_LANGUAGE='ia,en;q=0.5')
         untranslated = self.client.post(reverse('auth_token_obtain'),
                                         json.dumps({'email': 'not-a-user@test.com', 'password': 'test_pass_1!'}),
                                         content_type='application/json')
@@ -279,7 +280,7 @@ class TestCaseTokenViews(APITestCase):
         self.assertEqual(translated.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertEqual(translated.data, {'detail': 'Vérifiez vos identifiants et réessayez.',
                                            'code': 'credentials_invalid'})
-        self.assertEqual(translated['Content-Language'], 'fr')
+        self.assertEqual(translated['Content-Language'], 'ia')
         self.assertEqual(untranslated.data, {'detail': 'Check your credentials and try again.',
                                              'code': 'credentials_invalid'})
 

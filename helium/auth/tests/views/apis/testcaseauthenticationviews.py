@@ -217,7 +217,7 @@ class TestCaseAuthenticationViews(TestCase):
     def test_registration_with_an_unsupported_language_fails(self):
         # GIVEN
         data = {'email': 'badlang@test.com', 'password': 'test_pass_1!', 'time_zone': 'America/Chicago',
-                'language': 'xx'}
+                'language': 'ia'}
 
         # WHEN
         response = self.client.post(reverse('auth_user_resource_register'), json.dumps(data),

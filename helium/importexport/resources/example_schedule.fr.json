@@ -1,0 +1,2905 @@
+{
+  "time_zone": "America/Chicago",
+  "external_calendars": [
+    {
+        "id": 1,
+        "title": "Jours fériés américains",
+        "url": "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics",
+        "color": "#dc7d50",
+        "shown_on_calendar": true
+    }
+  ],
+  "course_groups": [
+    {
+        "id": 207,
+        "title": "Semestre d'automne",
+        "start_date": "2025-10-06",
+        "end_date": "2025-12-06",
+        "shown_on_calendar": true,
+        "overall_grade": "87.7934",
+        "trend": 0.0010061923076923659,
+        "grade_scale_template": 2,
+        "user": 118,
+        "num_days": 61,
+        "num_days_completed": 37,
+        "num_homework": 53,
+        "num_homework_completed": 35,
+        "num_homework_graded": 25
+    }
+  ],
+  "courses": [
+    {
+        "id": 512,
+        "title": "Écriture créative ✍️",
+        "room": "ARTS 302",
+        "credits": "3.00",
+        "color": "#bd42a4",
+        "website": "",
+        "is_online": false,
+        "current_grade": "89.3269",
+        "trend": -0.0023276428571428922,
+        "teacher_name": "Dr Joey Rubik",
+        "teacher_email": "joey.rubik@university.edu",
+        "start_date": "2025-10-06",
+        "end_date": "2025-12-06",
+        "schedules": [
+        {
+          "id": 511,
+          "days_of_week": "0010100",
+          "sun_start_time": "11:00:00",
+          "sun_end_time": "11:50:00",
+          "mon_start_time": "11:00:00",
+          "mon_end_time": "11:50:00",
+          "tue_start_time": "11:00:00",
+          "tue_end_time": "11:50:00",
+          "wed_start_time": "11:00:00",
+          "wed_end_time": "11:50:00",
+          "thu_start_time": "11:00:00",
+          "thu_end_time": "11:50:00",
+          "fri_start_time": "11:00:00",
+          "fri_end_time": "11:50:00",
+          "sat_start_time": "11:00:00",
+          "sat_end_time": "11:50:00",
+          "course": 512
+        }
+        ],
+        "course_group": 207,
+        "num_days": 61,
+        "num_days_completed": 37,
+        "has_weighted_grading": true,
+        "num_homework": 16,
+        "num_homework_completed": 11,
+        "num_homework_graded": 7
+    },
+    {
+        "id": 513,
+        "title": "Fondamentaux de la programmation 💻",
+        "room": "",
+        "credits": "3.00",
+        "color": "#05cc90",
+        "website": "https://www.python.org",
+        "is_online": true,
+        "current_grade": "89.0833",
+        "trend": 0.006485167832167846,
+        "teacher_name": "Dr Alex Gallagher",
+        "teacher_email": "alex.gallagher@university.edu",
+        "start_date": "2025-10-06",
+        "end_date": "2025-12-06",
+        "schedules": [
+        {
+          "id": 509,
+          "days_of_week": "0101010",
+          "sun_start_time": "11:00:00",
+          "sun_end_time": "11:50:00",
+          "mon_start_time": "11:00:00",
+          "mon_end_time": "11:50:00",
+          "tue_start_time": "11:00:00",
+          "tue_end_time": "11:50:00",
+          "wed_start_time": "11:00:00",
+          "wed_end_time": "11:50:00",
+          "thu_start_time": "11:00:00",
+          "thu_end_time": "11:50:00",
+          "fri_start_time": "11:00:00",
+          "fri_end_time": "11:50:00",
+          "sat_start_time": "11:00:00",
+          "sat_end_time": "11:50:00",
+          "course": 513
+        }
+        ],
+        "course_group": 207,
+        "num_days": 61,
+        "num_days_completed": 37,
+        "has_weighted_grading": true,
+        "num_homework": 20,
+        "num_homework_completed": 14,
+        "num_homework_graded": 12
+    },
+    {
+        "id": 514,
+        "title": "Introduction à la psychologie 🧠",
+        "room": "SOC 110",
+        "credits": "4.00",
+        "color": "#3033cf",
+        "website": "",
+        "is_online": false,
+        "current_grade": "84.9700",
+        "trend": 0.01880931428571422,
+        "teacher_name": "Dr Jess Otter",
+        "teacher_email": "jess.otter@university.edu",
+        "start_date": "2025-10-06",
+        "end_date": "2025-12-06",
+        "schedules": [
+        {
+          "id": 510,
+          "days_of_week": "0101010",
+          "sun_start_time": "13:00:00",
+          "sun_end_time": "13:50:00",
+          "mon_start_time": "13:00:00",
+          "mon_end_time": "13:50:00",
+          "tue_start_time": "13:00:00",
+          "tue_end_time": "13:50:00",
+          "wed_start_time": "13:00:00",
+          "wed_end_time": "13:50:00",
+          "thu_start_time": "13:00:00",
+          "thu_end_time": "13:50:00",
+          "fri_start_time": "13:00:00",
+          "fri_end_time": "13:50:00",
+          "sat_start_time": "13:00:00",
+          "sat_end_time": "13:50:00",
+          "course": 514
+        }
+        ],
+        "course_group": 207,
+        "num_days": 61,
+        "num_days_completed": 37,
+        "has_weighted_grading": true,
+        "num_homework": 17,
+        "num_homework_completed": 10,
+        "num_homework_graded": 6
+    }
+  ],
+  "course_schedules": [
+    {
+        "id": 509,
+        "days_of_week": "0101010",
+        "sun_start_time": "11:00:00",
+        "sun_end_time": "11:50:00",
+        "mon_start_time": "11:00:00",
+        "mon_end_time": "11:50:00",
+        "tue_start_time": "11:00:00",
+        "tue_end_time": "11:50:00",
+        "wed_start_time": "11:00:00",
+        "wed_end_time": "11:50:00",
+        "thu_start_time": "11:00:00",
+        "thu_end_time": "11:50:00",
+        "fri_start_time": "11:00:00",
+        "fri_end_time": "11:50:00",
+        "sat_start_time": "11:00:00",
+        "sat_end_time": "11:50:00",
+        "course": 513
+    },
+    {
+        "id": 510,
+        "days_of_week": "0101010",
+        "sun_start_time": "13:00:00",
+        "sun_end_time": "13:50:00",
+        "mon_start_time": "13:00:00",
+        "mon_end_time": "13:50:00",
+        "tue_start_time": "13:00:00",
+        "tue_end_time": "13:50:00",
+        "wed_start_time": "13:00:00",
+        "wed_end_time": "13:50:00",
+        "thu_start_time": "13:00:00",
+        "thu_end_time": "13:50:00",
+        "fri_start_time": "13:00:00",
+        "fri_end_time": "13:50:00",
+        "sat_start_time": "13:00:00",
+        "sat_end_time": "13:50:00",
+        "course": 514
+    },
+    {
+        "id": 511,
+        "days_of_week": "0010100",
+        "sun_start_time": "11:00:00",
+        "sun_end_time": "11:50:00",
+        "mon_start_time": "11:00:00",
+        "mon_end_time": "11:50:00",
+        "tue_start_time": "11:00:00",
+        "tue_end_time": "11:50:00",
+        "wed_start_time": "11:00:00",
+        "wed_end_time": "11:50:00",
+        "thu_start_time": "11:00:00",
+        "thu_end_time": "11:50:00",
+        "fri_start_time": "11:00:00",
+        "fri_end_time": "11:50:00",
+        "sat_start_time": "11:00:00",
+        "sat_end_time": "11:50:00",
+        "course": 512
+    }
+  ],
+  "categories": [
+    {
+        "id": 2594,
+        "title": "Étude de cas de synthèse 🧩",
+        "weight": "20.00",
+        "average_grade": "-1.0000",
+        "grade_by_weight": "0.0000",
+        "trend": null,
+        "color": "#1f2184",
+        "course": 514,
+        "num_homework": 1,
+        "num_homework_graded": 0
+    },
+    {
+        "id": 2595,
+        "title": "Étude de cas 🔎",
+        "weight": "25.00",
+        "average_grade": "89.0000",
+        "grade_by_weight": "22.2500",
+        "trend": 0.1100000000000001,
+        "color": "#282aa9",
+        "course": 514,
+        "num_homework": 3,
+        "num_homework_graded": 2
+    },
+    {
+        "id": 2596,
+        "title": "Essai 📝",
+        "weight": "40.00",
+        "average_grade": "88.6000",
+        "grade_by_weight": "35.4400",
+        "trend": -0.02230000000000018,
+        "color": "#c964b5",
+        "course": 512,
+        "num_homework": 7,
+        "num_homework_graded": 5
+    },
+    {
+        "id": 2597,
+        "title": "Examen final 📈",
+        "weight": "20.00",
+        "average_grade": "-1.0000",
+        "grade_by_weight": "0.0000",
+        "trend": null,
+        "color": "#024b35",
+        "course": 513,
+        "num_homework": 1,
+        "num_homework_graded": 0
+    },
+    {
+        "id": 2598,
+        "title": "Examen final 📈",
+        "weight": "20.00",
+        "average_grade": "-1.0000",
+        "grade_by_weight": "0.0000",
+        "trend": null,
+        "color": "#0d0e38",
+        "course": 514,
+        "num_homework": 1,
+        "num_homework_graded": 0
+    },
+    {
+        "id": 2599,
+        "title": "Portfolio final 📚",
+        "weight": "30.00",
+        "average_grade": "-1.0000",
+        "grade_by_weight": "0.0000",
+        "trend": null,
+        "color": "#571e4c",
+        "course": 512,
+        "num_homework": 1,
+        "num_homework_graded": 0
+    },
+    {
+        "id": 2600,
+        "title": "Devoirs 👨🏽‍💻",
+        "weight": "20.00",
+        "average_grade": "93.7143",
+        "grade_by_weight": "18.7429",
+        "trend": 0.034628571428571606,
+        "color": "#33fabe",
+        "course": 513,
+        "num_homework": 7,
+        "num_homework_graded": 5
+    },
+    {
+        "id": 2601,
+        "title": "Mi-parcours 📊",
+        "weight": "15.00",
+        "average_grade": "110.0000",
+        "grade_by_weight": "16.5000",
+        "trend": null,
+        "color": "#037251",
+        "course": 513,
+        "num_homework": 1,
+        "num_homework_graded": 1
+    },
+    {
+        "id": 2602,
+        "title": "Mi-parcours 📊",
+        "weight": "15.00",
+        "average_grade": "89.7500",
+        "grade_by_weight": "13.4625",
+        "trend": null,
+        "color": "#16175f",
+        "course": 514,
+        "num_homework": 1,
+        "num_homework_graded": 1
+    },
+    {
+        "id": 2603,
+        "title": "Projet 🔨",
+        "weight": "25.00",
+        "average_grade": "70.0000",
+        "grade_by_weight": "17.5000",
+        "trend": null,
+        "color": "#049f71",
+        "course": 513,
+        "num_homework": 3,
+        "num_homework_graded": 1
+    },
+    {
+        "id": 2604,
+        "title": "Quiz 💡",
+        "weight": "20.00",
+        "average_grade": "87.6000",
+        "grade_by_weight": "17.5200",
+        "trend": 0.011699999999999875,
+        "color": "#06f9b0",
+        "course": 513,
+        "num_homework": 8,
+        "num_homework_graded": 5
+    },
+    {
+        "id": 2605,
+        "title": "Quiz 💡",
+        "weight": "20.00",
+        "average_grade": "80.4167",
+        "grade_by_weight": "16.0833",
+        "trend": 0.02708333333333342,
+        "color": "#5658d7",
+        "course": 514,
+        "num_homework": 5,
+        "num_homework_graded": 3
+    },
+    {
+        "id": 2606,
+        "title": "Lecture 📖",
+        "weight": "0.00",
+        "average_grade": "-1.0000",
+        "grade_by_weight": "0.0000",
+        "trend": null,
+        "color": "#3033cf",
+        "course": 514,
+        "num_homework": 6,
+        "num_homework_graded": 0
+    },
+    {
+        "id": 2607,
+        "title": "Lecture 📖",
+        "weight": "0.00",
+        "average_grade": "-1.0000",
+        "grade_by_weight": "0.0000",
+        "trend": null,
+        "color": "#792a69",
+        "course": 512,
+        "num_homework": 4,
+        "num_homework_graded": 0
+    },
+    {
+        "id": 2608,
+        "title": "Nouvelles 🪶",
+        "weight": "30.00",
+        "average_grade": "91.7500",
+        "grade_by_weight": "27.5250",
+        "trend": 0.04249999999999998,
+        "color": "#9b3687",
+        "course": 512,
+        "num_homework": 4,
+        "num_homework_graded": 2
+    },
+    {
+        "id": 2609,
+        "title": "Uncategorized",
+        "weight": "0.00",
+        "average_grade": "-1.0000",
+        "grade_by_weight": "0.0000",
+        "trend": null,
+        "color": "#bd42a4",
+        "course": 512,
+        "num_homework": 0,
+        "num_homework_graded": 0
+    },
+    {
+        "id": 2610,
+        "title": "Uncategorized",
+        "weight": "0.00",
+        "average_grade": "-1.0000",
+        "grade_by_weight": "0.0000",
+        "trend": null,
+        "color": "#05cc90",
+        "course": 513,
+        "num_homework": 0,
+        "num_homework_graded": 0
+    },
+    {
+        "id": 2611,
+        "title": "Uncategorized",
+        "weight": "0.00",
+        "average_grade": "-1.0000",
+        "grade_by_weight": "0.0000",
+        "trend": null,
+        "color": "#3033cf",
+        "course": 514,
+        "num_homework": 0,
+        "num_homework_graded": 0
+    }
+  ],
+  "resource_groups": [
+    {
+        "id": 493,
+        "title": "Outils numériques",
+        "shown_on_calendar": true,
+        "user": 118
+    },
+    {
+        "id": 494,
+        "title": "Fournitures",
+        "shown_on_calendar": true,
+        "user": 118
+    },
+    {
+        "id": 495,
+        "title": "Manuels scolaires",
+        "shown_on_calendar": true,
+        "user": 118
+    }
+  ],
+  "resources": [
+    {
+        "id": 931,
+        "title": "Automate the Boring Stuff with Python",
+        "status": 0,
+        "condition": 0,
+        "website": "https://automatetheboringstuff.com",
+        "price": "$28.99",
+        "resource_group": 495,
+        "courses": [
+        513
+        ]
+    },
+    {
+        "id": 932,
+        "title": "Bird by Bird: Some Instructions on Writing and Life",
+        "status": 1,
+        "condition": 0,
+        "website": "https://www.amazon.com/Bird-Some-Instructions-Writing-Life/dp/0385480016",
+        "price": "$16.00",
+        "resource_group": 495,
+        "courses": [
+        512
+        ]
+    },
+    {
+        "id": 933,
+        "title": "Google Workspace (Docs, Drive)",
+        "status": 7,
+        "condition": 8,
+        "website": "https://workspace.google.com/",
+        "price": "Gratuit",
+        "resource_group": 493,
+        "courses": [
+        512,
+        513,
+        514
+        ]
+    },
+    {
+        "id": 934,
+        "title": "Cahier 📓",
+        "status": 0,
+        "condition": 0,
+        "website": "",
+        "price": "$5.00",
+        "resource_group": 494,
+        "courses": [
+        512,
+        514
+        ]
+    },
+    {
+        "id": 935,
+        "title": "Psychology, 14th Edition",
+        "status": 0,
+        "condition": 0,
+        "website": "https://www.pearson.com/en-us/subject-catalog/p/psychology/P200000009860",
+        "price": "$45.00",
+        "resource_group": 495,
+        "courses": [
+        514
+        ]
+    }
+  ],
+  "events": [
+    {
+        "id": 1091,
+        "title": "Atelier d'écriture",
+        "all_day": false,
+        "show_end_time": true,
+        "start": "2025-10-07T20:00:00Z",
+        "end": "2025-10-07T21:30:00Z",
+        "priority": 40,
+        "owner_id": null,
+        "attachments": [],
+        "reminders": [],
+        "user": 118,
+        "calendar_item_type": 0
+    },
+    {
+        "id": 1088,
+        "title": "Réunion de groupe (Programmation)",
+        "all_day": false,
+        "show_end_time": true,
+        "start": "2025-10-18T20:00:00Z",
+        "end": "2025-10-18T21:30:00Z",
+        "priority": 60,
+        "owner_id": null,
+        "attachments": [],
+        "reminders": [],
+        "user": 118,
+        "calendar_item_type": 0
+    },
+    {
+        "id": 1092,
+        "title": "Atelier d'écriture",
+        "all_day": false,
+        "show_end_time": true,
+        "start": "2025-10-21T20:00:00Z",
+        "end": "2025-10-21T21:30:00Z",
+        "priority": 40,
+        "owner_id": null,
+        "attachments": [],
+        "reminders": [],
+        "user": 118,
+        "calendar_item_type": 0
+    },
+    {
+        "id": 1090,
+        "title": "Séance d'étude (examen de mi-parcours, programmation)",
+        "all_day": false,
+        "show_end_time": true,
+        "start": "2025-10-28T18:00:00Z",
+        "end": "2025-10-28T19:30:00Z",
+        "priority": 70,
+        "owner_id": null,
+        "attachments": [],
+        "reminders": [
+        1311,
+        1320
+        ],
+        "user": 118,
+        "calendar_item_type": 0
+    },
+    {
+        "id": 1094,
+        "title": "Week-end des parents",
+        "all_day": true,
+        "show_end_time": true,
+        "start": "2025-10-31T06:00:00Z",
+        "end": "2025-11-03T06:00:00Z",
+        "priority": 30,
+        "owner_id": null,
+        "attachments": [],
+        "reminders": [],
+        "user": 118,
+        "calendar_item_type": 0
+    },
+    {
+        "id": 1089,
+        "title": "Atelier d'écriture",
+        "all_day": false,
+        "show_end_time": true,
+        "start": "2025-11-04T20:00:00Z",
+        "end": "2025-11-04T21:30:00Z",
+        "priority": 40,
+        "owner_id": null,
+        "attachments": [],
+        "reminders": [],
+        "user": 118,
+        "calendar_item_type": 0
+    },
+    {
+        "id": 1095,
+        "title": "Atelier d'écriture pour le portfolio final",
+        "all_day": false,
+        "show_end_time": true,
+        "start": "2025-11-18T20:00:00Z",
+        "end": "2025-11-18T21:30:00Z",
+        "priority": 60,
+        "owner_id": null,
+        "attachments": [],
+        "reminders": [],
+        "user": 118,
+        "calendar_item_type": 0
+    },
+    {
+        "id": 1093,
+        "title": "Séance d'étude (examen final, psychologie)",
+        "all_day": false,
+        "show_end_time": true,
+        "start": "2025-11-29T18:00:00Z",
+        "end": "2025-11-29T20:00:00Z",
+        "priority": 80,
+        "owner_id": null,
+        "attachments": [],
+        "reminders": [],
+        "user": 118,
+        "calendar_item_type": 0
+    },
+    {
+        "id": 1096,
+        "title": "Séance d'étude (examen final, programmation)",
+        "all_day": false,
+        "show_end_time": true,
+        "start": "2025-12-03T18:00:00Z",
+        "end": "2025-12-03T20:00:00Z",
+        "priority": 70,
+        "owner_id": null,
+        "attachments": [],
+        "reminders": [],
+        "user": 118,
+        "calendar_item_type": 0
+    },
+    {
+        "id": 1097,
+        "title": "Vacances scolaires",
+        "all_day": true,
+        "show_end_time": true,
+        "start": "2025-12-07T06:00:00Z",
+        "end": "2025-12-14T06:00:00Z",
+        "priority": 10,
+        "owner_id": null,
+        "attachments": [],
+        "reminders": [],
+        "user": 118,
+        "calendar_item_type": 0
+    },
+    {
+        "id": 1098,
+        "title": "Vol retour à la maison",
+        "all_day": false,
+        "show_end_time": true,
+        "start": "2025-12-08T17:00:00Z",
+        "end": "2025-12-08T20:00:00Z",
+        "priority": 60,
+        "owner_id": null,
+        "attachments": [],
+        "reminders": [],
+        "user": 118,
+        "calendar_item_type": 0
+    },
+    {
+        "id": 1099,
+        "title": "Notes publiées",
+        "all_day": true,
+        "show_end_time": true,
+        "start": "2025-12-10T06:00:00Z",
+        "end": "2025-12-11T06:00:00Z",
+        "priority": 10,
+        "owner_id": null,
+        "attachments": [],
+        "reminders": [],
+        "user": 118,
+        "calendar_item_type": 0
+    }
+  ],
+  "homework": [
+    {
+        "id": 7815,
+        "title": "Quiz 1",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-06T16:00:00Z",
+        "end": "2025-10-06T16:30:00Z",
+        "priority": 40,
+        "current_grade": "36.5/50",
+        "completed": true,
+        "category": 2604,
+        "resources": [
+        931
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7816,
+        "title": "Nouvelle 1",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-07T16:00:00Z",
+        "end": "2025-10-07T16:30:00Z",
+        "priority": 50,
+        "current_grade": "85/100",
+        "completed": true,
+        "category": 2608,
+        "resources": [
+        933,
+        934
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7817,
+        "title": "Essai 1",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-09T16:00:00Z",
+        "end": "2025-10-09T16:30:00Z",
+        "priority": 50,
+        "current_grade": "95/100",
+        "completed": true,
+        "category": 2596,
+        "resources": [
+        933,
+        934
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7818,
+        "title": "Devoir 1",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-10T16:00:00Z",
+        "end": "2025-10-10T16:30:00Z",
+        "priority": 40,
+        "current_grade": "40/50",
+        "completed": true,
+        "category": 2600,
+        "resources": [
+        931,
+        933
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7819,
+        "title": "Lecture (chapitres 1 à 4)",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-10-11T06:00:00Z",
+        "end": "2025-10-12T06:00:00Z",
+        "priority": 20,
+        "current_grade": "-1/100",
+        "completed": true,
+        "category": 2607,
+        "resources": [
+        932
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7820,
+        "title": "Chapitres 1-2",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-10-12T06:00:00Z",
+        "end": "2025-10-13T06:00:00Z",
+        "priority": 20,
+        "current_grade": "-1/100",
+        "completed": true,
+        "category": 2606,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7821,
+        "title": "Quiz 2",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-13T16:00:00Z",
+        "end": "2025-10-13T16:30:00Z",
+        "priority": 40,
+        "current_grade": "41/50",
+        "completed": true,
+        "category": 2604,
+        "resources": [
+        931
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7822,
+        "title": "Étude de cas 1",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-13T18:00:00Z",
+        "end": "2025-10-13T18:30:00Z",
+        "priority": 60,
+        "current_grade": "78/100",
+        "completed": true,
+        "category": 2595,
+        "resources": [
+        933,
+        934,
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7823,
+        "title": "Quiz 1",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-15T18:00:00Z",
+        "end": "2025-10-15T18:30:00Z",
+        "priority": 60,
+        "current_grade": "75/100",
+        "completed": true,
+        "category": 2605,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7824,
+        "title": "Essai 2",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-16T16:00:00Z",
+        "end": "2025-10-16T16:30:00Z",
+        "priority": 50,
+        "current_grade": "98/100",
+        "completed": true,
+        "category": 2596,
+        "resources": [
+        933,
+        934
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7825,
+        "title": "Devoir 2",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-17T16:00:00Z",
+        "end": "2025-10-17T16:30:00Z",
+        "priority": 40,
+        "current_grade": "44/50",
+        "completed": true,
+        "category": 2600,
+        "resources": [
+        931,
+        933
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7826,
+        "title": "Chapitres 3-4",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-10-19T06:00:00Z",
+        "end": "2025-10-20T06:00:00Z",
+        "priority": 20,
+        "current_grade": "-1/100",
+        "completed": true,
+        "category": 2606,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7827,
+        "title": "Quiz 3",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-20T16:00:00Z",
+        "end": "2025-10-20T16:30:00Z",
+        "priority": 40,
+        "current_grade": "41/50",
+        "completed": true,
+        "category": 2604,
+        "resources": [
+        931
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7828,
+        "title": "Nouvelles 2",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-21T16:00:00Z",
+        "end": "2025-10-21T16:30:00Z",
+        "priority": 50,
+        "current_grade": "96/100",
+        "completed": true,
+        "category": 2608,
+        "resources": [
+        933,
+        934
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7829,
+        "title": "Quiz 2",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-22T18:00:00Z",
+        "end": "2025-10-22T18:30:00Z",
+        "priority": 60,
+        "current_grade": "0/100",
+        "completed": true,
+        "category": 2605,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7830,
+        "title": "Essai 3",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-23T16:00:00Z",
+        "end": "2025-10-23T16:30:00Z",
+        "priority": 50,
+        "current_grade": "70/100",
+        "completed": true,
+        "category": 2596,
+        "resources": [
+        933,
+        934
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7831,
+        "title": "Projet 1",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-10-24T06:00:00Z",
+        "end": "2025-10-25T06:00:00Z",
+        "priority": 50,
+        "current_grade": "70/100",
+        "completed": true,
+        "category": 2603,
+        "resources": [
+        933
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7832,
+        "title": "Devoir 3",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-24T16:00:00Z",
+        "end": "2025-10-24T16:30:00Z",
+        "priority": 40,
+        "current_grade": "95/100",
+        "completed": true,
+        "category": 2600,
+        "resources": [
+        931,
+        933
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7833,
+        "title": "Lecture (chapitres 5 à 8)",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-10-25T06:00:00Z",
+        "end": "2025-10-26T06:00:00Z",
+        "priority": 20,
+        "current_grade": "-1/100",
+        "completed": true,
+        "category": 2607,
+        "resources": [
+        932
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7834,
+        "title": "Chapitres 5-6",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-10-26T06:00:00Z",
+        "end": "2025-10-27T06:00:00Z",
+        "priority": 20,
+        "current_grade": "-1/100",
+        "completed": true,
+        "category": 2606,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7835,
+        "title": "Mi-parcours",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-27T16:00:00Z",
+        "end": "2025-10-27T16:30:00Z",
+        "priority": 80,
+        "current_grade": "55/50",
+        "completed": true,
+        "category": 2601,
+        "resources": [
+        931
+        ],
+        "attachments": [],
+        "reminders": [
+        1316,
+        1324
+        ],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7836,
+        "title": "Étude de cas 2",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-27T18:00:00Z",
+        "end": "2025-10-27T18:30:00Z",
+        "priority": 70,
+        "current_grade": "100/100",
+        "completed": true,
+        "category": 2595,
+        "resources": [
+        933,
+        934,
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7837,
+        "title": "Quiz 4",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-29T16:00:00Z",
+        "end": "2025-10-29T16:30:00Z",
+        "priority": 40,
+        "current_grade": "46.5/50",
+        "completed": true,
+        "category": 2604,
+        "resources": [
+        933
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7838,
+        "title": "Mi-parcours",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-29T18:00:00Z",
+        "end": "2025-10-29T18:30:00Z",
+        "priority": 90,
+        "current_grade": "89.75/100",
+        "completed": true,
+        "category": 2602,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [
+        1315,
+        1319
+        ],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7839,
+        "title": "Essai 4",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-30T16:00:00Z",
+        "end": "2025-10-30T16:30:00Z",
+        "priority": 50,
+        "current_grade": "85/100",
+        "completed": true,
+        "category": 2596,
+        "resources": [
+        933,
+        934
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7840,
+        "title": "Devoir 4",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-10-31T16:00:00Z",
+        "end": "2025-10-31T16:30:00Z",
+        "priority": 40,
+        "current_grade": "49/50",
+        "completed": true,
+        "category": 2600,
+        "resources": [
+        931,
+        933
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7841,
+        "title": "Quiz 5",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-03T17:00:00Z",
+        "end": "2025-11-03T17:30:00Z",
+        "priority": 40,
+        "current_grade": "49/50",
+        "completed": true,
+        "category": 2604,
+        "resources": [
+        931
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7842,
+        "title": "Nouvelles 3",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-04T17:00:00Z",
+        "end": "2025-11-04T17:30:00Z",
+        "priority": 50,
+        "current_grade": "-1/100",
+        "completed": true,
+        "category": 2608,
+        "resources": [
+        933,
+        934
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7843,
+        "title": "Quiz 3",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-05T19:00:00Z",
+        "end": "2025-11-05T19:30:00Z",
+        "priority": 60,
+        "current_grade": "0/100",
+        "completed": true,
+        "category": 2605,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7844,
+        "title": "Essai 5",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-06T17:00:00Z",
+        "end": "2025-11-06T17:30:00Z",
+        "priority": 50,
+        "current_grade": "95/100",
+        "completed": true,
+        "category": 2596,
+        "resources": [
+        933,
+        934
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7845,
+        "title": "Projet 2",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-11-07T06:00:00Z",
+        "end": "2025-11-08T06:00:00Z",
+        "priority": 50,
+        "current_grade": "-1/100",
+        "completed": true,
+        "category": 2603,
+        "resources": [
+        933
+        ],
+        "attachments": [],
+        "reminders": [
+        1317,
+        1321
+        ],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7846,
+        "title": "Devoir 5",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-07T17:00:00Z",
+        "end": "2025-11-07T17:30:00Z",
+        "priority": 40,
+        "current_grade": "100/100",
+        "completed": true,
+        "category": 2600,
+        "resources": [
+        931,
+        933
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7847,
+        "title": "Lecture (chapitres 9 à 12)",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-11-08T06:00:00Z",
+        "end": "2025-11-09T06:00:00Z",
+        "priority": 20,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2607,
+        "resources": [
+        932
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7848,
+        "title": "Chapitres 7-8",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-11-09T06:00:00Z",
+        "end": "2025-11-10T06:00:00Z",
+        "priority": 20,
+        "current_grade": "-1/100",
+        "completed": true,
+        "category": 2606,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7849,
+        "title": "Quiz 6",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-10T17:00:00Z",
+        "end": "2025-11-10T17:30:00Z",
+        "priority": 40,
+        "current_grade": "-1/100",
+        "completed": true,
+        "category": 2604,
+        "resources": [
+        931
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7850,
+        "title": "Quiz 4",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-12T19:00:00Z",
+        "end": "2025-11-12T19:30:00Z",
+        "priority": 60,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2605,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7851,
+        "title": "Essai 6",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-13T17:00:00Z",
+        "end": "2025-11-13T17:30:00Z",
+        "priority": 50,
+        "current_grade": "-1/100",
+        "completed": true,
+        "category": 2596,
+        "resources": [
+        933,
+        934
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7852,
+        "title": "Devoir 6",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-14T17:00:00Z",
+        "end": "2025-11-14T17:30:00Z",
+        "priority": 40,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2600,
+        "resources": [
+        931,
+        933
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7853,
+        "title": "Chapitres 9-10",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-11-16T06:00:00Z",
+        "end": "2025-11-17T06:00:00Z",
+        "priority": 20,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2606,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7854,
+        "title": "Quiz 7",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-17T17:00:00Z",
+        "end": "2025-11-17T17:30:00Z",
+        "priority": 40,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2604,
+        "resources": [
+        931
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7855,
+        "title": "Étude de cas 3",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-17T19:00:00Z",
+        "end": "2025-11-17T19:30:00Z",
+        "priority": 70,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2595,
+        "resources": [
+        933,
+        934,
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7856,
+        "title": "Nouvelles 4",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-18T17:00:00Z",
+        "end": "2025-11-18T17:30:00Z",
+        "priority": 50,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2608,
+        "resources": [
+        933,
+        934
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7857,
+        "title": "Quiz 5",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-19T19:00:00Z",
+        "end": "2025-11-19T19:30:00Z",
+        "priority": 60,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2605,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7858,
+        "title": "Essai 7",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-20T17:00:00Z",
+        "end": "2025-11-20T17:30:00Z",
+        "priority": 50,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2596,
+        "resources": [
+        933,
+        934
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7859,
+        "title": "Devoir 7",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-21T17:00:00Z",
+        "end": "2025-11-21T17:30:00Z",
+        "priority": 40,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2600,
+        "resources": [
+        931,
+        933
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7860,
+        "title": "Lecture (chapitres 13 à 16)",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-11-22T06:00:00Z",
+        "end": "2025-11-23T06:00:00Z",
+        "priority": 20,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2607,
+        "resources": [
+        932
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7861,
+        "title": "Chapitres 11-12",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-11-23T06:00:00Z",
+        "end": "2025-11-24T06:00:00Z",
+        "priority": 20,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2606,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7862,
+        "title": "Quiz 8",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-24T17:00:00Z",
+        "end": "2025-11-24T17:30:00Z",
+        "priority": 40,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2604,
+        "resources": [
+        931
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7863,
+        "title": "Étude de cas de synthèse",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-11-26T19:00:00Z",
+        "end": "2025-11-26T19:30:00Z",
+        "priority": 90,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2594,
+        "resources": [
+        933,
+        934,
+        935
+        ],
+        "attachments": [],
+        "reminders": [
+        1312,
+        1322
+        ],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7864,
+        "title": "Projet final",
+        "all_day": true,
+        "show_end_time": false,
+        "start": "2025-11-28T06:00:00Z",
+        "end": "2025-11-29T06:00:00Z",
+        "priority": 50,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2603,
+        "resources": [
+        933
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 513,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7865,
+        "title": "Examen final",
+        "all_day": false,
+        "show_end_time": true,
+        "start": "2025-12-01T19:00:00Z",
+        "end": "2025-12-01T19:30:00Z",
+        "priority": 90,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2598,
+        "resources": [
+        935
+        ],
+        "attachments": [],
+        "reminders": [
+        1313,
+        1318
+        ],
+        "course": 514,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7866,
+        "title": "Portfolio final",
+        "all_day": false,
+        "show_end_time": false,
+        "start": "2025-12-04T17:00:00Z",
+        "end": "2025-12-04T17:30:00Z",
+        "priority": 90,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2599,
+        "resources": [
+        933
+        ],
+        "attachments": [],
+        "reminders": [],
+        "course": 512,
+        "calendar_item_type": 1
+    },
+    {
+        "id": 7867,
+        "title": "Examen final",
+        "all_day": false,
+        "show_end_time": true,
+        "start": "2025-12-05T17:00:00Z",
+        "end": "2025-12-05T17:30:00Z",
+        "priority": 80,
+        "current_grade": "-1/100",
+        "completed": false,
+        "category": 2597,
+        "resources": [
+        931
+        ],
+        "attachments": [],
+        "reminders": [
+        1314,
+        1323
+        ],
+        "course": 513,
+        "calendar_item_type": 1
+    }
+  ],
+  "reminders": [
+    {
+        "id": 1318,
+        "message": "90 minutes pour terminer l'examen",
+        "start_of_range": "2025-12-01T18:30:00Z",
+        "offset": 30,
+        "offset_type": 0,
+        "type": 3,
+        "sent": true,
+        "dismissed": false,
+        "homework": 7865,
+        "event": null,
+        "user": 118
+    },
+    {
+        "id": 1319,
+        "message": "90 minutes pour terminer l'examen",
+        "start_of_range": "2025-10-29T18:30:00Z",
+        "offset": 30,
+        "offset_type": 0,
+        "type": 3,
+        "sent": true,
+        "dismissed": false,
+        "homework": 7838,
+        "event": null,
+        "user": 118
+    },
+    {
+        "id": 1320,
+        "message": "Apportez des notes pour le groupe",
+        "start_of_range": "2025-10-27T17:30:00Z",
+        "offset": 30,
+        "offset_type": 0,
+        "type": 3,
+        "sent": true,
+        "dismissed": false,
+        "homework": null,
+        "event": 1090,
+        "user": 118
+    },
+    {
+        "id": 1321,
+        "message": "À remettre à minuit",
+        "start_of_range": "2025-11-07T05:30:00Z",
+        "offset": 30,
+        "offset_type": 0,
+        "type": 3,
+        "sent": true,
+        "dismissed": false,
+        "homework": 7845,
+        "event": null,
+        "user": 118
+    },
+    {
+        "id": 1322,
+        "message": "À remettre au début du cours",
+        "start_of_range": "2025-11-26T18:30:00Z",
+        "offset": 30,
+        "offset_type": 0,
+        "type": 3,
+        "sent": true,
+        "dismissed": false,
+        "homework": 7863,
+        "event": null,
+        "user": 118
+    },
+    {
+        "id": 1323,
+        "message": "90 minutes pour terminer l'examen",
+        "start_of_range": "2025-12-05T16:30:00Z",
+        "offset": 30,
+        "offset_type": 0,
+        "type": 3,
+        "sent": true,
+        "dismissed": false,
+        "homework": 7867,
+        "event": null,
+        "user": 118
+    },
+    {
+        "id": 1324,
+        "message": "Cette fois-ci dans la salle ENG 305",
+        "start_of_range": "2025-10-27T16:30:00Z",
+        "offset": 30,
+        "offset_type": 0,
+        "type": 3,
+        "sent": true,
+        "dismissed": false,
+        "homework": 7835,
+        "event": null,
+        "course": null,
+        "user": 118
+    },
+    {
+        "id": 1325,
+        "message": "Le cours commence bientôt",
+        "start_of_range": "2025-10-07T10:50:00Z",
+        "offset": 10,
+        "offset_type": 0,
+        "type": 3,
+        "sent": true,
+        "dismissed": false,
+        "repeating": true,
+        "homework": null,
+        "event": null,
+        "course": 512,
+        "user": 118
+    }
+  ],
+  "notes": [
+    {
+        "id": 1,
+        "title": "Modèle de séance d'étude",
+        "content": {
+        "ops": [
+          {
+            "insert": "Modèle de séance d'étude"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "header": 2
+            }
+          },
+          {
+            "insert": "\n"
+          },
+          {
+            "insert": "Les notes indépendantes ne sont liées à aucun cours ni devoir. Utilisez-les pour tout ce qui concerne plusieurs sujets ou qui ne se rapporte pas à un thème précis.",
+            "attributes": {
+              "italic": true
+            }
+          },
+          {
+            "insert": "\n\n"
+          },
+          {
+            "insert": "Avant de commencer"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "header": 2
+            }
+          },
+          {
+            "insert": "\n"
+          },
+          {
+            "insert": "Rangez votre espace de travail et fermez les onglets inutiles"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "unchecked"
+            }
+          },
+          {
+            "insert": "Notez ce que vous souhaitez accomplir"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "unchecked"
+            }
+          },
+          {
+            "insert": "Définissez un créneau horaire"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "unchecked"
+            }
+          },
+          {
+            "insert": "\n"
+          },
+          {
+            "insert": "Au cours de la séance"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "header": 2
+            }
+          },
+          {
+            "insert": "\nConservez une trace des notes, des questions et "
+          },
+          {
+            "insert": "des idées au fur et à mesure",
+            "attributes": {
+              "background": "#FFBD42A4"
+            }
+          },
+          {
+            "insert": ". La couleur est utile pour la relecture ultérieure :\n\n"
+          },
+          {
+            "insert": "Concept à mémoriser",
+            "attributes": {
+              "color": "#2196f3",
+              "italic": true
+            }
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "bullet"
+            }
+          },
+          {
+            "insert": "Question à suivre",
+            "attributes": {
+              "color": "#ab47bc",
+              "italic": true
+            }
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "bullet"
+            }
+          },
+          {
+            "insert": "Action à effectuer",
+            "attributes": {
+              "color": "#26a69a",
+              "italic": true
+            }
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "bullet"
+            }
+          },
+          {
+            "insert": "\n"
+          },
+          {
+            "insert": "Si un élément sans rapport avec le sujet initial survient, notez-le ici et revenez-y plus tard."
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "blockquote": true
+            }
+          },
+          {
+            "insert": "\n"
+          },
+          {
+            "insert": "Après la séance"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "header": 2
+            }
+          },
+          {
+            "insert": "\n"
+          },
+          {
+            "insert": "Relisez ce que vous avez écrit"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "ordered"
+            }
+          },
+          {
+            "insert": "Liez vos notes au cours ou au devoir correspondant"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "ordered"
+            }
+          },
+          {
+            "insert": "Ajoutez des rappels pour tout ce qui a une date limite"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "ordered"
+            }
+          },
+          {
+            "insert": "\n"
+          },
+          {
+            "insert": "Cette séance"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "header": 2
+            }
+          },
+          {
+            "insert": "\n"
+          },
+          {
+            "insert": "Objectif choisi"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Minuteur réglé"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Idées clés notées"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "unchecked"
+            }
+          },
+          {
+            "insert": "Notes consultées et liées"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "unchecked"
+            }
+          }
+        ]
+        },
+        "homework": [],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 2,
+        "title": "",
+        "content": {
+        "ops": [
+          {
+            "insert": "ISBN-13 :",
+            "attributes": {
+              "bold": true
+            }
+          },
+          {
+            "insert": " 978-1718503403\n"
+          }
+        ]
+        },
+        "homework": [],
+        "events": [],
+        "resources": [
+        931
+        ]
+    },
+    {
+        "id": 3,
+        "title": "",
+        "content": {
+        "ops": [
+          {
+            "insert": "ISBN-13 :",
+            "attributes": {
+              "bold": true
+            }
+          },
+          {
+            "insert": " 978-0385480017\n"
+          }
+        ]
+        },
+        "homework": [],
+        "events": [],
+        "resources": [
+        932
+        ]
+    },
+    {
+        "id": 4,
+        "title": "",
+        "content": {
+        "ops": [
+          {
+            "insert": "Connectez-vous avec votre adresse e-mail scolaire pour accéder à Drive.\n"
+          }
+        ]
+        },
+        "homework": [],
+        "events": [],
+        "resources": [
+        933
+        ]
+    },
+    {
+        "id": 5,
+        "title": "",
+        "content": {
+        "ops": [
+          {
+            "insert": "ISBN-13 :",
+            "attributes": {
+              "bold": true
+            }
+          },
+          {
+            "insert": " 978-0137988082\n"
+          }
+        ]
+        },
+        "homework": [],
+        "events": [],
+        "resources": [
+        935
+        ]
+    },
+    {
+        "id": 6,
+        "title": "Planification du sprint",
+        "content": {
+        "ops": [
+          {
+            "insert": "Préparez-vous à discuter :\n"
+          },
+          {
+            "insert": "Étapes clés du projet final"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Flux de travail de fusion GitHub"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          }
+        ]
+        },
+        "homework": [],
+        "events": [
+        1088
+        ],
+        "resources": []
+    },
+    {
+        "id": 7,
+        "title": "Principes fondamentaux de Python",
+        "content": {
+        "ops": [
+          {
+            "insert": "Préparez-vous à réviser :\n"
+          },
+          {
+            "insert": "Boucles"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Conditions"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Structures de données de base"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "unchecked"
+            }
+          }
+        ]
+        },
+        "homework": [],
+        "events": [
+        1090
+        ],
+        "resources": []
+    },
+    {
+        "id": 8,
+        "title": "Commentaires sur les nouvelles",
+        "content": {
+        "ops": [
+          {
+            "insert": "Évaluation par les pairs des nouvelles. "
+          },
+          {
+            "insert": "Apportez des copies imprimées.",
+            "attributes": {
+              "bold": true
+            }
+          },
+          {
+            "insert": "\n"
+          }
+        ]
+        },
+        "homework": [],
+        "events": [
+        1091
+        ],
+        "resources": []
+    },
+    {
+        "id": 9,
+        "title": "Dialogue et voix",
+        "content": {
+        "ops": [
+          {
+            "insert": "Apportez une page de dialogue de votre histoire à lire à voix haute.\n"
+          }
+        ]
+        },
+        "homework": [],
+        "events": [
+        1092
+        ],
+        "resources": []
+    },
+    {
+        "id": 10,
+        "title": "Développement du personnage",
+        "content": {
+        "ops": [
+          {
+            "insert": "Apportez un bref résumé de votre personnage principal : ce qu'il veut et ce qui l'en empêche.\n"
+          }
+        ]
+        },
+        "homework": [],
+        "events": [
+        1089
+        ],
+        "resources": []
+    },
+    {
+        "id": 11,
+        "title": "Révisions du portfolio",
+        "content": {
+        "ops": [
+          {
+            "insert": "Évaluation par les pairs du portfolio final. "
+          },
+          {
+            "insert": "Apportez des copies imprimées.",
+            "attributes": {
+              "bold": true
+            }
+          },
+          {
+            "insert": "\n"
+          }
+        ]
+        },
+        "homework": [],
+        "events": [
+        1095
+        ],
+        "resources": []
+    },
+    {
+        "id": 12,
+        "title": "Révision finale",
+        "content": {
+        "ops": [
+          {
+            "insert": "Couvre les chapitres 7 à 12.",
+            "attributes": {
+              "bold": true
+            }
+          },
+          {
+            "insert": " Groupe d'étude :\n"
+          },
+          {
+            "insert": "Jenna"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "bullet"
+            }
+          },
+          {
+            "insert": "Andrew"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "bullet"
+            }
+          },
+          {
+            "insert": "Sara"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "bullet"
+            }
+          }
+        ]
+        },
+        "homework": [],
+        "events": [
+        1093
+        ],
+        "resources": []
+    },
+    {
+        "id": 13,
+        "title": "Révision des structures de données",
+        "content": {
+        "ops": [
+          {
+            "insert": "Apportez vos questions sur :\n"
+          },
+          {
+            "insert": "Listes et dictionnaires"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "bullet"
+            }
+          },
+          {
+            "insert": "Lecture et écriture de fichiers"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "bullet"
+            }
+          },
+          {
+            "insert": "Bugs du projet final"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "bullet"
+            }
+          }
+        ]
+        },
+        "homework": [],
+        "events": [
+        1096
+        ],
+        "resources": []
+    },
+    {
+        "id": 14,
+        "title": "L'expérience du petit Albert",
+        "content": {
+        "ops": [
+          {
+            "insert": "Revoyez l'article de fond (Canvas)"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Notez les questions éthiques à discuter"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Établissez le lien avec le conditionnement classique (chapitre 6)"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "unchecked"
+            }
+          },
+          {
+            "insert": "Publiez votre réflexion dans le dossier partagé Google Drive"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "unchecked"
+            }
+          }
+        ]
+        },
+        "homework": [
+        7822
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 15,
+        "title": "Apprentissage et mémoire",
+        "content": {
+        "ops": [
+          {
+            "insert": "Couvre les chapitres 1 à 6.",
+            "attributes": {
+              "bold": true
+            }
+          },
+          {
+            "insert": " Une page de notes manuscrites est autorisée.\n"
+          }
+        ]
+        },
+        "homework": [
+        7838
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 16,
+        "title": "Analyse de Phineas Gage",
+        "content": {
+        "ops": [
+          {
+            "insert": "Lisez la description du cas (manuel, chapitre 2)"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Regardez une vidéo de 5 minutes sur les lésions du cortex préfrontal"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Résumez les changements de comportement (100 mots)"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "unchecked"
+            }
+          },
+          {
+            "insert": "Liez les conclusions à la neuropsychologie moderne"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "unchecked"
+            }
+          }
+        ]
+        },
+        "homework": [
+        7855
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 17,
+        "title": "Recherche sur le cerveau divisé",
+        "content": {
+        "ops": [
+          {
+            "insert": "Récupérez la section de chaque partenaire avant de soumettre :\n"
+          },
+          {
+            "insert": "Jenna"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Andrew"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "unchecked"
+            }
+          },
+          {
+            "insert": "Sara"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          }
+        ]
+        },
+        "homework": [
+        7863
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 18,
+        "title": "Théories de la personnalité",
+        "content": {
+        "ops": [
+          {
+            "insert": "Couvre les chapitres 7 à 12.",
+            "attributes": {
+              "bold": true
+            }
+          },
+          {
+            "insert": "\n"
+          }
+        ]
+        },
+        "homework": [
+        7865
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 19,
+        "title": "Script pour organiser les fichiers",
+        "content": {
+        "ops": [
+          {
+            "insert": "À remettre avant minuit.",
+            "attributes": {
+              "bold": true
+            }
+          },
+          {
+            "insert": " Soumettez le fichier .py et un fichier README sur Canvas.\n"
+          }
+        ]
+        },
+        "homework": [
+        7831
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 20,
+        "title": "Extracteur de données Web",
+        "content": {
+        "ops": [
+          {
+            "insert": "Récupérer la page"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Analyser le tableau"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Enregistrer les résultats au format CSV"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          }
+        ]
+        },
+        "homework": [
+        7845
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 21,
+        "title": "Automatisation des e-mails",
+        "content": {
+        "ops": [
+          {
+            "insert": "À remettre avant minuit.",
+            "attributes": {
+              "bold": true
+            }
+          },
+          {
+            "insert": " Testez avec une boîte mail jetable, pas votre adresse e-mail scolaire.\n"
+          }
+        ]
+        },
+        "homework": [
+        7864
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 22,
+        "title": "Voix et ton",
+        "content": {
+        "ops": [
+          {
+            "insert": "Racontez un moment à travers deux voix : celle d'un enfant et celle d'un adulte. 500 mots.\n"
+          }
+        ]
+        },
+        "homework": [
+        7824
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 23,
+        "title": "Cadre et atmosphère",
+        "content": {
+        "ops": [
+          {
+            "insert": "Commencez par décrire le lieu, pas un personnage. Faites appel à au moins trois sens.\n"
+          }
+        ]
+        },
+        "homework": [
+        7830
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 24,
+        "title": "Arc narratif",
+        "content": {
+        "ops": [
+          {
+            "insert": "Plan avant la rédaction :\n"
+          },
+          {
+            "insert": "Situation initiale"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "ordered"
+            }
+          },
+          {
+            "insert": "Complications"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "ordered"
+            }
+          },
+          {
+            "insert": "Climax"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "ordered"
+            }
+          },
+          {
+            "insert": "Résolution"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "ordered"
+            }
+          }
+        ]
+        },
+        "homework": [
+        7839
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 25,
+        "title": "Montrez, ne racontez pas",
+        "content": {
+        "ops": [
+          {
+            "insert": "Ne dites pas « elle était nerveuse ». Montrez-le : elle tripote sa manche et regarde l'heure.\n"
+          }
+        ]
+        },
+        "homework": [
+        7844
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 26,
+        "title": "Notes de révision",
+        "content": {
+        "ops": [
+          {
+            "insert": "Lisez-le à voix haute"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Supprimez les mots de remplissage"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          },
+          {
+            "insert": "Resserrez la première phrase"
+          },
+          {
+            "insert": "\n",
+            "attributes": {
+              "list": "checked"
+            }
+          }
+        ]
+        },
+        "homework": [
+        7851
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 27,
+        "title": "Commentaires de l'atelier",
+        "content": {
+        "ops": [
+          {
+            "insert": "Répondez à une remarque de chaque relecteur avant de réviser.\n"
+          }
+        ]
+        },
+        "homework": [
+        7858
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 28,
+        "title": "Réflexion sur le portfolio",
+        "content": {
+        "ops": [
+          {
+            "insert": "Ajoutez une réflexion d'une page sur l'évolution de votre écriture.\n"
+          }
+        ]
+        },
+        "homework": [
+        7866
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 29,
+        "title": "",
+        "content": {
+        "ops": [
+          {
+            "insert": "Déposez votre dissertation dans le dossier partagé Google Drive avant le cours.\n"
+          }
+        ]
+        },
+        "homework": [
+        7817
+        ],
+        "events": [],
+        "resources": []
+    },
+    {
+        "id": 30,
+        "title": "",
+        "content": {
+        "ops": [
+          {
+            "insert": "Papier ligné\n"
+          }
+        ]
+        },
+        "homework": [],
+        "events": [],
+        "resources": [
+        934
+        ]
+    }
+  ]
+}
