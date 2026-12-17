@@ -167,3 +167,23 @@ class TestCaseNeededGradeService(TestCase):
         self.assertEqual(ACHIEVABLE, short_weights['state'])
         self.assertAlmostEqual(90, short_weights['needed_grade'], places=2,
                                msg='weights totaling 80 divide like the class grade: (85 × 80 − 40 × 80) / 40')
+
+    def test_needed_score_assumes_other_remaining_work_comes_in_at_the_current_pace(self):
+        # WHEN
+        result = neededgradeservice.calculate_needed_assignment_score(
+            60, 110, 100, 70, other_remaining_points_possible=100)
+
+        # THEN
+        self.assertEqual(UNACHIEVABLE, result['state'])
+        self.assertAlmostEqual(102.45, result['needed_grade'], places=2,
+                               msg='(0.70 × 310 − 60 − (60 / 110) × 100) / 100 ≈ 102.45%')
+
+    def test_needed_score_with_nothing_graded_equals_the_desired_grade(self):
+        # WHEN
+        result = neededgradeservice.calculate_needed_assignment_score(
+            0, 0, 100, 70, other_remaining_points_possible=200)
+
+        # THEN
+        self.assertEqual(ACHIEVABLE, result['state'])
+        self.assertAlmostEqual(70, result['needed_grade'], places=2,
+                               msg='with no pace, other remaining work is left out and the need is the desired grade')

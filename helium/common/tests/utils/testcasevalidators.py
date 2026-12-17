@@ -33,6 +33,13 @@ class TestCaseValidateFraction(TestCase):
     def test_ungraded_sentinel_passes(self):
         self.assertEqual(validate_fraction('-1/100'), '-1/100')
 
+    def test_negative_score_rejected(self):
+        with self.assertRaises(ValidationError):
+            validate_fraction('-5/100')
+
+    def test_ungraded_marker_with_other_points_passes(self):
+        self.assertEqual(validate_fraction('-1/50'), '-1/50')
+
     def test_zero_earned_passes(self):
         self.assertEqual(validate_fraction('0/100'), '0/100')
 

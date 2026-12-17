@@ -664,6 +664,28 @@ class TestCaseGradingService(TestCase):
         ungraded = [item for item in homework_series if not item.graded]
         self.assertEqual(len(ungraded), 0)
 
+    def test_category_homework_series_plots_each_category_running_grade(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group, course, category1 = coursehelper.given_course_with_category_exists(user)
+        category2 = categoryhelper.given_category_exists(course, title='Test Category 2')
+        for day, category, grade in ((8, category1, '25/100'), (9, category2, '90/100'), (10, category1, '60/80')):
+            homeworkhelper.given_homework_exists(course, category=category, completed=True, current_grade=grade,
+                                                 start=datetime.datetime(2017, 4, day, 20, 0,
+                                                                         tzinfo=datetime.timezone.utc),
+                                                 end=datetime.datetime(2017, 4, day, 20, 30,
+                                                                       tzinfo=datetime.timezone.utc))
+
+        # WHEN
+        grade_data = gradingservice.get_grade_data(user.pk)
+        categories = {category['id']: category for category in grade_data['course_groups'][0]['courses'][0][
+            'categories']}
+
+        # THEN
+        self.assertEqual([item.cumulative_grade for item in categories[category1.pk]['homework_series']],
+                         [25, 47.2222])
+        self.assertEqual([item.cumulative_grade for item in categories[category2.pk]['homework_series']], [90])
+
     def test_weighted_course_homework_series_1(self):
         # GIVEN
         user = userhelper.given_a_user_exists()

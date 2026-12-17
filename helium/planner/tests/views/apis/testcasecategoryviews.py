@@ -6,6 +6,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
+from helium.common import errorcodes
 from helium.common.tests.helpers import commonhelper
 from helium.planner.models import Category
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, categoryhelper, homeworkhelper
@@ -470,3 +471,84 @@ class TestCaseCategoryViews(APITestCase):
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 0)
+
+    def test_rename_uncategorized_is_refused(self):
+        # GIVEN
+        course_group, course, uncategorized = self._given_uncategorized()
+
+        # WHEN
+        response = self._put_uncategorized(course_group, course, uncategorized, title='Misc')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['title'][0]['code'], errorcodes.UNCATEGORIZED_NOT_RENAMABLE)
+        uncategorized.refresh_from_db()
+        self.assertEqual(uncategorized.title, 'Uncategorized')
+
+    def test_setting_weight_on_zero_weight_uncategorized_is_refused(self):
+        # GIVEN
+        course_group, course, uncategorized = self._given_uncategorized(weight=0)
+
+        # WHEN
+        response = self._put_uncategorized(course_group, course, uncategorized, weight='20.00')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['weight'][0]['code'], errorcodes.UNCATEGORIZED_WEIGHT_LOCKED)
+        uncategorized.refresh_from_db()
+        self.assertEqual(float(uncategorized.weight), 0)
+
+    def test_legacy_uncategorized_weight_may_stay_or_go_to_zero_but_not_change(self):
+        # GIVEN
+        course_group, course, uncategorized = self._given_uncategorized(weight=30)
+
+        # WHEN
+        keep_response = self._put_uncategorized(course_group, course, uncategorized, weight='30.00')
+        change_response = self._put_uncategorized(course_group, course, uncategorized, weight='40.00')
+        uncategorized.refresh_from_db()
+        weight_after_change = float(uncategorized.weight)
+        zero_response = self._put_uncategorized(course_group, course, uncategorized, weight='0.00')
+
+        # THEN
+        self.assertEqual(keep_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(change_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(change_response.data['weight'][0]['code'], errorcodes.UNCATEGORIZED_WEIGHT_LOCKED)
+        self.assertEqual(weight_after_change, 30)
+        self.assertEqual(zero_response.status_code, status.HTTP_200_OK)
+        uncategorized.refresh_from_db()
+        self.assertEqual(float(uncategorized.weight), 0)
+
+    def test_update_uncategorized_color_succeeds(self):
+        # GIVEN
+        course_group, course, uncategorized = self._given_uncategorized(weight=0)
+
+        # WHEN
+        response = self._put_uncategorized(course_group, course, uncategorized, color='#7bd148')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        uncategorized.refresh_from_db()
+        self.assertEqual(uncategorized.color, '#7bd148')
+        self.assertEqual(uncategorized.title, 'Uncategorized')
+
+    def _given_uncategorized(self, weight=None):
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        uncategorized = Category.objects.get_uncategorized(course.pk)
+        if weight is not None:
+            Category.objects.filter(pk=uncategorized.pk).update(weight=weight)
+            uncategorized.refresh_from_db()
+        return course_group, course, uncategorized
+
+    def _put_uncategorized(self, course_group, course, uncategorized, title='Uncategorized', weight=None, color=None):
+        data = {
+            'title': title,
+            'weight': str(uncategorized.weight if weight is None else weight),
+            'color': color or uncategorized.color,
+        }
+        return self.client.put(
+            reverse('planner_coursegroups_courses_categories_detail',
+                    kwargs={'course_group': course_group.pk, 'course': course.pk, 'pk': uncategorized.pk}),
+            json.dumps(data),
+            content_type='application/json')

@@ -8,6 +8,7 @@ from rest_framework.test import APITestCase
 from helium.auth.tests.helpers import userhelper
 from helium.common import enums
 from helium.common.tests.helpers import commonhelper
+from helium.planner.services import neededgradeservice
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, categoryhelper, homeworkhelper
 
 
@@ -236,6 +237,29 @@ class TestCaseGradeResourceViews(APITestCase):
         self.assertIsNone(response.data['category'])
         self.assertAlmostEqual(87, response.data['needed_grade'], places=4, msg='(0.7 × 210 − 60) / 100 = 87%')
         self.assertAlmostEqual(87, response.data['assignment']['needed_points'], places=4)
+
+    def test_needed_grade_points_based_counts_other_occurrences_of_a_repeating_target_as_remaining(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        category = categoryhelper.given_category_exists(course, weight=0)
+        homeworkhelper.given_homework_exists(course, category=category, completed=True, current_grade='30/50')
+        homeworkhelper.given_homework_exists(course, category=category, completed=True, current_grade='30/60')
+        quiz = homeworkhelper.given_homework_exists(course, title='Weekly quiz', category=category,
+                                                    current_grade='-1/100',
+                                                    recurrence_rule='FREQ=WEEKLY;BYDAY=MO;COUNT=3')
+        expected = neededgradeservice.calculate_needed_assignment_score(
+            60, 110, 100, 70, other_remaining_points_possible=200)
+
+        # WHEN
+        response = self.client.get(reverse('planner_resource_grades_needed'),
+                                   {'course': course.pk, 'target': quiz.pk, 'desired_grade': 70})
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(expected['state'], response.data['state'])
+        self.assertAlmostEqual(expected['needed_grade'], response.data['needed_grade'], places=2,
+                               msg='the 2 other occurrences count as 200 points of remaining work')
 
     def test_needed_grade_divides_by_weights_that_dont_total_100(self):
         # GIVEN
