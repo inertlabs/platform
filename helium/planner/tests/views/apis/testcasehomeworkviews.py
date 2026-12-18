@@ -5,12 +5,13 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from dateutil import parser
+from django.db import OperationalError
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
-from helium.common import enums, limits
+from helium.common import enums, errorcodes, limits
 from helium.common.tests.helpers import commonhelper
 from helium.common.utils import datetimeutils
 from helium.planner.models import Homework, Reminder
@@ -1803,6 +1804,30 @@ class TestCaseHomeworkOccurrenceViews(APITestCase):
         self.assertEqual(response.data['occurrence_start']['message'],
                          'This assignment was changed on another device.')
         self.assertEqual(Homework.objects.count(), 1)
+
+    @mock.patch('helium.planner.services.recurrenceservice._exclude')
+    def test_completing_an_occurrence_that_deadlocks_returns_409_and_saves_nothing(self, mock_exclude):
+        # GIVEN
+        tz = ZoneInfo('Europe/Amsterdam')
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
+        course_group, course, category = _given_course(user)
+        series = _given_weekly_series(course, category)
+        mock_exclude.side_effect = OperationalError(1213, 'Deadlock found when trying to get lock')
+
+        # WHEN
+        response = self.client.patch(
+            reverse('planner_coursegroups_courses_homework_detail',
+                    kwargs={'course_group': course_group.pk, 'course': course.pk, 'pk': series.pk}) +
+            f'?{occurrencehelper.occurrence_query(datetime.datetime(2030, 5, 13, 9, 0, tzinfo=tz))}',
+            json.dumps({'completed': True}), content_type='application/json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(response.data, {'detail': 'Please wait a moment and try again.',
+                                         'code': errorcodes.WRITE_CONFLICT})
+        self.assertEqual(Homework.objects.count(), 1)
+        series.refresh_from_db()
+        self.assertIsNone(series.exception_dates)
 
 
 def _given_course(user, end_date=datetime.date(2030, 6, 3)):

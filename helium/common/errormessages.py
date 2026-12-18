@@ -11,7 +11,7 @@ EXCEPTION_DATES_OUTSIDE_CLASS_MESSAGE = gettext_lazy("Cancellations must fall wi
 EXCEPTION_DATES_OUTSIDE_GROUP_MESSAGE = gettext_lazy("Holidays & Breaks must fall within the term's dates.")
 EXCEPTION_DATES_OUTSIDE_SCHEDULE_MESSAGE = gettext_lazy("Cancellations must fall within the schedule's dates.")
 
-REGISTRATION_RETRY_MESSAGE = gettext_lazy('Please wait a moment and try again.')
+WAIT_AND_TRY_AGAIN_MESSAGE = gettext_lazy('Please wait a moment and try again.')
 
 RESET_LINK_INVALID_MESSAGE = gettext_lazy('This reset link is invalid or has expired. Please request a new one.')
 

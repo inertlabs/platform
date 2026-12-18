@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core import mail
 from django.db import OperationalError
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
 from helium.auth.tests.helpers import userhelper
@@ -129,7 +129,8 @@ class TestCasePlannerTasks(TestCase):
 
     @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
     @mock.patch('helium.planner.tasks.gradingservice.recalculate_course_grade')
-    def test_recalculate_course_grade_retries_on_deadlock(self, mock_recalculate, mock_safe_apply_async):
+    def test_recalculate_course_grade_reraises_deadlock_inside_a_transaction(self, mock_recalculate,
+                                                                             mock_safe_apply_async):
         # GIVEN
         user = userhelper.given_a_user_exists()
         course_group = coursegrouphelper.given_course_group_exists(user)
@@ -138,10 +139,11 @@ class TestCasePlannerTasks(TestCase):
             1213, 'Deadlock found when trying to get lock; try restarting transaction')
 
         # WHEN
-        recalculate_course_grade(course.pk)
+        with self.assertRaises(OperationalError):
+            recalculate_course_grade(course.pk)
 
         # THEN
-        mock_safe_apply_async.assert_called_once()
+        mock_safe_apply_async.assert_not_called()
 
     @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
     @mock.patch('helium.planner.tasks.gradingservice.recalculate_course_grade')
@@ -156,24 +158,6 @@ class TestCasePlannerTasks(TestCase):
         # WHEN
         with self.assertRaises(OperationalError):
             recalculate_course_grade(course.pk)
-
-        # THEN
-        mock_safe_apply_async.assert_not_called()
-
-    @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
-    @mock.patch('helium.planner.tasks.gradingservice.recalculate_course_grade')
-    def test_recalculate_course_grade_raises_deadlock_after_exhausting_retries(self, mock_recalculate,
-                                                                               mock_safe_apply_async):
-        # GIVEN
-        user = userhelper.given_a_user_exists()
-        course_group = coursegrouphelper.given_course_group_exists(user)
-        course = coursehelper.given_course_exists(course_group)
-        mock_recalculate.side_effect = OperationalError(
-            1213, 'Deadlock found when trying to get lock; try restarting transaction')
-
-        # WHEN
-        with self.assertRaises(OperationalError):
-            recalculate_course_grade(course.pk, retries=settings.DB_INTEGRITY_RETRIES)
 
         # THEN
         mock_safe_apply_async.assert_not_called()
@@ -630,3 +614,39 @@ class TestCasePlannerTasks(TestCase):
         reminder.refresh_from_db()
         self.assertTrue(reminder.sent)
         mock_send_dismiss.apply_async.assert_not_called()
+
+
+class TestCasePlannerTasksInAWorker(TransactionTestCase):
+    @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
+    @mock.patch('helium.planner.tasks.gradingservice.recalculate_course_grade')
+    def test_recalculate_course_grade_retries_on_deadlock(self, mock_recalculate, mock_safe_apply_async):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        mock_recalculate.side_effect = OperationalError(
+            1213, 'Deadlock found when trying to get lock; try restarting transaction')
+
+        # WHEN
+        recalculate_course_grade(course.pk)
+
+        # THEN
+        mock_safe_apply_async.assert_called_once()
+
+    @mock.patch('helium.planner.tasks.taskutils.safe_apply_async')
+    @mock.patch('helium.planner.tasks.gradingservice.recalculate_course_grade')
+    def test_recalculate_course_grade_raises_deadlock_after_exhausting_retries(self, mock_recalculate,
+                                                                               mock_safe_apply_async):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        mock_recalculate.side_effect = OperationalError(
+            1213, 'Deadlock found when trying to get lock; try restarting transaction')
+
+        # WHEN
+        with self.assertRaises(OperationalError):
+            recalculate_course_grade(course.pk, retries=settings.DB_INTEGRITY_RETRIES)
+
+        # THEN
+        mock_safe_apply_async.assert_not_called()

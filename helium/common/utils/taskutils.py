@@ -3,7 +3,7 @@ from typing import Optional
 
 from celery import Task
 from django.conf import settings
-from django.db import OperationalError as DatabaseOperationalError
+from django.db import OperationalError as DatabaseOperationalError, transaction
 from kombu.exceptions import OperationalError
 
 from helium.common.utils import metricutils
@@ -35,15 +35,25 @@ class MetricsTask(Task):
                                  metrics=metrics)
 
 
+def is_db_contention(ex):
+    """
+    Whether `ex` is a database deadlock or lock wait timeout.
+    """
+    return (isinstance(ex, DatabaseOperationalError)
+            and bool(ex.args) and ex.args[0] in settings.DB_RETRYABLE_ERROR_CODES)
+
+
 def retry_on_db_error(ex, metrics, task, args, retries, kwargs=None):
     """
     Reschedule `task` after a transient DB error, or re-raise once retries are exhausted or the
     error isn't retryable. Contending tasks can deadlock or raise an IntegrityError when they touch
     the same rows in different orders; both clear on a delayed retry.
+
+    A task run inside a transaction (synchronously, from a request or signal) always re-raises, so the
+    caller's write fails as a whole.
     """
-    non_retryable = (isinstance(ex, DatabaseOperationalError)
-                     and (not ex.args or ex.args[0] not in settings.DB_RETRYABLE_ERROR_CODES))
-    if non_retryable or retries >= settings.DB_INTEGRITY_RETRIES:
+    non_retryable = isinstance(ex, DatabaseOperationalError) and not is_db_contention(ex)
+    if non_retryable or retries >= settings.DB_INTEGRITY_RETRIES or transaction.get_connection().in_atomic_block:
         raise ex
 
     logger.warning(f"Retryable database error occurred, delaying before retrying `{task.name}` task")

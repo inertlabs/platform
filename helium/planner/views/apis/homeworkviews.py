@@ -2,6 +2,7 @@ import logging
 
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema, OpenApiExample
+from django.db import transaction
 from rest_framework import filters, status
 from rest_framework.mixins import RetrieveModelMixin, DestroyModelMixin, CreateModelMixin, \
     UpdateModelMixin
@@ -14,7 +15,7 @@ from helium.common.search import HeliumSearchFilter
 from helium.common.views.base import IF_MATCH_PARAMETER, HeliumAPIView, PreconditionMixin
 from helium.planner import permissions
 from helium.planner.filters import HomeworkFilter
-from helium.planner.models import Homework
+from helium.planner.models import Course, Homework
 from helium.planner.permissions import IsCourseGroupOwner, IsCourseOwner
 from helium.planner.serializers.homeworkserializer import HomeworkSerializer, HomeworkExtendedSerializer
 from helium.planner.services.homeworkservice import clone_homework
@@ -200,6 +201,12 @@ class CourseGroupCourseHomeworkApiDetailView(RepeatingItemDetailMixin, Precondit
                     .prefetch_related('attachments', 'reminders', 'resources', 'notes_set'))
         else:
             return Homework.objects.none()
+
+    def get_object(self):
+        if transaction.get_connection().in_atomic_block:
+            Course.objects.for_user(self.request.user.pk).lock_grades(self.kwargs['course'])
+
+        return super().get_object()
 
     def get_serializer_class(self):
         if self.request and self.request.method == 'GET':

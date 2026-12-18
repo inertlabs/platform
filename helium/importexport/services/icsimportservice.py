@@ -147,7 +147,7 @@ def _import_as_assignments(request, calendar, course, time_zone):
 
     _create_with_description_notes(request, Homework, assignments, descriptions, 'homework')
     if assignments:
-        recalculate_category_grade.apply(args=(uncategorized.pk,))
+        recalculate_category_grade.apply(args=(uncategorized.pk,), throw=True)
 
     logger.info(f"Imported {len(assignments)} assignments from .ics into course {course.pk}.")
 

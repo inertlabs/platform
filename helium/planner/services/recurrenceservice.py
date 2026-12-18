@@ -7,14 +7,14 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext, ngettext
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 
 from helium.common import enums, errorcodes, limits
-from helium.common.errormessages import changed_on_another_device_message
+from helium.common.errormessages import changed_on_another_device_message, not_found_message
 from helium.common.utils import datetimeutils
 from helium.common.utils.validators import join_recurrence_rule, normalize_recurrence_rule_for_user, \
     parse_recurrence_rule, shift_recurrence_rule_for_user
-from helium.planner.models import Event, Homework
+from helium.planner.models import Course, Event, Homework
 from helium.planner.services import reminderservice
 
 logger = logging.getLogger(__name__)
@@ -124,17 +124,16 @@ def detach_occurrence(source, occurrence_start):
     and the series is deleted.
 
     :return: The new item.
+    :raises NotFound: if ``source`` no longer exists
     :raises ValidationError: if ``source`` does not repeat, or ``occurrence_start`` is not one of its occurrences
     """
-    if not source.recurrence_rule:
-        raise ValidationError(changed_on_another_device_message(type(source)), code=errorcodes.NOT_REPEATING)
-
-    start, end = find_occurrence(source, occurrence_start)
-    values = {field: getattr(source, field) for field in _OCCURRENCE_FIELDS[type(source)]}
-    if isinstance(source, Homework):
-        values.update(current_grade=enums.UNGRADED, completed=False)
-
     with transaction.atomic():
+        source = _lock_series(source)
+        start, end = find_occurrence(source, occurrence_start)
+        values = {field: getattr(source, field) for field in _OCCURRENCE_FIELDS[type(source)]}
+        if isinstance(source, Homework):
+            values.update(current_grade=enums.UNGRADED, completed=False)
+
         detached = type(source).objects.create(start=start, end=end, **values)
         if isinstance(source, Homework):
             detached.resources.set(source.resources.all())
@@ -191,14 +190,12 @@ def exclude_occurrence(source, occurrence_start):
     Delete one occurrence of a repeating Event or Homework. Deleting its last remaining occurrence deletes the series.
 
     :return: The series, or None when it was deleted.
+    :raises NotFound: if ``source`` no longer exists
     :raises ValidationError: if ``source`` does not repeat, or ``occurrence_start`` is not one of its occurrences
     """
-    if not source.recurrence_rule:
-        raise ValidationError(changed_on_another_device_message(type(source)), code=errorcodes.NOT_REPEATING)
-
-    find_occurrence(source, occurrence_start)
-
     with transaction.atomic():
+        source = _lock_series(source)
+        find_occurrence(source, occurrence_start)
         _exclude(source, occurrence_start)
         if next(source.occurrences(), None) is None:
             source.delete()
@@ -260,6 +257,18 @@ def get_extra_series_occurrences(user_id) -> dict:
     """
     time_zone = get_user_model().objects.select_related('settings').get(pk=user_id).settings.time_zone
     return count_extra_occurrences(homework_series_occurrences(user_id, ZoneInfo(time_zone)))
+
+
+def _lock_series(source):
+    if isinstance(source, Homework):
+        Course.objects.lock_grades(source.course_id)
+    series = type(source).objects.select_for_update().filter(pk=source.pk).first()
+    if series is None:
+        raise NotFound(not_found_message(type(source)))
+    if not series.recurrence_rule:
+        raise ValidationError(changed_on_another_device_message(type(series)), code=errorcodes.NOT_REPEATING)
+
+    return series
 
 
 def _exclude(source, occurrence_start):

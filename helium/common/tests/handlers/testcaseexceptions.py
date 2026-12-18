@@ -1,5 +1,6 @@
 from unittest import mock
 
+from django.db import OperationalError
 from django.http import Http404
 from django.test import TestCase
 from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated, NotFound, PermissionDenied, Throttled, \
@@ -8,6 +9,7 @@ from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 from rest_framework_simplejwt.exceptions import InvalidToken
 
+from helium.common import errorcodes
 from helium.common.handlers.exceptions import helium_exception_handler
 
 
@@ -190,3 +192,22 @@ class TestCaseExceptions(TestCase):
         # THEN
         self.assertEqual(response.data,
                          {'password': [{'message': 'The password is incorrect.', 'code': 'password_incorrect'}]})
+
+    def test_database_contention_is_a_retryable_409(self):
+        for error in (OperationalError(1213, 'Deadlock found when trying to get lock'),
+                      OperationalError(1205, 'Lock wait timeout exceeded')):
+            with self.subTest(code=error.args[0]):
+                # WHEN
+                response = helium_exception_handler(error, _context())
+
+                # THEN
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(response.data, {'detail': 'Please wait a moment and try again.',
+                                                 'code': errorcodes.WRITE_CONFLICT})
+
+    def test_other_database_errors_stay_unhandled(self):
+        # WHEN
+        response = helium_exception_handler(OperationalError(2006, 'MySQL server has gone away'), _context())
+
+        # THEN
+        self.assertIsNone(response)
