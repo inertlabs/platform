@@ -12,7 +12,7 @@
   "course_groups": [
     {
         "id": 207,
-        "title": "Semestre d'automne",
+        "title": "Semestre d’automne",
         "start_date": "2025-10-06",
         "end_date": "2025-12-06",
         "shown_on_calendar": true,
@@ -462,7 +462,7 @@
         "status": 0,
         "condition": 0,
         "website": "https://automatetheboringstuff.com",
-        "price": "$28.99",
+        "price": "28,99 $",
         "resource_group": 495,
         "courses": [
         513
@@ -474,7 +474,7 @@
         "status": 1,
         "condition": 0,
         "website": "https://www.amazon.com/Bird-Some-Instructions-Writing-Life/dp/0385480016",
-        "price": "$16.00",
+        "price": "16,00 $",
         "resource_group": 495,
         "courses": [
         512
@@ -496,11 +496,11 @@
     },
     {
         "id": 934,
-        "title": "Cahier 📓",
+        "title": "Carnet 📓",
         "status": 0,
         "condition": 0,
         "website": "",
-        "price": "$5.00",
+        "price": "5,00 $",
         "resource_group": 494,
         "courses": [
         512,
@@ -513,7 +513,7 @@
         "status": 0,
         "condition": 0,
         "website": "https://www.pearson.com/en-us/subject-catalog/p/psychology/P200000009860",
-        "price": "$45.00",
+        "price": "45,00 $",
         "resource_group": 495,
         "courses": [
         514
@@ -523,7 +523,7 @@
   "events": [
     {
         "id": 1091,
-        "title": "Atelier d'écriture",
+        "title": "Atelier d’écriture",
         "all_day": false,
         "show_end_time": true,
         "start": "2025-10-07T20:00:00Z",
@@ -551,7 +551,7 @@
     },
     {
         "id": 1092,
-        "title": "Atelier d'écriture",
+        "title": "Atelier d’écriture",
         "all_day": false,
         "show_end_time": true,
         "start": "2025-10-21T20:00:00Z",
@@ -565,7 +565,7 @@
     },
     {
         "id": 1090,
-        "title": "Séance d'étude (examen de mi-parcours, programmation)",
+        "title": "Séance d’étude (examen de mi-parcours, programmation)",
         "all_day": false,
         "show_end_time": true,
         "start": "2025-10-28T18:00:00Z",
@@ -596,7 +596,7 @@
     },
     {
         "id": 1089,
-        "title": "Atelier d'écriture",
+        "title": "Atelier d’écriture",
         "all_day": false,
         "show_end_time": true,
         "start": "2025-11-04T20:00:00Z",
@@ -610,7 +610,7 @@
     },
     {
         "id": 1095,
-        "title": "Atelier d'écriture pour le portfolio final",
+        "title": "Atelier d’écriture pour le portfolio final",
         "all_day": false,
         "show_end_time": true,
         "start": "2025-11-18T20:00:00Z",
@@ -624,7 +624,7 @@
     },
     {
         "id": 1093,
-        "title": "Séance d'étude (examen final, psychologie)",
+        "title": "Séance d’étude (examen final, psychologie)",
         "all_day": false,
         "show_end_time": true,
         "start": "2025-11-29T18:00:00Z",
@@ -638,7 +638,7 @@
     },
     {
         "id": 1096,
-        "title": "Séance d'étude (examen final, programmation)",
+        "title": "Séance d’étude (examen final, programmation)",
         "all_day": false,
         "show_end_time": true,
         "start": "2025-12-03T18:00:00Z",
@@ -1749,7 +1749,7 @@
   "reminders": [
     {
         "id": 1318,
-        "message": "90 minutes pour terminer l'examen",
+        "message": "90 minutes pour terminer l’examen",
         "start_of_range": "2025-12-01T18:30:00Z",
         "offset": 30,
         "offset_type": 0,
@@ -1762,7 +1762,7 @@
     },
     {
         "id": 1319,
-        "message": "90 minutes pour terminer l'examen",
+        "message": "90 minutes pour terminer l’examen",
         "start_of_range": "2025-10-29T18:30:00Z",
         "offset": 30,
         "offset_type": 0,
@@ -1814,7 +1814,7 @@
     },
     {
         "id": 1323,
-        "message": "90 minutes pour terminer l'examen",
+        "message": "90 minutes pour terminer l’examen",
         "start_of_range": "2025-12-05T16:30:00Z",
         "offset": 30,
         "offset_type": 0,
@@ -1858,11 +1858,11 @@
   "notes": [
     {
         "id": 1,
-        "title": "Modèle de séance d'étude",
+        "title": "Modèle de séance d’étude",
         "content": {
         "ops": [
           {
-            "insert": "Modèle de séance d'étude"
+            "insert": "Modèle de séance d’étude"
           },
           {
             "insert": "\n",
@@ -2301,7 +2301,7 @@
         "content": {
         "ops": [
           {
-            "insert": "Apportez un bref résumé de votre personnage principal : ce qu'il veut et ce qui l'en empêche.\n"
+            "insert": "Apportez un bref résumé de votre personnage principal : ce qu’il veut et ce qui l’en empêche.\n"
           }
         ]
         },
@@ -2348,7 +2348,7 @@
             }
           },
           {
-            "insert": " Groupe d'étude :\n"
+            "insert": " Groupe d’étude :\n"
           },
           {
             "insert": "Jenna"
@@ -2430,11 +2430,11 @@
     },
     {
         "id": 14,
-        "title": "L'expérience du petit Albert",
+        "title": "L’expérience du petit Albert",
         "content": {
         "ops": [
           {
-            "insert": "Revoyez l'article de fond (Canvas)"
+            "insert": "Revoyez l’article de fond (Canvas)"
           },
           {
             "insert": "\n",
@@ -2703,7 +2703,7 @@
         "content": {
         "ops": [
           {
-            "insert": "Racontez un moment à travers deux voix : celle d'un enfant et celle d'un adulte. 500 mots.\n"
+            "insert": "Racontez un moment à travers deux voix : celle d’un enfant et celle d’un adulte. 500 mots.\n"
           }
         ]
         },
@@ -2787,7 +2787,7 @@
         "content": {
         "ops": [
           {
-            "insert": "Ne dites pas « elle était nerveuse ». Montrez-le : elle tripote sa manche et regarde l'heure.\n"
+            "insert": "Ne dites pas « elle était nerveuse ». Montrez-le : elle tripote sa manche et regarde l’heure.\n"
           }
         ]
         },
@@ -2839,7 +2839,7 @@
     },
     {
         "id": 27,
-        "title": "Commentaires de l'atelier",
+        "title": "Commentaires de l’atelier",
         "content": {
         "ops": [
           {
@@ -2859,7 +2859,7 @@
         "content": {
         "ops": [
           {
-            "insert": "Ajoutez une réflexion d'une page sur l'évolution de votre écriture.\n"
+            "insert": "Ajoutez une réflexion d’une page sur l’évolution de votre écriture.\n"
           }
         ]
         },

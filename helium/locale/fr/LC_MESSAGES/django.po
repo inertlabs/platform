@@ -26,7 +26,7 @@ msgstr "Vérifiez vos identifiants et réessayez."
 
 #: auth/serializers/tokenserializer.py
 msgid "Your account isn't active yet. Check your inbox for the verification email we sent when you registered."
-msgstr "Votre compte n'est pas encore actif. Veuillez consulter votre boîte de réception pour l'e-mail de vérification que nous vous avons envoyé lors de votre inscription."
+msgstr "Votre compte n’est pas encore actif. Veuillez consulter votre boîte de réception pour l’e-mail de vérification que nous vous avons envoyé lors de votre inscription."
 
 #: auth/serializers/tokenserializer.py
 msgid "Access denied. Please sign in again."
@@ -50,7 +50,7 @@ msgstr "Entrez la moyenne pour vos crédits antérieurs."
 
 #: auth/services/authservice.py
 msgid "That sign-in method couldn't be removed right now. Try again in a moment."
-msgstr "Cette méthode de connexion n'a pas pu être supprimée pour le moment. Réessayez dans un instant."
+msgstr "Cette méthode de connexion n’a pas pu être supprimée pour le moment. Réessayez dans un instant."
 
 # `email` is an API field name; keep it in English.
 #: auth/services/authservice.py
@@ -63,7 +63,7 @@ msgstr "`uid`, `token` et `password` sont requis."
 
 #: auth/services/authservice.py
 msgid "Password reset is not available for this account."
-msgstr "La réinitialisation du mot de passe n'est pas disponible pour ce compte."
+msgstr "La réinitialisation du mot de passe n’est pas disponible pour ce compte."
 
 #: auth/services/authservice.py
 msgid "`email` and `code` must be given as query parameters."
@@ -84,28 +84,28 @@ msgstr "`provider` est requis."
 
 #: auth/services/authservice.py
 msgid "This sign-in method isn't available."
-msgstr "Cette méthode de connexion n'est pas disponible."
+msgstr "Cette méthode de connexion n’est pas disponible."
 
 # `provider` is an API field name; keep it in English.
 #: auth/services/authservice.py
 #, python-format
 msgid "`provider` must be one of: %(providers)s."
-msgstr "`provider` doit être l'un des suivants : %(providers)s."
+msgstr "`provider` doit être l’un des suivants : %(providers)s."
 
 #: auth/services/authservice.py
 #, python-format
 msgid "%(provider)s didn't share this account's email address."
-msgstr "%(provider)s n'a pas partagé l'adresse e-mail de ce compte."
+msgstr "%(provider)s n’a pas partagé l’adresse e-mail de ce compte."
 
 #: auth/services/authservice.py
 #, python-format
 msgid "%(provider)s hasn't verified this account's email address."
-msgstr "%(provider)s n'a pas vérifié l'adresse e-mail de ce compte."
+msgstr "%(provider)s n’a pas vérifié l’adresse e-mail de ce compte."
 
 #: auth/services/authservice.py
 #, python-format
 msgid "Sign in with %(provider)s failed because of an account conflict. Contact support for help."
-msgstr "La connexion avec %(provider)s a échoué en raison d'un conflit de comptes. Veuillez contacter l'assistance pour obtenir de l'aide."
+msgstr "La connexion avec %(provider)s a échoué en raison d’un conflit de comptes. Veuillez contacter l’assistance pour obtenir de l’aide."
 
 #: auth/services/authservice.py
 msgid "That email is already registered with a different sign-in method. Sign in that way instead."
@@ -113,15 +113,15 @@ msgstr "Cette adresse e-mail est déjà enregistrée avec une autre méthode de 
 
 #: auth/services/authservice.py
 msgid "The sign-in token isn't valid."
-msgstr "Le jeton de connexion n'est pas valide."
+msgstr "Le jeton de connexion n’est pas valide."
 
 #: auth/services/authservice.py
 msgid "That sign-in is not linked to this account."
-msgstr "Cette connexion n'est pas liée à ce compte."
+msgstr "Cette connexion n’est pas liée à ce compte."
 
 #: auth/services/authservice.py
 msgid "This is the only way to sign in to this account, so it can't be removed."
-msgstr "C'est le seul moyen de se connecter à ce compte, il ne peut donc pas être supprimé."
+msgstr "C’est le seul moyen de se connecter à ce compte, il ne peut donc pas être supprimé."
 
 #: auth/services/oauthservice.py
 msgid "You switched Helium accounts since this page loaded. Reload it to see which account you're connecting."
@@ -162,14 +162,14 @@ msgstr "Ceci est votre dernier avertissement."
 #: auth/templates/email/dormant_warning.txt
 #, python-format
 msgid "Your Helium account will be permanently deleted tomorrow due to %(years)s+ years of inactivity."
-msgstr "Votre compte Helium sera définitivement supprimé demain en raison de %(years)s+ années d'inactivité."
+msgstr "Votre compte Helium sera définitivement supprimé demain en raison de %(years)s+ années d’inactivité."
 
 #: auth/templates/email/dormant_warning.html
 #, python-format
 msgid "Your Helium account is scheduled for deletion in <strong>%(days)s day</strong> due to %(years)s+ years of inactivity."
 msgid_plural "Your Helium account is scheduled for deletion in <strong>%(days)s days</strong> due to %(years)s+ years of inactivity."
-msgstr[0] "Votre compte Helium sera supprimé dans <strong>%(days)s jour</strong> en raison de %(years)s+ années d'inactivité."
-msgstr[1] "Votre compte Helium sera supprimé dans <strong>%(days)s jours</strong> en raison de %(years)s+ années d'inactivité."
+msgstr[0] "Votre compte Helium sera supprimé dans <strong>%(days)s jour</strong> en raison de %(years)s+ années d’inactivité."
+msgstr[1] "Votre compte Helium sera supprimé dans <strong>%(days)s jours</strong> en raison de %(years)s+ années d’inactivité."
 
 #: auth/templates/email/dormant_warning.html
 #: auth/templates/email/dormant_warning.txt
@@ -179,39 +179,39 @@ msgstr "Lorsque votre compte est supprimé, toutes les données stockées dans H
 #: auth/templates/email/dormant_warning.html
 #, python-format
 msgid "<strong>To keep your free account,</strong> simply <a href=\"%(login_url)s\" target=\"_blank\">log in</a>. That's all it takes."
-msgstr "<strong>Pour conserver votre compte gratuit,</strong> il vous suffit <a href=\"%(login_url)s\" target=\"_blank\">de vous connecter</a>. C'est tout."
+msgstr "<strong>Pour conserver votre compte gratuit,</strong> il vous suffit <a href=\"%(login_url)s\" target=\"_blank\">de vous connecter</a>. C’est tout."
 
 #: auth/templates/email/dormant_warning.html
 #, python-format
 msgid "If you'd like to delete your account, but also want a copy of your data, see our guide on <a href=\"%(export_url)s\" target=\"_blank\">exporting your data</a>, and our guide on <a href=\"%(delete_account_url)s\" target=\"_blank\">deleting your account manually</a>."
-msgstr "Si vous souhaitez supprimer votre compte, mais aussi conserver une copie de vos données, consultez notre guide sur <a href=\"%(export_url)s\" target=\"_blank\">l'exportation de vos données</a> et notre guide sur <a href=\"%(delete_account_url)s\" target=\"_blank\">la suppression manuelle de votre compte</a>."
+msgstr "Si vous souhaitez supprimer votre compte, mais aussi conserver une copie de vos données, consultez notre guide sur <a href=\"%(export_url)s\" target=\"_blank\">l’exportation de vos données</a> et notre guide sur <a href=\"%(delete_account_url)s\" target=\"_blank\">la suppression manuelle de votre compte</a>."
 
 #: auth/templates/email/dormant_warning.html
 #, python-format
 msgid "Questions? <a href=\"%(support_url)s\" target=\"_blank\">Contact support</a>."
-msgstr "Des questions ? <a href=\"%(support_url)s\" target=\"_blank\">Contactez l'assistance</a>."
+msgstr "Des questions ? <a href=\"%(support_url)s\" target=\"_blank\">Contactez l’assistance</a>."
 
 #: auth/templates/email/dormant_warning.txt
 #, python-format
 msgid "Your Helium account is scheduled for deletion in %(days)s day due to %(years)s+ years of inactivity."
 msgid_plural "Your Helium account is scheduled for deletion in %(days)s days due to %(years)s+ years of inactivity."
-msgstr[0] "Votre compte Helium sera supprimé dans %(days)s jour en raison de %(years)s+ années d'inactivité."
-msgstr[1] "Votre compte Helium sera supprimé dans %(days)s jours en raison de %(years)s+ années d'inactivité."
+msgstr[0] "Votre compte Helium sera supprimé dans %(days)s jour en raison de %(years)s+ années d’inactivité."
+msgstr[1] "Votre compte Helium sera supprimé dans %(days)s jours en raison de %(years)s+ années d’inactivité."
 
 #: auth/templates/email/dormant_warning.txt
 #, python-format
 msgid "To keep your free account, simply log in at %(login_url)s. That's all it takes."
-msgstr "Pour conserver votre compte gratuit, il vous suffit de vous connecter à %(login_url)s. C'est tout."
+msgstr "Pour conserver votre compte gratuit, il vous suffit de vous connecter à %(login_url)s. C’est tout."
 
 #: auth/templates/email/dormant_warning.txt
 #, python-format
 msgid "If you'd like to delete your account, but also want a copy of your data, see our guide on exporting your data (%(export_url)s), and our guide on deleting your account manually (%(delete_account_url)s)."
-msgstr "Si vous souhaitez supprimer votre compte, mais aussi obtenir une copie de vos données, consultez notre guide sur l'exportation de vos données (%(export_url)s) et notre guide sur la suppression manuelle de votre compte (%(delete_account_url)s)."
+msgstr "Si vous souhaitez supprimer votre compte, mais aussi obtenir une copie de vos données, consultez notre guide sur l’exportation de vos données (%(export_url)s) et notre guide sur la suppression manuelle de votre compte (%(delete_account_url)s)."
 
 #: auth/templates/email/dormant_warning.txt
 #, python-format
 msgid "Questions? Contact support at %(support_url)s."
-msgstr "Des questions ? Contactez l'assistance à %(support_url)s."
+msgstr "Des questions ? Contactez l’assistance à %(support_url)s."
 
 #: auth/templates/email/dormant_warning.txt auth/templates/email/register.txt
 msgid "Thanks,"
@@ -221,7 +221,7 @@ msgstr "Merci,"
 #: auth/templates/email/register.txt auth/templates/email/verification.txt
 #: common/templates/email/base.html planner/templates/email/reminder.txt
 msgid "The Helium Team"
-msgstr "L'équipe Helium"
+msgstr "L’équipe Helium"
 
 #: auth/templates/email/forgot.html auth/templates/email/forgot.txt
 msgid "Reset Your Password"
@@ -234,12 +234,12 @@ msgstr "Nous avons reçu une demande de réinitialisation de votre mot de passe 
 
 #: auth/templates/email/forgot.html auth/templates/email/forgot.txt
 msgid "If you did not request this, you can safely ignore this email."
-msgstr "Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer ce message en toute sécurité."
+msgstr "Si vous n’êtes pas à l’origine de cette demande, vous pouvez ignorer ce message en toute sécurité."
 
 #: auth/templates/email/forgot.html
 #, python-format
 msgid "If you have any trouble, <a href=\"%(support_url)s\" target=\"_blank\">contact support</a> and we'll get it sorted out."
-msgstr "Si vous rencontrez le moindre problème, <a href=\"%(support_url)s\" target=\"_blank\">contactez l'assistance</a> et nous le réglerons."
+msgstr "Si vous rencontrez le moindre problème, <a href=\"%(support_url)s\" target=\"_blank\">contactez l’assistance</a> et nous le réglerons."
 
 #: auth/templates/email/forgot.txt
 msgid "We received a request to reset your Helium password. Use the link below to choose a new password."
@@ -248,7 +248,7 @@ msgstr "Nous avons reçu une demande de réinitialisation de votre mot de passe 
 #: auth/templates/email/forgot.txt
 #, python-format
 msgid "If you have any trouble, contact support at %(support_url)s and we'll get it sorted out."
-msgstr "Si vous rencontrez des difficultés, contactez l'assistance à %(support_url)s et nous réglerons le problème."
+msgstr "Si vous rencontrez des difficultés, contactez l’assistance à %(support_url)s et nous réglerons le problème."
 
 #: auth/templates/email/forgot.txt auth/templates/email/verification.txt
 #: common/templates/email/base.html planner/templates/email/reminder.txt
@@ -277,7 +277,7 @@ msgstr "Vous y êtes presque. Votre code de vérification est : <strong>%(code)
 #: auth/templates/email/verification.html
 #, python-format
 msgid "<a href=\"%(url)s?email=%(email)s&code=%(code)s\" target=\"_blank\">Click here</a> to verify this email address with Helium."
-msgstr "<a href=\"%(url)s?email=%(email)s&code=%(code)s\" target=\"_blank\">Cliquez ici</a> pour vérifier cette adresse e-mail auprès d'Helium."
+msgstr "<a href=\"%(url)s?email=%(email)s&code=%(code)s\" target=\"_blank\">Cliquez ici</a> pour vérifier cette adresse e-mail auprès d’Helium."
 
 #: auth/templates/email/verification.txt
 #, python-format
@@ -286,7 +286,7 @@ msgstr "Vous y êtes presque. Votre code de vérification est : %(code)s."
 
 #: auth/templates/email/verification.txt
 msgid "Paste the link below into your browser to verify this email address with Helium."
-msgstr "Collez le lien ci-dessous dans votre navigateur pour vérifier cette adresse e-mail auprès d'Helium."
+msgstr "Collez le lien ci-dessous dans votre navigateur pour vérifier cette adresse e-mail auprès d’Helium."
 
 #: auth/utils/userutils.py
 #, python-format
@@ -315,7 +315,7 @@ msgstr "Dernier avis : suppression de compte demain"
 
 #: auth/views/apis/userdeleteexamplescheduleviews.py
 msgid "The example schedule was cleared, except for anything that changed."
-msgstr "Les données d'exemple ont été effacées, à l'exception des éléments modifiés."
+msgstr "Les données d’exemple ont été effacées, à l’exception des éléments modifiés."
 
 #: auth/views/apis/userviews.py
 msgid "The password is incorrect."
@@ -361,7 +361,7 @@ msgstr "Les jours fériés et vacances doivent impérativement avoir lieu pendan
 # Cancellations is a Helium feature name.
 #: common/errormessages.py
 msgid "Cancellations must fall within the schedule's dates."
-msgstr "Les annulations doivent intervenir dans les limites de l'horaire."
+msgstr "Les annulations doivent intervenir dans les limites de l’horaire."
 
 #: common/errormessages.py
 msgid "Please wait a moment and try again."
@@ -437,7 +437,7 @@ msgstr "Note"
 #: common/errormessages.py
 #, python-format
 msgid "Attachment \"%(name)s\" file type is not allowed."
-msgstr "Le type de fichier « %(name)s » n'est pas autorisé."
+msgstr "Le type de fichier « %(name)s » n’est pas autorisé."
 
 #: common/errormessages.py
 #, python-format
@@ -539,7 +539,7 @@ msgstr "Erreur serveur. Veuillez réessayer plus tard."
 #: common/serializers/supportcontactserializer.py
 #, python-format
 msgid "Attachment \"%(name)s\" exceeds the max upload size of %(size)s."
-msgstr "La pièce jointe « %(name)s » dépasse la taille maximale d'importation de %(size)s."
+msgstr "La pièce jointe « %(name)s » dépasse la taille maximale d’importation de %(size)s."
 
 # `start` and `end` are API field names; keep them in English.
 #: common/serializers/validation.py
@@ -554,16 +554,16 @@ msgstr "La date de début (`start_date`) doit être antérieure à la date de fi
 #: common/services/uploadfileservice.py
 #, python-format
 msgid "File type \"%(ext)s\" not supported."
-msgstr "Le type de fichier « %(ext)s » n'est pas pris en charge."
+msgstr "Le type de fichier « %(ext)s » n’est pas pris en charge."
 
 #: common/services/uploadfileservice.py
 #, python-format
 msgid "The expanded archive exceeds the max import size of %(size)s."
-msgstr "L'archive décompressée dépasse la taille d'importation maximale de %(size)s."
+msgstr "L’archive décompressée dépasse la taille d’importation maximale de %(size)s."
 
 #: common/services/uploadfileservice.py
 msgid "The archive must contain exactly one file."
-msgstr "L'archive doit contenir exactement un seul fichier."
+msgstr "L’archive doit contenir exactement un seul fichier."
 
 #: common/services/uploadfileservice.py
 msgid "Encrypted archives are not supported."
@@ -571,17 +571,17 @@ msgstr "Les archives chiffrées ne sont pas prises en charge."
 
 #: common/services/uploadfileservice.py
 msgid "The archive must not contain another archive."
-msgstr "L'archive ne doit pas contenir une autre archive."
+msgstr "L’archive ne doit pas contenir une autre archive."
 
 #: common/services/uploadfileservice.py
 msgid "The archive could not be read."
-msgstr "L'archive n'a pas pu être lue."
+msgstr "L’archive n’a pas pu être lue."
 
 #: common/services/uploadfileservice.py
 #: planner/serializers/attachmentserializer.py
 #, python-format
 msgid "The uploaded file exceeds the max upload size of %(size)s."
-msgstr "Le fichier importé dépasse la taille maximale d'importation de %(size)s."
+msgstr "Le fichier importé dépasse la taille maximale d’importation de %(size)s."
 
 #: common/templates/email/base.html
 msgid "Logo"
@@ -602,7 +602,7 @@ msgstr "%(date)s à %(time)s"
 #: common/utils/datetimeutils.py
 #, python-format
 msgid "%(start)s to %(end)s"
-msgstr "%(start)s jusqu'à %(end)s"
+msgstr "%(start)s jusqu’à %(end)s"
 
 #: common/utils/validators.py
 msgid "Enter a valid fraction of the format `x/y`."
@@ -665,53 +665,53 @@ msgstr "Les valeurs multiples %(key)s ne sont pas prises en charge pour FREQ=%(f
 
 #: common/utils/validators.py
 msgid "BYMONTH is not supported for FREQ=MONTHLY."
-msgstr "BYMONTH n'est pas pris en charge pour FREQ=MONTHLY."
+msgstr "BYMONTH n’est pas pris en charge pour FREQ=MONTHLY."
 
 #: common/utils/validators.py
 msgid "BYDAY with BYMONTHDAY is not supported."
-msgstr "L'utilisation de BYDAY avec BYMONTHDAY n'est pas prise en charge."
+msgstr "L’utilisation de BYDAY avec BYMONTHDAY n’est pas prise en charge."
 
 #: common/utils/validators.py
 msgid "BYDAY with both an ordinal and BYSETPOS is not supported."
-msgstr "L'utilisation de BYDAY avec un numéro ordinal et BYSETPOS n'est pas prise en charge."
+msgstr "L’utilisation de BYDAY avec un numéro ordinal et BYSETPOS n’est pas prise en charge."
 
 #: common/utils/validators.py
 #, python-format
 msgid "BYDAY without an ordinal or BYSETPOS is not supported for FREQ=%(freq)s."
-msgstr "BYDAY sans ordinal ou BYSETPOS n'est pas pris en charge pour FREQ=%(freq)s."
+msgstr "BYDAY sans ordinal ou BYSETPOS n’est pas pris en charge pour FREQ=%(freq)s."
 
 #: common/utils/validators.py
 #, python-format
 msgid "A BYDAY position of %(position)s is not supported."
-msgstr "La position BYDAY %(position)s n'est pas prise en charge."
+msgstr "La position BYDAY %(position)s n’est pas prise en charge."
 
 #: common/utils/validators.py
 msgid "BYSETPOS without BYDAY is not supported."
-msgstr "BYSETPOS sans BYDAY n'est pas pris en charge."
+msgstr "BYSETPOS sans BYDAY n’est pas pris en charge."
 
 #: common/utils/validators.py
 #, python-format
 msgid "A BYMONTHDAY of %(by_month_day)s is not supported."
-msgstr "Un BYMONTHDAY de %(by_month_day)s n'est pas pris en charge."
+msgstr "Un BYMONTHDAY de %(by_month_day)s n’est pas pris en charge."
 
 #: common/utils/validators.py
 msgid "BYDAY or BYMONTHDAY without BYMONTH is not supported for FREQ=YEARLY."
-msgstr "BYDAY ou BYMONTHDAY sans BYMONTH n'est pas pris en charge pour FREQ=YEARLY."
+msgstr "BYDAY ou BYMONTHDAY sans BYMONTH n’est pas pris en charge pour FREQ=YEARLY."
 
 #: common/utils/validators.py
 #, python-format
 msgid "FREQ=%(freq)s is not supported."
-msgstr "FREQ=%(freq)s n'est pas pris en charge."
+msgstr "FREQ=%(freq)s n’est pas pris en charge."
 
 #: common/utils/validators.py
 #, python-format
 msgid "%(key)s is not supported."
-msgstr "%(key)s n'est pas pris en charge."
+msgstr "%(key)s n’est pas pris en charge."
 
 #: common/utils/validators.py
 #, python-format
 msgid "This repeat rule isn't valid (%(error)s)."
-msgstr "Cette règle de répétition n'est pas valide (%(error)s)."
+msgstr "Cette règle de répétition n’est pas valide (%(error)s)."
 
 #: common/utils/validators.py
 #, python-format
@@ -728,7 +728,7 @@ msgstr "Format de date invalide : %(token)s."
 #: common/views/apis/supportcontactview.py
 #, python-format
 msgid "We were unable to deliver your message. Please email %(email)s directly."
-msgstr "Nous n'avons pas pu transmettre votre message. Veuillez envoyer un e-mail directement à %(email)s."
+msgstr "Nous n’avons pas pu transmettre votre message. Veuillez envoyer un e-mail directement à %(email)s."
 
 # %(field)s is an API field name; keep it in English.
 #: common/views/base.py importexport/services/sanitizedexportservice.py
@@ -738,7 +738,7 @@ msgstr "Référence non résolue `%(field)s` `%(id)s`."
 
 #: common/views/base.py
 msgid "The If-Match header must be the updated_at of the item being changed."
-msgstr "L'en-tête If-Match doit correspondre à la date de mise à jour (updated_at) de l'élément modifié."
+msgstr "L’en-tête If-Match doit correspondre à la date de mise à jour (updated_at) de l’élément modifié."
 
 # An assignment's category (such as Homework) and its class title.
 #: feed/services/feedservice.py planner/templates/email/reminder.html
@@ -810,19 +810,19 @@ msgstr "Horaires de cours de %(project_name)s"
 
 #: feed/services/icalexternalcalendarservice.py
 msgid "The URL did not return a valid response."
-msgstr "L'URL n'a pas renvoyé de réponse valide."
+msgstr "L’URL n’a pas renvoyé de réponse valide."
 
 #: feed/services/icalexternalcalendarservice.py
 msgid "The URL is not reachable."
-msgstr "L'URL est inaccessible."
+msgstr "L’URL est inaccessible."
 
 #: feed/services/icalexternalcalendarservice.py
 msgid "The URL did not return a valid calendar."
-msgstr "L'URL n'a pas renvoyé de calendrier valide."
+msgstr "L’URL n’a pas renvoyé de calendrier valide."
 
 #: feed/views/apis/externalcalendaraseventsviews.py
 msgid "This external calendar isn't a valid calendar, so it's no longer shown on the calendar."
-msgstr "Ce calendrier externe n'est pas un calendrier valide, il n'est donc plus affiché sur le calendrier."
+msgstr "Ce calendrier externe n’est pas un calendrier valide, il n’est donc plus affiché sur le calendrier."
 
 #: importexport/serializers/importerializer.py
 msgid "`course` is required when `target_type` is `course`."
@@ -839,16 +839,16 @@ msgstr "JSON invalide."
 #: importexport/services/icsimportservice.py
 #, python-format
 msgid "`target_type` must be one of %(choices)s."
-msgstr "`target_type` doit être l'un des %(choices)s."
+msgstr "`target_type` doit être l’un des %(choices)s."
 
 #: importexport/services/icsimportservice.py
 msgid "No events in the calendar file could be imported."
-msgstr "Aucun événement du fichier calendrier n'a pu être importé."
+msgstr "Aucun événement du fichier calendrier n’a pu être importé."
 
 #: importexport/services/importservice.py
 #, python-format
 msgid "Invalid `%(key)s` value: %(value)s is not a valid id."
-msgstr "Valeur invalide `%(key)s` : %(value)s n'est pas un identifiant valide."
+msgstr "Valeur invalide `%(key)s` : %(value)s n’est pas un identifiant valide."
 
 #: importexport/services/importservice.py
 #, python-format
@@ -891,7 +891,7 @@ msgstr "Chaque note doit être un objet."
 
 #: importexport/services/importservice.py
 msgid "Import payload must be a JSON object."
-msgstr "La charge utile d'importation doit être un objet JSON."
+msgstr "La charge utile d’importation doit être un objet JSON."
 
 # `resources` and `materials` are import file keys; keep them in English.
 #: importexport/services/legacyimportparity.py
@@ -916,7 +916,7 @@ msgstr "Fournissez exactement un `course_group` ou `course`."
 #: importexport/views/apis/exportviews.py
 #, python-format
 msgid "Must be one of: %(calendars)s."
-msgstr "Doit être l'un des suivants : %(calendars)s."
+msgstr "Doit être l’un des suivants : %(calendars)s."
 
 #: importexport/views/apis/importviews.py
 msgid "Upload exactly one file per request."
@@ -925,7 +925,7 @@ msgstr "Veuillez importer un seul fichier par requête."
 #: importexport/views/apis/importviews.py
 #, python-format
 msgid "\"%(file)s\" doesn't look like a Helium export file."
-msgstr "« %(file)s » ne ressemble pas à un fichier d'exportation Helium."
+msgstr "« %(file)s » ne ressemble pas à un fichier d’exportation Helium."
 
 #: importexport/views/apis/importviews.py
 #, python-format
@@ -934,11 +934,11 @@ msgstr "iCalendar invalide dans le fichier : %(file)s."
 
 #: importexport/views/apis/importviews.py
 msgid "The example schedule has already been imported. Please clear it before importing it again."
-msgstr "Les données d'exemple ont déjà été importées. Veuillez les supprimer avant de les importer à nouveau."
+msgstr "Les données d’exemple ont déjà été importées. Veuillez les supprimer avant de les importer à nouveau."
 
 #: planner/serializers/attachmentserializer.py
 msgid "One of `course`, `event`, `homework`, or `resource` must be given."
-msgstr "L'un des éléments suivants doit être fourni : `course`, `event`, `homework` ou `resource`."
+msgstr "L’un des éléments suivants doit être fourni : `course`, `event`, `homework` ou `resource`."
 
 #: planner/serializers/attachmentserializer.py
 msgid "Only one of `course`, `event`, `homework`, or `resource` may be given."
@@ -961,7 +961,7 @@ msgstr "Le poids cumulé de toutes les catégories associées à un cours ne peu
 #: planner/serializers/coursegroupserializer.py
 #: planner/serializers/courseserializer.py
 msgid "Doesn't match `grade_scale`. Send one or the other, or values that match the preset."
-msgstr "Ne correspond pas à `grade_scale`. Veuillez envoyer l'une ou l'autre valeur, ou des valeurs correspondant à la valeur prédéfinie."
+msgstr "Ne correspond pas à `grade_scale`. Veuillez envoyer l’une ou l’autre valeur, ou des valeurs correspondant à la valeur prédéfinie."
 
 #: planner/serializers/coursescheduleserializer.py
 msgid "A schedule cannot be both a day cycle (`cycle_length`) and a week-based rotation (`is_week_based`)."
@@ -974,7 +974,7 @@ msgstr "`anchor_date`, `cycle_slots` et `week_offset` ne sont valides que sur un
 # `template` is an API field name; keep it in English.
 #: planner/serializers/coursescheduleserializer.py
 msgid "`template` doesn't match the rotation fields. Send one or the other, or fields that match the template."
-msgstr "`template` ne correspond pas aux champs de rotation. Envoyez l'un ou l'autre, ou les champs qui correspondent au modèle."
+msgstr "`template` ne correspond pas aux champs de rotation. Envoyez l’un ou l’autre, ou les champs qui correspondent au modèle."
 
 #: planner/serializers/coursescheduleserializer.py
 msgid "`anchor_date` is required for a week-based rotation."
@@ -1000,7 +1000,7 @@ msgstr "`cycle_slots` doit être une liste non vide pour un horaire de cycle."
 #: planner/serializers/coursescheduleserializer.py
 #, python-format
 msgid "Each cycle slot's `indices` must be a non-empty list of integers in [1, %(cycle_length)s]."
-msgstr "Les `indices` de chaque créneau horaire du cycle doivent être une liste non vide d'entiers dans [1, %(cycle_length)s]."
+msgstr "Les `indices` de chaque créneau horaire du cycle doivent être une liste non vide d’entiers dans [1, %(cycle_length)s]."
 
 #: planner/serializers/coursescheduleserializer.py
 msgid "A cycle-day index cannot appear in more than one slot."
@@ -1012,7 +1012,7 @@ msgstr "Chaque créneau du cycle nécessite `start_time` et `end_time` au format
 
 #: planner/serializers/coursescheduleserializer.py
 msgid "A cycle slot's `start_time` must be before its `end_time`."
-msgstr "L'heure de début (`start_time`) d'un créneau cyclique doit être antérieure à son heure de fin (`end_time`)."
+msgstr "L’heure de début (`start_time`) d’un créneau cyclique doit être antérieure à son heure de fin (`end_time`)."
 
 #: planner/serializers/coursescheduleserializer.py
 #, python-format
@@ -1022,7 +1022,7 @@ msgstr "Le `start_time` de `%(day)s` doit être avant `end_time`."
 #: planner/serializers/coursescheduleserializer.py
 #, python-format
 msgid "Class times can't start or end at midnight. Pick other times for %(day)s."
-msgstr "Les heures de cours ne peuvent pas commencer ou se terminer à minuit. Choisissez d'autres heures pour %(day)s."
+msgstr "Les heures de cours ne peuvent pas commencer ou se terminer à minuit. Choisissez d’autres heures pour %(day)s."
 
 #: planner/serializers/coursescheduleserializer.py
 msgid "A schedule must meet on at least one day."
@@ -1031,11 +1031,11 @@ msgstr "Un horaire de cours doit comprendre au moins un jour par semaine."
 #: planner/serializers/courseserializer.py
 #, python-format
 msgid "This grade scale doesn't fit the term's grade scale. Compatible scales: %(presets)s."
-msgstr "Cette échelle de notation ne correspond pas à l'échelle de notation de la période. Échelles compatibles : %(presets)s."
+msgstr "Cette échelle de notation ne correspond pas à l’échelle de notation de la période. Échelles compatibles : %(presets)s."
 
 #: planner/serializers/courseserializer.py
 msgid "This grade scale doesn't fit the term's grade scale."
-msgstr "Cette échelle de notation ne correspond pas à l'échelle de notation de la période."
+msgstr "Cette échelle de notation ne correspond pas à l’échelle de notation de la période."
 
 #: planner/serializers/eventserializer.py
 #, python-format
@@ -1046,7 +1046,7 @@ msgstr[1] "Un événement peut se répéter au maximum %(count)s fois."
 
 #: planner/serializers/homeworkserializer.py
 msgid "A repeating assignment can't be complete or graded. Complete or grade one of its occurrences instead."
-msgstr "Un devoir répétitif ne peut être ni terminé ni noté. Veuillez plutôt terminer ou noter l'une de ses occurrences."
+msgstr "Un devoir répétitif ne peut être ni terminé ni noté. Veuillez plutôt terminer ou noter l’une de ses occurrences."
 
 #: planner/serializers/homeworkserializer.py
 msgid "This category isn't in the assignment's class."
@@ -1059,23 +1059,23 @@ msgstr "Cette note représente %(percent)s %% de la taille maximale de la note.
 
 #: planner/serializers/noteserializer.py
 msgid "A note can only be linked to one type of entity (homework, event, resource, or course)."
-msgstr "Une note ne peut être liée qu'à un seul type d'entité (devoir, événement, ressource ou cours)."
+msgstr "Une note ne peut être liée qu’à un seul type d’entité (devoir, événement, ressource ou cours)."
 
 #: planner/serializers/noteserializer.py
 msgid "A note can only be linked to one homework assignment."
-msgstr "Une note ne peut être liée qu'à un seul devoir."
+msgstr "Une note ne peut être liée qu’à un seul devoir."
 
 #: planner/serializers/noteserializer.py
 msgid "A note can only be linked to one event."
-msgstr "Une note ne peut être liée qu'à un seul événement."
+msgstr "Une note ne peut être liée qu’à un seul événement."
 
 #: planner/serializers/noteserializer.py
 msgid "A note can only be linked to one resource."
-msgstr "Une note ne peut être liée qu'à une seule ressource."
+msgstr "Une note ne peut être liée qu’à une seule ressource."
 
 #: planner/serializers/noteserializer.py
 msgid "A note can only be linked to one class."
-msgstr "Une note ne peut être associée qu'à un seul cours."
+msgstr "Une note ne peut être associée qu’à un seul cours."
 
 #: planner/serializers/noteserializer.py
 msgid "This homework assignment already has a linked note."
@@ -1095,7 +1095,7 @@ msgstr "Ce cours a déjà une note liée."
 
 #: planner/serializers/reminderserializer.py
 msgid "One of `event`, `homework`, or `course` must be given."
-msgstr "L'un des éléments suivants doit être indiqué : `event`, `homework` ou `course`."
+msgstr "L’un des éléments suivants doit être indiqué : `event`, `homework` ou `course`."
 
 #: planner/serializers/reminderserializer.py
 msgid "Only one of `event`, `homework`, or `course` may be given."
@@ -1103,7 +1103,7 @@ msgstr "Un seul des éléments suivants peut être fourni : `event`, `homework`
 
 #: planner/serializers/reminderserializer.py
 msgid "A reminder cannot be `dismissed` unless it has been `sent`."
-msgstr "Un rappel ne peut pas être `dismissed` à moins qu'il n'ait été `sent`."
+msgstr "Un rappel ne peut pas être `dismissed` à moins qu’il n’ait été `sent`."
 
 #: planner/serializers/reminderserializer.py
 msgid "This class already has the same reminder."
@@ -1119,11 +1119,11 @@ msgstr "Cet événement récurrent a déjà le même rappel."
 
 #: planner/services/neededgradeservice.py
 msgid "One of `desired_grade` or `desired_gpa` must be given."
-msgstr "L'une des valeurs `desired_grade` ou `desired_gpa` doit être fournie."
+msgstr "L’une des valeurs `desired_grade` ou `desired_gpa` doit être fournie."
 
 #: planner/services/neededgradeservice.py
 msgid "Only one of `desired_grade` or `desired_gpa` may be given."
-msgstr "Seul l'un des deux, `desired_grade` ou `desired_gpa`, peut être indiqué."
+msgstr "Seul l’un des deux, `desired_grade` ou `desired_gpa`, peut être indiqué."
 
 #: planner/services/neededgradeservice.py
 msgid "Enter a valid grade between 0 and 100."
@@ -1135,7 +1135,7 @@ msgstr "Entrez une moyenne valide."
 
 #: planner/services/neededgradeservice.py
 msgid "Select a category that is down to its last ungraded assignment."
-msgstr "Sélectionnez une catégorie qui n'a plus qu'un seul devoir non noté."
+msgstr "Sélectionnez une catégorie qui n’a plus qu’un seul devoir non noté."
 
 #: planner/services/neededgradeservice.py
 msgid "Select an ungraded assignment in this class."
