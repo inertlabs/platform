@@ -21,6 +21,12 @@ class CourseQuerySet(BaseQuerySet):
     def for_user(self, user_id):
         return self.filter(course_group__user_id=user_id)
 
+    def lock_grades(self, id):
+        """
+        Lock the course's row until the transaction ends.
+        """
+        list(self.select_for_update().filter(pk=id).values_list('pk', flat=True))
+
     def for_course_group(self, course_group_id):
         return self.filter(course_group_id=course_group_id)
 
@@ -56,6 +62,9 @@ class CourseManager(BaseManager):
 
     def for_user(self, user_id):
         return self.get_queryset().for_user(user_id)
+
+    def lock_grades(self, id):
+        self.get_queryset().lock_grades(id)
 
     def for_course_group(self, course_group_id):
         return self.get_queryset().for_course_group(course_group_id)

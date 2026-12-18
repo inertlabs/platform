@@ -1,5 +1,6 @@
 import logging
 
+from django.db import transaction
 from django.db.models import Count, Q
 from django.utils.translation import gettext
 from drf_spectacular.utils import extend_schema, OpenApiExample
@@ -12,7 +13,7 @@ from helium.common import enums, errorcodes
 from helium.common.permissions import IsOwner
 from helium.common.views.base import IF_MATCH_PARAMETER, HeliumAPIView, PreconditionMixin
 from helium.planner.filters import CategoryFilter
-from helium.planner.models import Category, Homework
+from helium.planner.models import Category, Course, Homework
 from helium.planner.permissions import IsCourseOwner, IsCourseGroupOwner
 from helium.planner.serializers.categoryserializer import CategorySerializer
 
@@ -142,6 +143,12 @@ class CourseGroupCourseCategoriesApiDetailView(PreconditionMixin, HeliumAPIView,
         else:
             return Category.objects.none()
 
+    def get_object(self):
+        if transaction.get_connection().in_atomic_block:
+            Course.objects.for_user(self.request.user.pk).lock_grades(self.kwargs['course'])
+
+        return super().get_object()
+
     @extend_schema(summary='Retrieve a Category')
     def get(self, request, *args, **kwargs):
         """
@@ -174,33 +181,34 @@ class CourseGroupCourseCategoriesApiDetailView(PreconditionMixin, HeliumAPIView,
 
         Any homework previously linked to this category is reassigned to the course's `Uncategorized` category.
         """
-        category = self.get_object()
+        with transaction.atomic():
+            category = self.get_object()
 
-        if category.title == 'Uncategorized':
-            raise ValidationError(gettext("The 'Uncategorized' category cannot be deleted"),
-                                  code=errorcodes.UNCATEGORIZED_NOT_DELETABLE)
+            if category.title == 'Uncategorized':
+                raise ValidationError(gettext("The 'Uncategorized' category cannot be deleted"),
+                                      code=errorcodes.UNCATEGORIZED_NOT_DELETABLE)
 
-        homework = list(category.homework.all())
+            homework = list(category.homework.all())
 
-        uncategorized = None
+            uncategorized = None
 
-        if Category.objects.for_user(request.user.pk).for_course(category.course_id).count() == 1:
-            logger.info(f"One category remains, creating 'Uncategorized' proactively for {request.user.pk}")
-            uncategorized = Category.objects.get_uncategorized(category.course_id)
-
-        if len(homework) > 0:
-            if not uncategorized:
-                logger.info("Creating 'Uncategorized' to move Homework out of category being deleted for "
-                            f"{request.user.pk}")
+            if Category.objects.for_user(request.user.pk).for_course(category.course_id).count() == 1:
+                logger.info(f"One category remains, creating 'Uncategorized' proactively for {request.user.pk}")
                 uncategorized = Category.objects.get_uncategorized(category.course_id)
 
-            # One statement, so the move doesn't recalculate the course once per homework
-            Homework.objects.filter(pk__in=[h.pk for h in homework]).update(category=uncategorized)
+            if len(homework) > 0:
+                if not uncategorized:
+                    logger.info("Creating 'Uncategorized' to move Homework out of category being deleted for "
+                                f"{request.user.pk}")
+                    uncategorized = Category.objects.get_uncategorized(category.course_id)
 
-            logger.info(f'{len(homework)} homework moved to Uncategorized {uncategorized.pk} '
-                        f'for user {request.user.pk}')
+                # One statement, so the move doesn't recalculate the course once per homework
+                Homework.objects.filter(pk__in=[h.pk for h in homework]).update(category=uncategorized)
 
-        response = self.destroy(request, *args, **kwargs)
+                logger.info(f'{len(homework)} homework moved to Uncategorized {uncategorized.pk} '
+                            f'for user {request.user.pk}')
+
+            response = self.destroy(request, *args, **kwargs)
 
         logger.info(
             f"Category {kwargs['pk']} deleted from Course {kwargs['course']} for user {request.user.pk}")

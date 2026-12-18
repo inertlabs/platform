@@ -67,13 +67,13 @@ def _mark_user_data_deleted(instance):
 def save_course_group(sender, instance, **kwargs):
     for course in instance.courses.all():
         coursescheduleservice.clear_cached_course_schedule(course)
-    recalculate_course_group_gpa.apply(args=(instance.pk,))
+    recalculate_course_group_gpa.apply(args=(instance.pk,), throw=True)
 
 
 @receiver(post_save, sender=Course)
 def save_course(sender, instance, **kwargs):
     coursescheduleservice.clear_cached_course_schedule(instance)
-    recalculate_course_grade.apply(args=(instance.pk,))
+    recalculate_course_grade.apply(args=(instance.pk,), throw=True)
 
     if not Reminder.objects.for_calendar_item(instance.pk, enums.COURSE).exists():
         return
@@ -89,7 +89,7 @@ def delete_course(sender, instance, **kwargs):
         return
 
     _mark_user_data_deleted(instance)
-    recalculate_course_grades_for_course_group.apply(args=(instance.course_group_id,))
+    recalculate_course_grades_for_course_group.apply(args=(instance.course_group_id,), throw=True)
 
 
 @receiver(post_save, sender=CourseSchedule)
@@ -106,7 +106,7 @@ def save_course_schedule(sender, instance, **kwargs):
 
 @receiver(post_save, sender=Category)
 def save_category(sender, instance, **kwargs):
-    recalculate_category_grade.apply(args=(instance.pk,))
+    recalculate_category_grade.apply(args=(instance.pk,), throw=True)
 
 
 @receiver(post_delete, sender=Category)
@@ -115,7 +115,7 @@ def delete_category(sender, instance, **kwargs):
         return
 
     _mark_user_data_deleted(instance)
-    recalculate_category_grades_for_course.apply(args=(instance.course_id,))
+    recalculate_category_grades_for_course.apply(args=(instance.course_id,), throw=True)
 
 
 @receiver(post_delete, sender=Homework)
@@ -126,7 +126,7 @@ def delete_homework(sender, instance, **kwargs):
     _mark_user_data_deleted(instance)
     try:
         if instance.category:
-            recalculate_category_grade.apply(args=(instance.category.pk,))
+            recalculate_category_grade.apply(args=(instance.category.pk,), throw=True)
     except Category.DoesNotExist:
         logger.info(f"Category does not exist for Homework {instance.pk}. Nothing to do.")
 
@@ -144,7 +144,7 @@ def save_event(sender, instance, **kwargs):
 @receiver(post_save, sender=Homework)
 def save_homework(sender, instance, **kwargs):
     if instance.category_id:
-        recalculate_category_grade.apply(args=(instance.category_id,))
+        recalculate_category_grade.apply(args=(instance.category_id,), throw=True)
 
     if not Reminder.objects.for_calendar_item(instance.pk, instance.calendar_item_type).exists():
         return

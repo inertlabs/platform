@@ -1,15 +1,31 @@
+import logging
+
 from django.conf import settings
 from rest_framework import status
-from rest_framework.exceptions import ErrorDetail, NotAuthenticated, Throttled
+from rest_framework.exceptions import APIException, ErrorDetail, NotAuthenticated, Throttled
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 from rest_framework_simplejwt.exceptions import InvalidToken
 
-from helium.common.errormessages import SIGN_IN_TO_CONTINUE_MESSAGE, throttled_message
+from helium.common import errorcodes
+from helium.common.errormessages import SIGN_IN_TO_CONTINUE_MESSAGE, WAIT_AND_TRY_AGAIN_MESSAGE, throttled_message
+from helium.common.utils import taskutils
 from helium.common.utils.commonutils import PreconditionFailedError
 from helium.common.utils.versionutils import client_version_gte, get_client_version
 
+logger = logging.getLogger(__name__)
+
 _CODED_BODY_KEYS = ('code', 'error')
+
+
+class WriteConflictError(APIException):
+    """
+    Raised in place of a database deadlock or lock wait timeout: the write collided with another still in progress
+    and nothing was saved, so the client can retry it after a moment.
+    """
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = WAIT_AND_TRY_AGAIN_MESSAGE
+    default_code = errorcodes.WRITE_CONFLICT
 
 
 def wants_legacy_errors(request) -> bool:
@@ -41,6 +57,12 @@ def error_body(request, data):
 def helium_exception_handler(exc, context):
     if isinstance(exc, PreconditionFailedError):
         return Response(exc.current, status=status.HTTP_412_PRECONDITION_FAILED)
+
+    if taskutils.is_db_contention(exc):
+        request = context['request']
+        logger.warning(f"Database contention ({exc.args[0]}) on {request.method} {request.path} for user "
+                       f"{request.user.pk}, returning 409")
+        exc = WriteConflictError()
 
     if isinstance(exc, Throttled):
         exc.detail = ErrorDetail(throttled_message(exc.wait), code=exc.default_code)

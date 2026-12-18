@@ -1,6 +1,7 @@
+from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Sum
 
 from helium.common import enums
@@ -57,6 +58,15 @@ class Category(BaseModel):
                 raise ValidationError({
                     'weight': 'The cumulative weights of all categories associated with a class cannot exceed 100%.'
                 })
+
+    def save(self, *args, **kwargs):
+        """
+        Inside a transaction, the course's grades are locked first (`CourseManager.lock_grades`).
+        """
+        if transaction.get_connection().in_atomic_block:
+            apps.get_model('planner', 'Course').objects.lock_grades(self.course_id)
+
+        super().save(*args, **kwargs)
 
     def __str__(self):  # pragma: no cover
         return f'{self.title} ({self.get_user().get_username()})'

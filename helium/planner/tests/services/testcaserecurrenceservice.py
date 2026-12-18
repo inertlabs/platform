@@ -1,10 +1,13 @@
 import datetime
+import itertools
 from unittest import mock
 from zoneinfo import ZoneInfo
 
 from django.test import TestCase
+from rest_framework.exceptions import NotFound, ValidationError
 
 from helium.auth.tests.helpers import userhelper
+from helium.common import errorcodes
 from helium.common.utils import datetimeutils
 from helium.planner.models import Event
 from helium.planner.services import recurrenceservice, reminderservice
@@ -164,6 +167,74 @@ class TestCaseRecurrenceServiceOccurrenceReminders(TestCase):
                 mock_send_notifications.assert_not_called()
 
 
+class TestCaseRecurrenceServiceConcurrentWrites(TestCase):
+    def test_detaching_from_a_stale_series_keeps_the_occurrence_detached_meanwhile(self):
+        for index, (zone, given_series) in enumerate(_zones_and_series()):
+            with self.subTest(zone=zone, series=given_series.__name__):
+                # GIVEN
+                series = given_series(_given_user(index, zone))
+                stale = type(series).objects.get(pk=series.pk)
+                first, second = _first_two_occurrences(series)
+                recurrenceservice.detach_occurrence(type(series).objects.get(pk=series.pk), first)
+
+                # WHEN
+                recurrenceservice.detach_occurrence(stale, second)
+
+                # THEN
+                series.refresh_from_db()
+                self.assertEqual(series.exception_dates,
+                                 [datetimeutils.as_utc_iso(first), datetimeutils.as_utc_iso(second)])
+
+    def test_detaching_an_occurrence_detached_meanwhile_is_rejected(self):
+        for index, (zone, given_series) in enumerate(_zones_and_series()):
+            with self.subTest(zone=zone, series=given_series.__name__):
+                # GIVEN
+                series = given_series(_given_user(index, zone))
+                stale = type(series).objects.get(pk=series.pk)
+                first, _ = _first_two_occurrences(series)
+                recurrenceservice.detach_occurrence(type(series).objects.get(pk=series.pk), first)
+
+                # WHEN
+                with self.assertRaises(ValidationError) as context:
+                    recurrenceservice.detach_occurrence(stale, first)
+
+                # THEN
+                self.assertEqual(context.exception.get_codes(), {'occurrence_start': errorcodes.OCCURRENCE_NOT_FOUND})
+                self.assertEqual(type(series).objects.filter(start=first, recurrence_rule__isnull=True).count(), 1)
+
+    def test_deleting_from_a_stale_series_keeps_the_occurrence_deleted_meanwhile(self):
+        for index, (zone, given_series) in enumerate(_zones_and_series()):
+            with self.subTest(zone=zone, series=given_series.__name__):
+                # GIVEN
+                series = given_series(_given_user(index, zone))
+                stale = type(series).objects.get(pk=series.pk)
+                first, second = _first_two_occurrences(series)
+                recurrenceservice.exclude_occurrence(type(series).objects.get(pk=series.pk), first)
+
+                # WHEN
+                recurrenceservice.exclude_occurrence(stale, second)
+
+                # THEN
+                series.refresh_from_db()
+                self.assertEqual(series.exception_dates,
+                                 [datetimeutils.as_utc_iso(first), datetimeutils.as_utc_iso(second)])
+
+    def test_detaching_from_a_series_deleted_meanwhile_is_not_found(self):
+        for index, (zone, given_series) in enumerate(_zones_and_series()):
+            with self.subTest(zone=zone, series=given_series.__name__):
+                # GIVEN
+                series = given_series(_given_user(index, zone))
+                first, _ = _first_two_occurrences(series)
+                type(series).objects.get(pk=series.pk).delete()
+
+                # WHEN
+                with self.assertRaises(NotFound):
+                    recurrenceservice.detach_occurrence(series, first)
+
+                # THEN
+                self.assertFalse(type(series).objects.filter(start=first).exists())
+
+
 def _zones_and_series():
     return [(zone, given_series) for zone in ('Europe/Amsterdam', 'America/Los_Angeles')
             for given_series in (_given_weekly_event, _given_weekly_homework)]
@@ -178,10 +249,18 @@ def _given_weekly_homework(user):
 
 
 def _given_user_with_push_token(index, zone):
-    user = userhelper.given_a_user_exists(username=f'user{index}', email=f'user{index}@test.com', time_zone=zone)
+    user = _given_user(index, zone)
     userhelper.given_user_push_token_exists(user)
     return user
 
 
 def _parent_field(series):
     return 'event' if isinstance(series, Event) else 'homework'
+
+
+def _given_user(index, zone):
+    return userhelper.given_a_user_exists(username=f'user{index}', email=f'user{index}@test.com', time_zone=zone)
+
+
+def _first_two_occurrences(series):
+    return [start for start, _ in itertools.islice(series.occurrences(), 2)]

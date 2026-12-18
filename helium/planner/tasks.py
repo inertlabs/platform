@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
-from django.db import DatabaseError, IntegrityError, OperationalError
+from django.db import DatabaseError, IntegrityError, OperationalError, transaction
 from django.utils import timezone, translation
 
 from conf.celery import app
@@ -61,14 +61,16 @@ def recalculate_course_grade(self, course_id, retries=0, recalculate_group=True)
     metrics = metricutils.task_start("grade.recalculate.course", priority="low", published_at_ms=published_at_ms)
 
     try:
-        course = Course.objects.select_related('course_group').get(pk=course_id)
-        course_group = course.course_group
+        with transaction.atomic():
+            course = Course.objects.select_related('course_group').get(pk=course_id)
+            Course.objects.lock_grades(course_id)
+            course_group = course.course_group
 
-        gradingservice.recalculate_course_grade(
-            course_id, gradeutils.effective_grade_scale(course.grade_scale, course_group.grade_scale))
+            gradingservice.recalculate_course_grade(
+                course_id, gradeutils.effective_grade_scale(course.grade_scale, course_group.grade_scale))
 
-        if recalculate_group:
-            recalculate_course_group_grade(course_group.id)
+            if recalculate_group:
+                recalculate_course_group_grade(course_group.id)
 
         metricutils.task_stop(metrics, value=1)
     except (IntegrityError, OperationalError) as ex:  # pragma: no cover
@@ -105,12 +107,14 @@ def recalculate_category_grade(self, category_id, retries=0, recalculate_course=
     metrics = metricutils.task_start("grade.recalculate.category", priority="low", published_at_ms=published_at_ms)
 
     try:
-        course_id = Category.objects.select_related('course').get(pk=category_id).course.id
+        with transaction.atomic():
+            course_id = Category.objects.select_related('course').get(pk=category_id).course.id
+            Course.objects.lock_grades(course_id)
 
-        gradingservice.recalculate_category_grade(category_id)
+            gradingservice.recalculate_category_grade(category_id)
 
-        if recalculate_course:
-            recalculate_course_grade(course_id)
+            if recalculate_course:
+                recalculate_course_grade(course_id)
 
         metricutils.task_stop(metrics, value=1)
     except (IntegrityError, OperationalError) as ex:  # pragma: no cover

@@ -1,10 +1,10 @@
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 from helium.common import enums
 from helium.common.utils.validators import validate_fraction
 from helium.planner.managers.homeworkmanager import HomeworkManager
-from helium.planner.models import Category
+from helium.planner.models import Category, Course
 from helium.planner.models.basecalendar import BaseCalendar
 
 
@@ -81,11 +81,16 @@ class Homework(BaseCalendar):
         changed, category grade recalculation for the previously linked category should be invoked manually before
         executing this method, as this method will only recalculate the grade for the category to which the field is
         being changed.
+
+        Inside a transaction, the course's grades are locked first (`CourseManager.lock_grades`).
         """
         if not self.category_id:
             self.category = Category.objects.get_uncategorized(self.course_id)
 
         if self.completed and self.completed_at is None:
             self.completed_at = timezone.now()
+
+        if transaction.get_connection().in_atomic_block:
+            Course.objects.lock_grades(self.course_id)
 
         super().save(*args, **kwargs)

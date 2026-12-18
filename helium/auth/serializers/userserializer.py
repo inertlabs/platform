@@ -20,7 +20,7 @@ from helium.auth.utils.userutils import generate_verification_code, generate_uni
     is_admin_allowed_email
 from helium.common import enums, errorcodes
 from helium.common.errormessages import EMAIL_IN_USE_MESSAGE, EMAIL_IN_USE_SIGNED_IN_MESSAGE, \
-    REGISTRATION_RETRY_MESSAGE, admin_allowed_email_error
+    WAIT_AND_TRY_AGAIN_MESSAGE, admin_allowed_email_error
 from helium.common.utils import taskutils
 
 logger = logging.getLogger(__name__)
@@ -129,7 +129,7 @@ class UserSerializer(serializers.ModelSerializer):
             if UserModel.objects.can_login().email_used(None, email):
                 raise serializers.ValidationError(EMAIL_IN_USE_MESSAGE, code=errorcodes.EMAIL_IN_USE)
             elif UserModel.objects.email_used(None, email):
-                raise serializers.ValidationError(REGISTRATION_RETRY_MESSAGE, code=errorcodes.REGISTRATION_RETRY)
+                raise serializers.ValidationError(WAIT_AND_TRY_AGAIN_MESSAGE, code=errorcodes.REGISTRATION_RETRY)
         elif self.instance.email != email and UserModel.objects.email_used(self.instance.pk, email):
             raise serializers.ValidationError(EMAIL_IN_USE_SIGNED_IN_MESSAGE, code=errorcodes.EMAIL_IN_USE)
 
@@ -229,7 +229,7 @@ class UserSerializer(serializers.ModelSerializer):
                 with transaction.atomic():
                     instance = super().create(validated_data)
             except IntegrityError:
-                raise serializers.ValidationError(REGISTRATION_RETRY_MESSAGE, code=errorcodes.REGISTRATION_RETRY)
+                raise serializers.ValidationError(WAIT_AND_TRY_AGAIN_MESSAGE, code=errorcodes.REGISTRATION_RETRY)
 
             # OAuth users bypass local passwords
             instance.set_unusable_password()
