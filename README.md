@@ -145,7 +145,7 @@ app against your `platform`, see [the `frontend`'s README](https://github.com/in
 The `frontend` is served from a separate repository and can be found [here](https://github.com/inertlabs/frontend#readme).
 The `frontend` and `platform` containers can be started alongside each other to almost entirely
 emulate a `prod`-like environment locally. For functionality that still requires Internet-connected external
-services (e.g. emails and text messages), provision [the `dev-local` Terraform Workspace](https://github.com/inertlabs/infra/tree/main/terraform/environments/dev-local),
+services (e.g. emails and text messages), provision [the `dev-local` Terraform environment](https://github.com/inertlabs/infra/tree/main/terraform/environments/dev-local),
 which is meant to work alongside local Docker development.
 
 ### Documentation
