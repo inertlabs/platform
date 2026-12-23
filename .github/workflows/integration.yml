@@ -1,18 +1,10 @@
 name: "Integration Tests"
 
-run-name: "Integration Tests (`${{ inputs.suite }}` against `${{ inputs.frontend_ref }}`)"
+run-name: "Integration Tests (against `${{ inputs.frontend_ref }}`)"
 
 on:
   workflow_dispatch:
     inputs:
-      suite:
-        description: 'Test suite to run'
-        required: true
-        type: choice
-        default: smoke
-        options:
-          - smoke
-          - full
       frontend_ref:
         description: 'Frontend branch/tag to test with'
         required: false
@@ -29,11 +21,6 @@ on:
           - finer
   workflow_call:
     inputs:
-      suite:
-        description: 'Test suite to run'
-        required: false
-        type: string
-        default: 'smoke'
       frontend_ref:
         description: 'Frontend branch/tag to test with'
         required: false
@@ -57,9 +44,17 @@ env:
   PLATFORM: amd64
 
 jobs:
+  # The frontend suite's US legs, each named <region>-<category> as in the
+  # frontend's integration.yml: it runs integration_test/<category>_test.dart
+  # in a <region> browser, on its own test user.
   integration-test:
-    name: Integration Tests
+    name: Integration Tests (${{ matrix.leg }})
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [ us-account, us-planner, us-external, us-notes, us-forms ]
 
     env:
       FORCE_COLOR: 1
@@ -69,8 +64,7 @@ jobs:
       AWS_INTEGRATION_S3_SECRET_ACCESS_KEY: ${{ secrets.AWS_INTEGRATION_S3_SECRET_ACCESS_KEY }}
       PLATFORM_EMAIL_HOST_USER: ${{ secrets.PLATFORM_EMAIL_HOST_USER }}
       PLATFORM_EMAIL_HOST_PASSWORD: ${{ secrets.PLATFORM_EMAIL_HOST_PASSWORD }}
-      # Point to locally built images (not ECR)
-      INTEGRATION_EMAIL_SUFFIX: github-platform-${{ github.run_id }}
+      INTEGRATION_EMAIL_SUFFIX: github-platform-${{ github.run_id }}-${{ matrix.leg }}
       # Point to locally built images (not ECR)
       PLATFORM_RESOURCE_IMAGE: helium/platform-resource:amd64-latest
       PLATFORM_API_IMAGE: helium/platform-api:amd64-latest
@@ -184,26 +178,23 @@ jobs:
 
       - name: Run integration tests
         working-directory: frontend
+        env:
+          LEG: ${{ matrix.leg }}
         run: |
-          if [ "${{ inputs.suite }}" = "smoke" ]; then
-            make test-integration-smoke \
-              ENVIRONMENT=dev-local \
-              INTEGRATION_LOG_LEVEL=${{ inputs.log_level || 'fine' }}
-          else
-            make test-integration \
-              ENVIRONMENT=dev-local \
-              INTEGRATION_LOG_LEVEL=${{ inputs.log_level || 'fine' }} \
-              INTEGRATION_EMAIL_SUFFIX="${{ env.INTEGRATION_EMAIL_SUFFIX }}" \
-              INTEGRATION_REGION=us \
-              AWS_INTEGRATION_S3_ACCESS_KEY_ID="${{ env.AWS_INTEGRATION_S3_ACCESS_KEY_ID }}" \
-              AWS_INTEGRATION_S3_SECRET_ACCESS_KEY="${{ env.AWS_INTEGRATION_S3_SECRET_ACCESS_KEY }}"
-          fi
+          make test-integration \
+            ENVIRONMENT=dev-local \
+            INTEGRATION_LOG_LEVEL=${{ inputs.log_level || 'fine' }} \
+            INTEGRATION_EMAIL_SUFFIX="${{ env.INTEGRATION_EMAIL_SUFFIX }}" \
+            INTEGRATION_TARGET="integration_test/${LEG#*-}_test.dart" \
+            INTEGRATION_REGION="${LEG%%-*}" \
+            AWS_INTEGRATION_S3_ACCESS_KEY_ID="${{ env.AWS_INTEGRATION_S3_ACCESS_KEY_ID }}" \
+            AWS_INTEGRATION_S3_SECRET_ACCESS_KEY="${{ env.AWS_INTEGRATION_S3_SECRET_ACCESS_KEY }}"
 
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: integration-screenshots
+          name: integration-screenshots-${{ matrix.leg }}
           path: frontend/build/integration-screenshots/
           if-no-files-found: ignore
           retention-days: 30
