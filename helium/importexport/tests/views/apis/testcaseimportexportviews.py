@@ -1302,6 +1302,66 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(course_group.pk, course.course_group_id)
         self.assertTrue(Category.objects.filter(course=course, title='Default').exists())
 
+    def _graded_import_payload(self, grades_by_category):
+        payload = self._minimal_import_payload()
+        category = {**payload['categories'][0], 'weight': '50'}
+        payload['categories'] = [{**category, 'id': category_id, 'title': f'Category {category_id}'}
+                                 for category_id in grades_by_category]
+        payload['homework'] = [
+            {'id': homework_id, 'title': 'Quiz', 'start': '2024-02-15T10:00:00Z', 'end': '2024-02-15T12:00:00Z',
+             'completed': True, 'current_grade': grade, 'course': 1, 'category': category_id}
+            for homework_id, (category_id, grade) in enumerate(
+                ((category_id, grade) for category_id, grades in grades_by_category.items() for grade in grades),
+                start=1)]
+        return payload
+
+    def test_import_calculates_category_class_and_course_group_grades(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._graded_import_payload({1: ['80/100', '90/100'], 2: ['70/100']})
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        averages = dict(Category.objects.for_user(user.pk).values_list('title', 'average_grade'))
+        self.assertEqual((85, 70), (averages['Category 1'], averages['Category 2']))
+        self.assertEqual(77.5, Course.objects.for_user(user.pk).get().current_grade)
+        self.assertEqual(77.5, CourseGroup.objects.for_user(user.pk).get().overall_grade)
+
+    def test_import_recalculates_grades_as_often_for_many_assignments_as_for_few(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        recalculations = []
+
+        # WHEN
+        for count in (1, 10):
+            with mock.patch('helium.planner.tasks.gradingservice.recalculate_category_grade') as recalculate:
+                response = importexporthelper.post_import(
+                    self.client, self._graded_import_payload({1: ['80/100'] * count}))
+            self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+            recalculations.append(recalculate.call_count)
+
+        # THEN
+        self.assertEqual(recalculations[0], recalculations[1])
+
+    def test_saving_homework_after_a_rejected_import_recalculates_grades(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        category = categoryhelper.given_category_exists(course)
+        response = importexporthelper.post_import(self.client, self._graded_import_payload({1: ['invalid']}))
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # WHEN
+        homeworkhelper.given_homework_exists(course, category=category, completed=True, current_grade='80/100')
+
+        # THEN
+        category.refresh_from_db()
+        self.assertEqual(80, category.average_grade)
+
     def test_import_merges_resource_groups_into_a_same_titled_group(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)

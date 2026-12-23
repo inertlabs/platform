@@ -14,6 +14,7 @@ from rest_framework.exceptions import ValidationError
 from helium.common import enums, errorcodes
 from helium.common.utils import gradeutils, metricutils
 from helium.feed.models import ExternalCalendar
+from helium.planner.handlers.signals import suppress_cascade_recalculation
 from helium.planner.models import CourseGroup, Course, CourseSchedule, Homework, Event, Category, Reminder, \
     ResourceGroup, Resource
 from helium.importexport.services import examplescheduleguardservice
@@ -71,7 +72,8 @@ def import_example_schedule(user):
         with transaction.atomic():
             examplescheduleguardservice.promote_modified(user.pk)
 
-            imported = _bulk_import_example_schedule(data, user)
+            with suppress_cascade_recalculation(Homework):
+                imported = _bulk_import_example_schedule(data, user)
 
             shift_schedule_to_month(user, -1, imported)
 

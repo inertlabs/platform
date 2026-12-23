@@ -18,6 +18,7 @@ from helium.common.utils import gradeutils, taskutils
 from helium.common.utils.datetimeutils import as_utc_iso, reanchor_recurrence_rule, shift_datetime_to_date
 from helium.common.utils.validators import validate_recurrence_rule
 from helium.feed.serializers.externalcalendarserializer import ExternalCalendarSerializer
+from helium.planner.handlers.signals import suppress_cascade_recalculation
 from helium.planner.models import CourseGroup, Course, Event, Homework, Category, ResourceGroup
 from helium.importexport.services import legacyimportparity
 from helium.planner.serializers.categoryserializer import CategorySerializer
@@ -671,7 +672,7 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
     legacyimportparity.upgrade_legacy_import(data)
 
     if course_group_id is not None:
-        _verify_course_group_is_users(course_group_id, request.user)
+        _lock_users_course_group(course_group_id, request.user)
         data['course_groups'] = []
     if resource_group_id is not None:
         _verify_resource_group_is_users(resource_group_id, request.user)
@@ -707,8 +708,12 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
     event_remap = _import_events(events, request.user) if events else {}
 
     homework = data.get('homework', [])
-    homework_remap = _import_homework(homework, course_remap, category_remap, resource_remap,
-                                      request.user) if homework else {}
+    with suppress_cascade_recalculation(Homework):
+        homework_remap = _import_homework(homework, course_remap, category_remap, resource_remap,
+                                          request.user) if homework else {}
+    if homework_remap:
+        for course_id in set(course_remap.values()):
+            recalculate_category_grades_for_course.apply(args=(course_id,), throw=True)
 
     reminders = data.get('reminders', [])
     reminders_count = _import_reminders(reminders, request.user, event_remap, homework_remap,
@@ -743,8 +748,8 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
     )
 
 
-def _verify_course_group_is_users(course_group_id, user):
-    if not CourseGroup.objects.for_user(user.pk).filter(pk=course_group_id).exists():
+def _lock_users_course_group(course_group_id, user):
+    if not CourseGroup.objects.for_user(user.pk).select_for_update().filter(pk=course_group_id).first():
         raise ValidationError({'course_group': not_found_message(CourseGroup)}, code=errorcodes.UNRESOLVED_REFERENCE)
 
 

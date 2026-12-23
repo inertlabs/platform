@@ -31,7 +31,8 @@ _suppressed_senders: contextvars.ContextVar[frozenset] = contextvars.ContextVar(
 @contextmanager
 def suppress_cascade_recalculation(*senders):
     """
-    Stop a cascading delete from recalculating grades for the rows it is removing.
+    Stop a cascading delete from recalculating grades for the rows it is removing, or a bulk write
+    from recalculating them for every `Homework` it saves (it then recalculates them once itself).
 
     Name the senders whose recalculation the delete makes redundant. A sender left out still
     recalculates, which is what keeps a surviving parent's grade correct: deleting a Course has to
@@ -143,7 +144,7 @@ def save_event(sender, instance, **kwargs):
 
 @receiver(post_save, sender=Homework)
 def save_homework(sender, instance, **kwargs):
-    if instance.category_id:
+    if instance.category_id and not _suppressed(sender):
         recalculate_category_grade.apply(args=(instance.category_id,), throw=True)
 
     if not Reminder.objects.for_calendar_item(instance.pk, instance.calendar_item_type).exists():
