@@ -2,7 +2,7 @@
 Settings common to all deployment methods.
 """
 
-__version__ = "2.11.25"
+__version__ = "2.11.26"
 
 import json
 import os

@@ -8,6 +8,7 @@ from rest_framework.exceptions import ErrorDetail, ValidationError
 from helium.common import enums, errorcodes
 from helium.common.errormessages import not_found_message, titled_message
 from helium.feed.services.icalparseservice import parse_events
+from helium.planner.handlers.signals import suppress_cascade_recalculation
 from helium.planner.models import Category, Course, CourseGroup, Event, Homework
 from helium.planner.serializers.courseserializer import CourseSerializer
 from helium.planner.serializers.eventserializer import EventSerializer
@@ -62,6 +63,7 @@ def import_ics(request, calendar, *, target_type, course_id=None, course_group_i
         else:
             course, course_created = _resolve_target_course(
                 request, target_type, course_id, course_group_id, calendar, default_course_title)
+            Course.objects.lock_grades(course.pk)
             homework_count = _import_as_assignments(request, calendar, course, time_zone)
             _require_imported(homework_count)
             counts = (1 if course_created else 0), 0, homework_count
@@ -145,7 +147,8 @@ def _import_as_assignments(request, calendar, course, time_zone):
                                                  uncategorized))
             descriptions.append(parsed['description'])
 
-    _create_with_description_notes(request, Homework, assignments, descriptions, 'homework')
+    with suppress_cascade_recalculation(Homework):
+        _create_with_description_notes(request, Homework, assignments, descriptions, 'homework')
     if assignments:
         recalculate_category_grade.apply(args=(uncategorized.pk,), throw=True)
 
