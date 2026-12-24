@@ -1,7 +1,7 @@
 from django.test import SimpleTestCase
 
 from helium.common import enums
-from helium.common.utils.gradeutils import at_risk_threshold_for_time_zone, compatible_presets, \
+from helium.common.utils.gradeutils import as_ungraded, at_risk_threshold_for_time_zone, compatible_presets, \
     effective_grade_scale, format_grade_percent, is_compatible_preset, normalize_ungraded, preset_grade_scale
 
 
@@ -108,7 +108,7 @@ class TestCaseGradeUtils(SimpleTestCase):
         self.assertEqual(grade, '1,234.50%')
 
     def test_format_grade_percent_is_empty_when_ungraded(self):
-        for grade in (enums.UNGRADED, ''):
+        for grade in (enums.UNGRADED, '-1/150', ''):
             with self.subTest(grade=grade):
                 # WHEN
                 formatted = format_grade_percent(grade, enums.POINT)
@@ -116,20 +116,31 @@ class TestCaseGradeUtils(SimpleTestCase):
                 # THEN
                 self.assertEqual(formatted, '')
 
-    def test_normalize_ungraded_stores_every_ungraded_form_as_the_marker(self):
-        for grade in ('-1/50', '-1.0/100', ' -1 / 20 ', enums.UNGRADED):
+    def test_normalize_ungraded_keeps_the_points_possible(self):
+        for grade, expected in (('-1/50', '-1/50'), ('-1.0/150', '-1/150'), (' -1 / 20.0 ', '-1/20'),
+                                ('-1/12.50', '-1/12.5'), ('-1/1E+2', '-1/100'), (enums.UNGRADED, enums.UNGRADED)):
             with self.subTest(grade=grade):
                 # WHEN
                 normalized = normalize_ungraded(grade)
 
                 # THEN
-                self.assertEqual(normalized, enums.UNGRADED)
+                self.assertEqual(normalized, expected)
 
     def test_normalize_ungraded_leaves_real_grades_unchanged(self):
-        for grade in ('45/50', '0/100', '-1/0', ''):
+        for grade in ('45/50', '0/100', ''):
             with self.subTest(grade=grade):
                 # WHEN
                 normalized = normalize_ungraded(grade)
 
                 # THEN
                 self.assertEqual(normalized, grade)
+
+    def test_as_ungraded_keeps_the_points_possible(self):
+        for grade, expected in (('90/150', '-1/150'), ('-1/20', '-1/20'), ('12.5/12.50', '-1/12.5'),
+                                ('-1/0', enums.UNGRADED), ('', enums.UNGRADED)):
+            with self.subTest(grade=grade):
+                # WHEN
+                ungraded = as_ungraded(grade)
+
+                # THEN
+                self.assertEqual(ungraded, expected)

@@ -13,9 +13,8 @@ from helium.common import errorcodes
 from helium.common.handlers.exceptions import helium_exception_handler
 
 
-def _context(client_version=None):
-    headers = {'HTTP_X_CLIENT_VERSION': client_version} if client_version else {}
-    return {'request': Request(APIRequestFactory().get('/', **headers))}
+def _context():
+    return {'request': Request(APIRequestFactory().get('/'))}
 
 
 class TestCaseExceptions(TestCase):
@@ -99,22 +98,12 @@ class TestCaseExceptions(TestCase):
         # THEN
         mock_handler.assert_called_once_with(exc, context)
 
-    def test_field_errors_for_a_legacy_app(self):
-        # GIVEN
-        exc = ValidationError({'title': ['This field is required.']}, code='required')
-
-        # WHEN
-        response = helium_exception_handler(exc, _context(client_version='3.16.12+361'))
-
-        # THEN
-        self.assertEqual(response.data, {'title': ['This field is required.']})
-
     def test_field_errors_with_codes(self):
         # GIVEN
         exc = ValidationError({'title': ['This field is required.'], 'nested': {'start': ['Bad.']}}, code='required')
 
         # WHEN
-        response = helium_exception_handler(exc, _context(client_version='3.16.14'))
+        response = helium_exception_handler(exc, _context())
 
         # THEN
         self.assertEqual(response.data, {
@@ -132,16 +121,6 @@ class TestCaseExceptions(TestCase):
         # THEN
         self.assertEqual(response.data, [{'message': "'email' is required", 'code': 'required'}])
 
-    def test_detail_for_a_legacy_app(self):
-        # GIVEN
-        exc = NotFound('No Course matches the given query.')
-
-        # WHEN
-        response = helium_exception_handler(exc, _context(client_version='3.16.12'))
-
-        # THEN
-        self.assertEqual(response.data, {'detail': 'No Course matches the given query.'})
-
     def test_detail_with_codes(self):
         for exc, code in ((NotFound('No Course matches the given query.'), 'not_found'),
                           (Http404('No Course matches the given query.'), 'not_found'),
@@ -158,13 +137,13 @@ class TestCaseExceptions(TestCase):
                 self.assertIsInstance(response.data['detail'], str)
 
     def test_coded_bodies_pass_through_with_codes(self):
-        for exc in (InvalidToken(),
-                    PermissionDenied(detail={'detail': 'Not active.', 'code': 'account_inactive', 'email': 'a@b.c'}),
-                    ValidationError({'error': 'invalid_request', 'error_description': 'Bad.'})):
+        for exc, expected in (
+                (InvalidToken(), {'detail': 'Please sign in to continue.', 'code': 'token_not_valid'}),
+                (PermissionDenied(detail={'detail': 'Not active.', 'code': 'account_inactive', 'email': 'a@b.c'}),
+                 {'detail': 'Not active.', 'code': 'account_inactive', 'email': 'a@b.c'}),
+                (ValidationError({'error': 'invalid_request', 'error_description': 'Bad.'}),
+                 {'error': 'invalid_request', 'error_description': 'Bad.'})):
             with self.subTest(exc=exc):
-                # GIVEN
-                expected = helium_exception_handler(exc, _context(client_version='3.16.12')).data
-
                 # WHEN
                 response = helium_exception_handler(exc, _context())
 

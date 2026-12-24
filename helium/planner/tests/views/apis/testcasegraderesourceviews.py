@@ -8,6 +8,7 @@ from rest_framework.test import APITestCase
 from helium.auth.tests.helpers import userhelper
 from helium.common import enums
 from helium.common.tests.helpers import commonhelper
+from helium.planner.models import Category, Course
 from helium.planner.services import neededgradeservice
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper, categoryhelper, homeworkhelper
 
@@ -237,6 +238,94 @@ class TestCaseGradeResourceViews(APITestCase):
         self.assertIsNone(response.data['category'])
         self.assertAlmostEqual(87, response.data['needed_grade'], places=4, msg='(0.7 × 210 − 60) / 100 = 87%')
         self.assertAlmostEqual(87, response.data['assignment']['needed_points'], places=4)
+
+    def test_needed_grade_points_based_uses_the_points_ungraded_work_is_worth(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        category = categoryhelper.given_category_exists(course, weight=0)
+        homeworkhelper.given_homework_exists(course, category=category, completed=True, current_grade='30/50')
+        homeworkhelper.given_homework_exists(course, category=category, completed=True, current_grade='30/60')
+        project = homeworkhelper.given_homework_exists(course, title='Project', category=category,
+                                                       current_grade='-1/20')
+
+        # WHEN
+        response = self.client.get(reverse('planner_resource_grades_needed'),
+                                   {'course': course.pk, 'target': project.pk, 'desired_grade': 70})
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual('unachievable', response.data['state'])
+        self.assertAlmostEqual(155, response.data['needed_grade'], places=4, msg='(0.7 × 130 − 60) / 20 = 155%')
+        self.assertAlmostEqual(31, response.data['assignment']['needed_points'], places=4)
+        self.assertEqual(20, response.data['assignment']['points_possible'])
+
+    def test_needed_grade_points_based_uses_the_points_other_ungraded_work_is_worth(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        category = categoryhelper.given_category_exists(course, weight=0)
+        homeworkhelper.given_homework_exists(course, category=category, completed=True, current_grade='60/110')
+        homeworkhelper.given_homework_exists(course, category=category, current_grade='-1/110')
+        project = homeworkhelper.given_homework_exists(course, title='Project', category=category,
+                                                       current_grade='-1/20')
+
+        # WHEN
+        response = self.client.get(reverse('planner_resource_grades_needed'),
+                                   {'course': course.pk, 'target': project.pk, 'desired_grade': 70})
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertAlmostEqual(240, response.data['needed_grade'], places=4,
+                               msg='(0.7 × 240 − 60 − 60) / 20 = 240%, the other 110 points at the current 60/110')
+
+    def test_completed_homework_worth_points_other_than_100_is_ungraded_everywhere(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+        course = coursehelper.given_course_exists(course_group)
+        category = categoryhelper.given_category_exists(course, weight=0)
+        homeworkhelper.given_homework_exists(course, category=category, completed=True, current_grade='45/50')
+        homeworkhelper.given_homework_exists(course, category=category, completed=True, current_grade='-1/150')
+        group_kwargs = {'course_group': course_group.pk}
+        course_kwargs = {**group_kwargs, 'course': course.pk}
+
+        # WHEN
+        grades = self.client.get(reverse('planner_resource_grades')).data['course_groups'][0]
+        export = self.client.get(reverse('importexport_export')).json()
+        graded_course = grades['courses'][0]
+        counted = {
+            'grades term': grades,
+            'grades class': graded_course,
+            'grades category': next(c for c in graded_course['categories'] if c['id'] == category.pk),
+            'terms': self.client.get(reverse('planner_coursegroups_list')).data[0],
+            'term': self.client.get(reverse('planner_coursegroups_detail', kwargs={'pk': course_group.pk})).data,
+            'classes': self.client.get(reverse('planner_courses_list')).data[0],
+            'term classes': self.client.get(reverse('planner_coursegroups_courses_list', kwargs=group_kwargs)).data[0],
+            'class': self.client.get(reverse('planner_coursegroups_courses_detail',
+                                             kwargs={**group_kwargs, 'pk': course.pk})).data,
+            'categories': next(c for c in self.client.get(reverse('planner_categories_list')).data
+                               if c['id'] == category.pk),
+            'class categories': next(c for c in self.client.get(
+                reverse('planner_coursegroups_courses_categories_list', kwargs=course_kwargs)).data
+                                     if c['id'] == category.pk),
+            'category': self.client.get(reverse('planner_coursegroups_courses_categories_detail',
+                                                kwargs={**course_kwargs, 'pk': category.pk})).data,
+            'exported term': export['course_groups'][0],
+            'exported class': export['courses'][0],
+            'exported category': next(c for c in export['categories'] if c['id'] == category.pk),
+        }
+
+        # THEN
+        ungraded = [item for item in graded_course['homework_series'] if not item['graded']]
+        self.assertEqual([150], [item['points_possible'] for item in ungraded])
+        self.assertEqual(50, graded_course['points_possible'])
+        self.assertAlmostEqual(90, float(graded_course['overall_grade']), places=4)
+        for name, data in counted.items():
+            with self.subTest(name=name):
+                self.assertEqual((2, 1), (data['num_homework_completed'], data['num_homework_graded']))
+        self.assertEqual(1, Course.objects.for_user(user.pk).num_homework_graded())
+        self.assertEqual(1, Category.objects.for_user(user.pk).num_homework_graded())
 
     def test_needed_grade_points_based_counts_other_occurrences_of_a_repeating_target_as_remaining(self):
         # GIVEN

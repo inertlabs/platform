@@ -54,7 +54,7 @@ def validate_fraction(value):
     if n < 0 and n != -1:
         raise ValidationError(gettext('The grade does not appear to be valid.'), code=errorcodes.GRADE_OUT_OF_RANGE)
 
-    if abs(n / d * 100) > limits.MAX_GRADE_PERCENT:
+    if n != -1 and n / d * 100 > limits.MAX_GRADE_PERCENT:
         raise ValidationError(gettext('The grade does not appear to be valid.'), code=errorcodes.GRADE_OUT_OF_RANGE)
 
     return f'{commonutils.remove_exponent(n.normalize())}/{commonutils.remove_exponent(d.normalize())}'

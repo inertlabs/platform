@@ -13,6 +13,7 @@ from django.db.models import F, Count, Q, Case, When, Exists, OuterRef, FloatFie
 
 from helium.common import enums
 from helium.common.utils import commonutils, gradeutils
+from helium.planner.managers.homeworkmanager import graded_homework
 from helium.planner.models import CourseGroup, Course, Category, Homework
 from helium.planner.services import recurrenceservice
 
@@ -60,8 +61,7 @@ def get_grade_data(user_id):
                          ),
                          annotated_num_homework_graded=Count(
                              'courses__homework',
-                             filter=(Q(courses__homework__completed=True)
-                                     & ~Q(courses__homework__current_grade=enums.UNGRADED)),
+                             filter=graded_homework('courses__homework'),
                              distinct=True
                          )
                      )
@@ -99,8 +99,7 @@ def get_grade_data(user_id):
                                        ),
                                        annotated_num_homework_graded=Count(
                                            'homework',
-                                           filter=(Q(homework__completed=True)
-                                                   & ~Q(homework__current_grade=enums.UNGRADED)),
+                                           filter=graded_homework('homework'),
                                            distinct=True
                                        ),
                                        annotated_has_weighted_grading=Exists(
@@ -125,7 +124,7 @@ def get_grade_data(user_id):
         # to avoid an N+1 when computing homework_series per course.
         ungraded_by_course = {}
         for hw in (Homework.objects
-                   .filter(course__course_group_id=course_group['id'], current_grade=enums.UNGRADED,
+                   .filter(course__course_group_id=course_group['id'], current_grade__startswith=enums.UNGRADED_PREFIX,
                            recurrence_rule__isnull=True)
                    .order_by('start')
                    .values('id', 'title', 'start', 'course_id', 'category_id', 'current_grade')):
@@ -155,7 +154,7 @@ def get_grade_data(user_id):
                              ),
                              annotated_num_homework_graded=Count(
                                  'homework',
-                                 filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED),
+                                 filter=graded_homework('homework'),
                                  distinct=True
                              )
                          )

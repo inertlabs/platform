@@ -283,7 +283,7 @@ class ImportResourceView(ViewSet, HeliumAPIView):
             except importservice.ImportRowValidationError as error:
                 if request.headers.get(settings.STRUCTURED_ERRORS_HEADER) != '1':
                     raise
-                return Response({**error_body(request, error.detail), 'row_errors': error.row_errors},
+                return Response({**error_body(error.detail), 'row_errors': error.row_errors},
                                 status=status.HTTP_400_BAD_REQUEST)
             except ValueError:
                 raise ValidationError({

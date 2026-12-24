@@ -89,8 +89,7 @@ class SupportContactView(HeliumAPIView):
                 create_jsm_request(**fields)
         except JsmRequestException:
             return Response(
-                detail_body(request,
-                            gettext('We were unable to deliver your message. Please email %(email)s directly.') % {
+                detail_body(gettext('We were unable to deliver your message. Please email %(email)s directly.') % {
                                 'email': settings.ADMIN_EMAIL_ADDRESS},
                             errorcodes.SUPPORT_DELIVERY_FAILED),
                 status=status.HTTP_502_BAD_GATEWAY,

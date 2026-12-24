@@ -12,13 +12,14 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.renderers import JSONRenderer
 from rest_framework.viewsets import ViewSet
 
-from helium.common import enums, errorcodes
+from helium.common import errorcodes
 from helium.common.utils import metricutils
 from helium.common.views.base import HeliumAPIView, int_query_param
 from helium.feed.models import ExternalCalendar
 from helium.feed.services import feedservice
 from helium.importexport.serializers.exportserializer import ExportSerializer
 from helium.importexport.services import sanitizedexportservice
+from helium.planner.managers.homeworkmanager import graded_homework
 from helium.planner.models import CourseGroup, Course, CourseSchedule, Category, ResourceGroup, Resource, Event, \
     Homework, Reminder, Note
 
@@ -58,16 +59,14 @@ class ExportResourceView(ViewSet, HeliumAPIView):
                 annotated_num_homework_completed=Count('courses__homework',
                                                        filter=Q(courses__homework__completed=True), distinct=True),
                 annotated_num_homework_graded=Count('courses__homework',
-                                                    filter=Q(courses__homework__completed=True) &
-                                                    ~Q(courses__homework__current_grade=enums.UNGRADED),
+                                                    filter=graded_homework('courses__homework'),
                                                     distinct=True),
             ),
             'courses': Course.objects.for_user(user.pk).annotate(
                 annotated_num_homework=Count('homework', distinct=True),
                 annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True), distinct=True),
                 annotated_num_homework_graded=Count('homework',
-                                                    filter=Q(homework__completed=True) &
-                                                    ~Q(homework__current_grade=enums.UNGRADED),
+                                                    filter=graded_homework('homework'),
                                                     distinct=True),
                 annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'), weight__gt=0)),
             ).prefetch_related('notes_set'),
@@ -76,8 +75,7 @@ class ExportResourceView(ViewSet, HeliumAPIView):
                 annotated_num_homework=Count('homework'),
                 annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
                 annotated_num_homework_graded=Count('homework',
-                                                    filter=Q(homework__completed=True) &
-                                                    ~Q(homework__current_grade=enums.UNGRADED)),
+                                                    filter=graded_homework('homework')),
             ),
             'resource_groups': ResourceGroup.objects.for_user(user.pk),
             'resources': Resource.objects.for_user(user.pk),

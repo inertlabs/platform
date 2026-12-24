@@ -63,6 +63,19 @@ class TestCaseSanitizedExportService(TestCase):
         self.assertEqual(set(data), {'time_zone', 'course_groups', 'courses', 'course_schedules', 'categories',
                                      'resource_groups', 'resources', 'homework'})
 
+    def test_shared_homework_keeps_its_points_possible_without_its_score(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        course = coursehelper.given_course_exists(coursegrouphelper.given_course_group_exists(user))
+        homeworkhelper.given_homework_exists(course, completed=True, current_grade='17/20')
+        homeworkhelper.given_homework_exists(course, current_grade='-1/150')
+
+        # WHEN
+        data = sanitizedexportservice.sanitize_for_share(course)
+
+        # THEN
+        self.assertEqual([homework['current_grade'] for homework in data['homework']], ['-1/20', '-1/150'])
+
     def test_a_shared_group_numbers_ids_from_one_and_keeps_references(self):
         # GIVEN
         user = userhelper.given_a_user_exists()

@@ -1,6 +1,5 @@
 import logging
 
-from django.conf import settings
 from rest_framework import status
 from rest_framework.exceptions import APIException, ErrorDetail, NotAuthenticated, Throttled
 from rest_framework.response import Response
@@ -11,7 +10,6 @@ from helium.common import errorcodes
 from helium.common.errormessages import SIGN_IN_TO_CONTINUE_MESSAGE, WAIT_AND_TRY_AGAIN_MESSAGE, throttled_message
 from helium.common.utils import taskutils
 from helium.common.utils.commonutils import PreconditionFailedError
-from helium.common.utils.versionutils import client_version_gte, get_client_version
 
 logger = logging.getLogger(__name__)
 
@@ -28,30 +26,22 @@ class WriteConflictError(APIException):
     default_code = errorcodes.WRITE_CONFLICT
 
 
-def wants_legacy_errors(request) -> bool:
-    """
-    Deprecated: Remove once all clients and MINIMUM_SUPPORTED_VERSION are at or above 3.16.14.
-    """
-    return (get_client_version(request) is not None
-            and not client_version_gte(request, settings.LEGACY_ERROR_FORMAT_BEFORE_VERSION))
-
-
-def detail_body(request, message, code) -> dict:
+def detail_body(message, code) -> dict:
     """
     The `{"detail": ...}` body of an error, with its `code` alongside.
     """
-    if wants_legacy_errors(request):
-        return {'detail': message}
     return {'detail': message, 'code': code}
 
 
-def error_body(request, data):
+def error_body(data):
     """
     An error response's body, with a `code` beside each message.
     """
-    if wants_legacy_errors(request):
+    if isinstance(data, dict) and any(key in data for key in _CODED_BODY_KEYS):
         return data
-    return _with_codes(data)
+    if isinstance(data, dict) and list(data) == ['detail'] and isinstance(data['detail'], ErrorDetail):
+        return {'detail': data['detail'], 'code': data['detail'].code}
+    return _full_details(data)
 
 
 def helium_exception_handler(exc, context):
@@ -74,17 +64,9 @@ def helium_exception_handler(exc, context):
     response = exception_handler(exc, context)
 
     if response is not None:
-        response.data = error_body(context['request'], response.data)
+        response.data = error_body(response.data)
 
     return response
-
-
-def _with_codes(data):
-    if isinstance(data, dict) and any(key in data for key in _CODED_BODY_KEYS):
-        return data
-    if isinstance(data, dict) and list(data) == ['detail'] and isinstance(data['detail'], ErrorDetail):
-        return {'detail': data['detail'], 'code': data['detail'].code}
-    return _full_details(data)
 
 
 def _full_details(detail):

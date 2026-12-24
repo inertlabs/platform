@@ -4,6 +4,7 @@ from typing import List, Optional, Set, Tuple
 
 from helium.common import enums
 from helium.common.timezones import COUNTRY_BY_TIME_ZONE
+from helium.common.utils import commonutils
 
 _AT_RISK_THRESHOLD_OVERRIDES_BY_COUNTRY = {
     **dict.fromkeys(['GB', 'IE', 'IN', 'PK', 'BD'], 50),
@@ -99,7 +100,7 @@ def format_grade_percent(grade: str, number_format: int) -> str:
     :return: The formatted grade, or an empty string when it's ungraded.
     """
     earned, _, possible = grade.partition('/')
-    if grade == enums.UNGRADED or not possible:
+    if grade.startswith(enums.UNGRADED_PREFIX) or not possible:
         return ''
 
     percent = (Decimal(earned) / Decimal(possible) * 100).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
@@ -121,14 +122,29 @@ def default_grade_scale():
     return preset_grade_scale(enums.GRADE_SCALE_NONE)
 
 
+def as_ungraded(grade: str) -> str:
+    """
+    :param grade: A `current_grade` fraction.
+    :return: The ungraded grade with the same points possible (e.g. `"-1/150"` for `"90/150"`), or `"-1/100"` when
+        `grade` has no points possible.
+    """
+    try:
+        points_possible = Decimal(grade.partition('/')[2].strip())
+    except InvalidOperation:
+        return enums.UNGRADED
+    if points_possible <= 0:
+        return enums.UNGRADED
+    return f'{enums.UNGRADED_PREFIX}{commonutils.remove_exponent(points_possible)}'
+
+
 def normalize_ungraded(grade: str) -> str:
     """
     :param grade: A `current_grade` fraction.
-    :return: The ungraded marker if `grade` has a numerator of -1 (e.g. `"-1/50"`), otherwise `grade` unchanged.
+    :return: The canonical ungraded grade if `grade` has a numerator of -1 (e.g. `"-1/150"` for `"-1.0/150"`),
+        otherwise `grade` unchanged.
     """
-    numerator, _, denominator = grade.partition('/')
     try:
-        is_ungraded = Decimal(numerator.strip()) == -1 and Decimal(denominator.strip()) > 0
+        is_ungraded = Decimal(grade.partition('/')[0].strip()) == -1
     except InvalidOperation:
         return grade
-    return enums.UNGRADED if is_ungraded else grade
+    return as_ungraded(grade) if is_ungraded else grade

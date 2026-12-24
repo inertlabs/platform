@@ -316,9 +316,6 @@ REFRESH_TOKEN_TTL_DAYS = 14
 # Terraform code (never here) when it needs to be changed.
 MINIMUM_SUPPORTED_VERSION = config('PLATFORM_MINIMUM_SUPPORTED_VERSION', '0.0.0')
 
-# Deprecated: Remove once all clients and MINIMUM_SUPPORTED_VERSION are at or above 3.16.14
-LEGACY_ERROR_FORMAT_BEFORE_VERSION = '3.16.14'
-
 if ACCESS_TOKEN_TTL_MINUTES < 3:
     raise ImproperlyConfigured("ACCESS_TOKEN_TTL_MINUTES cannot be less than 3")
 
@@ -479,7 +476,8 @@ SPECTACULAR_SETTINGS = {
         "reports `false` in that mode. Homework created without a category goes in the course's `Uncategorized` "
         "category.\n"
         "5. `POST /planner/coursegroups/{course_group}/courses/{course}/homework/` — individual homework. "
-        "Set `current_grade` to `\"-1/100\"` for ungraded items.\n"
+        "Set `current_grade` to `\"-1/<possible>\"` for ungraded items, e.g. `\"-1/150\"` for one worth 150 "
+        "points, or `\"-1/100\"` when the syllabus doesn't give points.\n"
         "6. (Optional) `POST /planner/events/` — non-course calendar items (study sessions, office hours). "
         "Events have no Course dependency.\n"
         "7. (Optional) `POST /planner/reminders/` — push/email reminders attached to exactly one parent "

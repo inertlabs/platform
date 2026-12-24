@@ -116,8 +116,8 @@ class CourseGroupCourseHomeworkApiListView(HeliumCalendarItemAPIView, CreateMode
                 'new_ungraded_assignment',
                 summary='Ungraded homework due later in the course',
                 description=(
-                    'An ungraded homework. `current_grade` uses the sentinel `-1/100`; the '
-                    'gradebook ignores rows with that value.'
+                    'An ungraded homework. `current_grade` uses the `-1/<possible>` form, with the points it\'s '
+                    'worth, or 100 when they aren\'t known; it doesn\'t count toward the grade.'
                 ),
                 value={
                     'title': 'Problem Set 3',

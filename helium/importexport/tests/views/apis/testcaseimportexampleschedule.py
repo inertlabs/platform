@@ -172,7 +172,7 @@ class TestCaseImportExampleScheduleViews(APITestCase):
                                              json.dumps({'email': 'test@test.com', 'username': 'my_test_user',
                                                          'password': 'test_pass_1!',
                                                          'time_zone': 'America/Chicago'}),
-                                             content_type='application/json', HTTP_X_CLIENT_VERSION='3.9.5')
+                                             content_type='application/json')
         self.assertEqual(register_response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(CourseGroup.objects.count(), 0)
         user = get_user_model().objects.get(email='test@test.com')
