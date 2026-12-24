@@ -16,7 +16,7 @@ def normalize_ungraded_grades(apps, schema_editor):
     category_ids = set()
     course_ids = set()
     for homework in Homework.objects.filter(current_grade__startswith='-').exclude(current_grade=enums.UNGRADED):
-        if gradeutils.normalize_ungraded(homework.current_grade) == enums.UNGRADED:
+        if gradeutils.normalize_ungraded(homework.current_grade).startswith(enums.UNGRADED_PREFIX):
             Homework.objects.filter(pk=homework.pk).update(current_grade=enums.UNGRADED)
             category_ids.add(homework.category_id)
             course_ids.add(homework.course_id)

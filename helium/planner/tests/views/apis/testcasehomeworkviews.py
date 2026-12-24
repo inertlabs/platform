@@ -296,7 +296,7 @@ class TestCaseHomeworkViews(APITestCase):
         self.assertEqual(clone.category_id, source.category_id)
         self.assertEqual(list(clone.resources.values_list('pk', flat=True)), [resource.pk])
 
-        self.assertEqual(clone.current_grade, '-1/100')
+        self.assertEqual(clone.current_grade, '-1/30')
         self.assertFalse(clone.completed)
         self.assertIsNone(clone.completed_at)
 
@@ -436,7 +436,7 @@ class TestCaseHomeworkViews(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         homeworkhelper.verify_homework_matches_data(self, homework, response.data)
 
-    def test_update_homework_stores_any_ungraded_form_as_ungraded(self):
+    def test_update_homework_ungraded_keeps_its_points_possible(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
         course_group, course, category = coursehelper.given_course_with_category_exists(user)
@@ -448,14 +448,14 @@ class TestCaseHomeworkViews(APITestCase):
         response = self.client.patch(reverse('planner_coursegroups_courses_homework_detail',
                                              kwargs={'course_group': course_group.pk, 'course': course.pk,
                                                      'pk': homework.pk}),
-                                     json.dumps({'current_grade': '-1/50'}),
+                                     json.dumps({'current_grade': '-1.0/150'}),
                                      content_type='application/json')
 
         # THEN
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         homework.refresh_from_db()
         course.refresh_from_db()
-        self.assertEqual(homework.current_grade, enums.UNGRADED)
+        self.assertEqual(homework.current_grade, '-1/150')
         self.assertEqual(float(course.current_grade), 90)
 
     def test_update_homework_with_negative_score_fails(self):
@@ -1431,6 +1431,29 @@ class TestCaseHomeworkOccurrenceViews(APITestCase):
                                  [datetime.date(2030, 5, 13), datetime.date(2030, 5, 20), datetime.date(2030, 5, 27),
                                   datetime.date(2030, 6, 3)])
 
+    def test_repeating_homework_and_its_occurrences_keep_the_points_possible(self):
+        # GIVEN
+        tz = ZoneInfo('Europe/Amsterdam')
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
+        course_group, course, category = _given_course(user)
+        start = datetime.datetime(2030, 5, 6, 9, 0, tzinfo=tz)
+
+        # WHEN
+        response = _post(self.client, course_group, course, {
+            **_homework_data(course, category, start), 'recurrence_rule': 'FREQ=WEEKLY;BYDAY=MO',
+            'current_grade': '-1/20'})
+        series = Homework.objects.get(pk=response.data['id'])
+        occurrence_response = _patch(self.client, series, {'completed': True},
+                                     f'scope=this&occurrence_start={datetimeutils.as_utc_iso(start)}')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertIsNotNone(series.recurrence_rule)
+        self.assertEqual(series.current_grade, '-1/20')
+        self.assertEqual(occurrence_response.status_code, status.HTTP_200_OK, occurrence_response.data)
+        self.assertNotEqual(occurrence_response.data['id'], series.pk)
+        self.assertEqual(occurrence_response.data['current_grade'], '-1/20')
+
     def test_patch_all_completing_or_grading_a_repeating_homework_returns_400(self):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='Europe/Amsterdam')
@@ -1461,7 +1484,7 @@ class TestCaseHomeworkOccurrenceViews(APITestCase):
         start = datetime.datetime(2030, 5, 6, 9, 0, tzinfo=tz)
         homework = homeworkhelper.given_homework_exists(
             course, title='Quiz 5', category=category, start=start, end=start + datetime.timedelta(hours=1),
-            completed=True, current_grade='90/100', resources=[resource])
+            completed=True, current_grade='18/20', resources=[resource])
         reminderhelper.given_reminder_exists(user, homework=homework, offset=30, message='Quiz soon')
         note = notehelper.given_note_linked_to_homework(user, homework)
         attachment = attachmenthelper.given_attachment_exists(user, homework=homework)
@@ -1475,7 +1498,7 @@ class TestCaseHomeworkOccurrenceViews(APITestCase):
         homework.refresh_from_db()
         self.assertIsNone(homework.recurrence_rule)
         self.assertTrue(homework.completed)
-        self.assertEqual(homework.current_grade, '90/100')
+        self.assertEqual(homework.current_grade, '18/20')
         self.assertEqual(list(note.homework.values_list('pk', flat=True)), [homework.pk])
         attachment.refresh_from_db()
         self.assertEqual(attachment.homework_id, homework.pk)
@@ -1483,7 +1506,7 @@ class TestCaseHomeworkOccurrenceViews(APITestCase):
         self.assertEqual(series.title, 'Quiz 5')
         self.assertEqual(series.category_id, category.pk)
         self.assertFalse(series.completed)
-        self.assertEqual(series.current_grade, '-1/100')
+        self.assertEqual(series.current_grade, '-1/20')
         self.assertEqual(list(series.resources.values_list('pk', flat=True)), [resource.pk])
         self.assertEqual(list(series.reminders.values_list('message', flat=True)), ['Quiz soon'])
         self.assertFalse(series.notes_set.exists())

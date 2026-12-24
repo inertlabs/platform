@@ -1,9 +1,9 @@
 import logging
 
-from django.db.models import Count, Q, Case, When
+from django.db.models import Count, Case, When
 
-from helium.common import enums
 from helium.common.managers.basemanager import BaseManager, BaseQuerySet
+from helium.planner.managers.homeworkmanager import graded_homework
 
 logger = logging.getLogger(__name__)
 
@@ -28,8 +28,7 @@ class CategoryQuerySet(BaseQuerySet):
     def num_homework_graded(self):
         return self.aggregate(
             homework_count=Count(Case(
-                When(Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED),
-                     then=1))))['homework_count']
+                When(graded_homework('homework'), then=1))))['homework_count']
 
 
 class CategoryManager(BaseManager):

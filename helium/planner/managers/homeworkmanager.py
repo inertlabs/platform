@@ -1,9 +1,23 @@
 import logging
+from typing import Optional
+
+from django.db.models import Q
 
 from helium.common import enums
 from helium.common.managers.basemanager import BaseManager, BaseQuerySet
 
 logger = logging.getLogger(__name__)
+
+
+def graded_homework(relation: Optional[str] = None) -> Q:
+    """
+    :param relation: The lookup path to homework from the queried model (e.g. `"courses__homework"`), or None on
+        homework itself.
+    :return: The filter for homework that counts toward grades: completed, with a grade.
+    """
+    prefix = f'{relation}__' if relation else ''
+    return (Q(**{f'{prefix}completed': True})
+            & ~Q(**{f'{prefix}current_grade__startswith': enums.UNGRADED_PREFIX}))
 
 
 class HomeworkQuerySet(BaseQuerySet):
@@ -23,7 +37,7 @@ class HomeworkQuerySet(BaseQuerySet):
         return self.filter(category_id=category_id)
 
     def graded(self):
-        return self.completed().exclude(current_grade=enums.UNGRADED)
+        return self.filter(graded_homework())
 
     def completed(self, completed=True):
         return self.filter(completed=completed)

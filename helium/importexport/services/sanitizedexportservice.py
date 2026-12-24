@@ -5,6 +5,7 @@ from django.utils.translation import gettext
 from rest_framework.exceptions import ValidationError
 
 from helium.common import enums, errorcodes
+from helium.common.utils import gradeutils
 from helium.planner.models import CourseGroup, Course, CourseSchedule, Category, Homework, Resource, ResourceGroup
 from helium.planner.serializers.categoryserializer import CategorySerializer
 from helium.planner.serializers.coursegroupserializer import CourseGroupSerializer
@@ -24,8 +25,8 @@ _ROW_KEYS = ('id', 'created_at', 'updated_at')
 class ShareRule(NamedTuple):
     """
     How each of a model's fields is shared: `share` fields are copied, `reset` fields are written with the value a new
-    item starts with, `replace` fields are re-pointed to the recipient's (or the copied) objects, and `never` fields
-    don't leave the server. Every field of the model is in exactly one.
+    item starts with (a function is given the shared item's value), `replace` fields are re-pointed to the recipient's
+    (or the copied) objects, and `never` fields don't leave the server. Every field of the model is in exactly one.
     """
     share: Tuple[str, ...]
     reset: Dict[str, Any]
@@ -60,7 +61,7 @@ SHARE_RULES = {
         never=_ROW_KEYS),
     Homework: ShareRule(
         share=('title', 'all_day', 'show_end_time', 'start', 'end', 'recurrence_rule', 'exception_dates'),
-        reset={'priority': Homework._meta.get_field('priority').default, 'current_grade': enums.UNGRADED,
+        reset={'priority': Homework._meta.get_field('priority').default, 'current_grade': gradeutils.as_ungraded,
                'completed': False, 'completed_at': None},
         replace=('category', 'course', 'resources'),
         never=_ROW_KEYS),
@@ -182,7 +183,9 @@ def _shared_rows(serializer_class, instances, ids, replaced=lambda instance: {})
     rows = []
     for instance in instances:
         row = {'id': ids[instance.pk]}
-        for name, value in [(name, getattr(instance, name)) for name in rule.share] + list(rule.reset.items()):
+        reset = [(name, value(getattr(instance, name)) if callable(value) else value)
+                 for name, value in rule.reset.items()]
+        for name, value in [(name, getattr(instance, name)) for name in rule.share] + reset:
             row[name] = None if value is None else fields[name].to_representation(value)
         rows.append({**row, **replaced(instance)})
     return rows

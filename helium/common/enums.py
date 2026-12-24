@@ -200,7 +200,8 @@ SCHEDULE_TEMPLATES = {
 SCHEDULE_TEMPLATE_CHOICES = tuple((key, template['label']) for key, template in SCHEDULE_TEMPLATES.items())
 
 
-UNGRADED = '-1/100'
+UNGRADED_PREFIX = '-1/'
+UNGRADED = f'{UNGRADED_PREFIX}100'
 NO_GRADE = -1
 
 

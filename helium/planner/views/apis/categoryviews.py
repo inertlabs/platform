@@ -9,10 +9,11 @@ from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, UpdateMode
     CreateModelMixin
 from rest_framework.permissions import IsAuthenticated
 
-from helium.common import enums, errorcodes
+from helium.common import errorcodes
 from helium.common.permissions import IsOwner
 from helium.common.views.base import IF_MATCH_PARAMETER, HeliumAPIView, PreconditionMixin
 from helium.planner.filters import CategoryFilter
+from helium.planner.managers.homeworkmanager import graded_homework
 from helium.planner.models import Category, Course, Homework
 from helium.planner.permissions import IsCourseOwner, IsCourseGroupOwner
 from helium.planner.serializers.categoryserializer import CategorySerializer
@@ -35,8 +36,7 @@ class UserCategoriesApiListView(HeliumAPIView, ListModelMixin):
                 annotated_num_homework=Count('homework'),
                 annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
                 annotated_num_homework_graded=Count('homework',
-                                                    filter=Q(homework__completed=True) &
-                                                    ~Q(homework__current_grade=enums.UNGRADED))
+                                                    filter=graded_homework('homework'))
             )
         else:
             return Category.objects.none()
@@ -67,8 +67,7 @@ class CourseGroupCourseCategoriesApiListView(HeliumAPIView, ListModelMixin, Crea
                         annotated_num_homework=Count('homework'),
                         annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
                         annotated_num_homework_graded=Count('homework',
-                                                            filter=Q(homework__completed=True) &
-                                                            ~Q(homework__current_grade=enums.UNGRADED))
+                                                            filter=graded_homework('homework'))
                     ))
         else:
             return Category.objects.none()
@@ -137,8 +136,7 @@ class CourseGroupCourseCategoriesApiDetailView(PreconditionMixin, HeliumAPIView,
                         annotated_num_homework=Count('homework'),
                         annotated_num_homework_completed=Count('homework', filter=Q(homework__completed=True)),
                         annotated_num_homework_graded=Count('homework',
-                                                            filter=Q(homework__completed=True) &
-                                                            ~Q(homework__current_grade=enums.UNGRADED))
+                                                            filter=graded_homework('homework'))
                     ))
         else:
             return Category.objects.none()

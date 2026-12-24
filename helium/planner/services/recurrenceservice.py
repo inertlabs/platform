@@ -9,9 +9,9 @@ from django.utils import timezone
 from django.utils.translation import gettext, ngettext
 from rest_framework.exceptions import NotFound, ValidationError
 
-from helium.common import enums, errorcodes, limits
+from helium.common import errorcodes, limits
 from helium.common.errormessages import changed_on_another_device_message, not_found_message
-from helium.common.utils import datetimeutils
+from helium.common.utils import datetimeutils, gradeutils
 from helium.common.utils.validators import join_recurrence_rule, normalize_recurrence_rule_for_user, \
     parse_recurrence_rule, shift_recurrence_rule_for_user
 from helium.planner.models import Course, Event, Homework
@@ -132,7 +132,7 @@ def detach_occurrence(source, occurrence_start):
         start, end = find_occurrence(source, occurrence_start)
         values = {field: getattr(source, field) for field in _OCCURRENCE_FIELDS[type(source)]}
         if isinstance(source, Homework):
-            values.update(current_grade=enums.UNGRADED, completed=False)
+            values.update(current_grade=gradeutils.as_ungraded(source.current_grade), completed=False)
 
         detached = type(source).objects.create(start=start, end=end, **values)
         if isinstance(source, Homework):
@@ -170,8 +170,8 @@ def repeat_after(source, rule):
     """
     values = {field: getattr(source, field) for field in _OCCURRENCE_FIELDS[Homework]}
     series = Homework(start=source.start, end=source.end, recurrence_rule=rule,
-                      exception_dates=[datetimeutils.as_utc_iso(source.start)], current_grade=enums.UNGRADED,
-                      completed=False, **values)
+                      exception_dates=[datetimeutils.as_utc_iso(source.start)],
+                      current_grade=gradeutils.as_ungraded(source.current_grade), completed=False, **values)
     if next(series.occurrences(), None) is None:
         return None
 

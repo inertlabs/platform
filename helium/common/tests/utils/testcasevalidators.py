@@ -39,6 +39,7 @@ class TestCaseValidateFraction(TestCase):
 
     def test_ungraded_marker_with_other_points_passes(self):
         self.assertEqual(validate_fraction('-1/50'), '-1/50')
+        self.assertEqual(validate_fraction('-1/0.1'), '-1/0.1')
 
     def test_zero_earned_passes(self):
         self.assertEqual(validate_fraction('0/100'), '0/100')

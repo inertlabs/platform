@@ -7,12 +7,12 @@ from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, UpdateMode
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from helium.common import enums
 from helium.common.permissions import IsOwner
 from helium.common.utils.cryptoutils import generate_secret_token
 from helium.common.views.base import IF_MATCH_PARAMETER, HeliumAPIView, PreconditionMixin
 from helium.planner.handlers.signals import suppress_cascade_recalculation
 from helium.planner.filters import CourseFilter
+from helium.planner.managers.homeworkmanager import graded_homework
 from helium.planner.models import Course, Category, CourseSchedule, Homework
 from helium.planner.permissions import IsCourseGroupOwner
 from helium.planner.serializers.courseserializer import CourseSerializer
@@ -41,7 +41,7 @@ class UserCoursesApiListView(HeliumAPIView, ListModelMixin):
                                                                distinct=True),
                         annotated_num_homework_graded=Count(
                             'homework',
-                            filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED),
+                            filter=graded_homework('homework'),
                             distinct=True
                         ),
                         annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'),
@@ -80,7 +80,7 @@ class CourseGroupCoursesApiListView(HeliumAPIView, ListModelMixin, CreateModelMi
                                                                distinct=True),
                         annotated_num_homework_graded=Count(
                             'homework',
-                            filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED),
+                            filter=graded_homework('homework'),
                             distinct=True
                         ),
                         annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'),
@@ -181,7 +181,7 @@ class CourseGroupCoursesApiDetailView(PreconditionMixin, HeliumAPIView, Retrieve
                                                                distinct=True),
                         annotated_num_homework_graded=Count(
                             'homework',
-                            filter=Q(homework__completed=True) & ~Q(homework__current_grade=enums.UNGRADED),
+                            filter=graded_homework('homework'),
                             distinct=True
                         ),
                         annotated_has_weighted_grading=Exists(Category.objects.filter(course_id=OuterRef('pk'),

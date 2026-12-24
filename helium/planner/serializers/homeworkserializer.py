@@ -122,7 +122,7 @@ class HomeworkSerializer(serializers.ModelSerializer):
     def _is_complete_or_graded(self, attrs):
         completed = attrs.get('completed', getattr(self.instance, 'completed', False))
         grade = attrs.get('current_grade', getattr(self.instance, 'current_grade', enums.UNGRADED))
-        return completed or grade != enums.UNGRADED
+        return completed or not grade.startswith(enums.UNGRADED_PREFIX)
 
     def _pop_rule_to_repeat_after(self, validated_data):
         if not validated_data.get('recurrence_rule') or not self._is_complete_or_graded(validated_data):

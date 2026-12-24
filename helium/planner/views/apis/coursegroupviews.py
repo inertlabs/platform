@@ -7,12 +7,12 @@ from rest_framework.mixins import ListModelMixin, CreateModelMixin, RetrieveMode
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from helium.common import enums
 from helium.common.permissions import IsOwner
 from helium.common.utils.cryptoutils import generate_secret_token
 from helium.common.views.base import IF_MATCH_PARAMETER, HeliumAPIView, PreconditionMixin
 from helium.planner.handlers.signals import suppress_cascade_recalculation
 from helium.planner.filters import CourseGroupFilter
+from helium.planner.managers.homeworkmanager import graded_homework
 from helium.planner.models import CourseGroup
 from helium.planner.serializers.coursegroupserializer import CourseGroupSerializer
 from helium.planner.serializers.sharetokenserializer import ShareTokenSerializer
@@ -36,8 +36,7 @@ class CourseGroupsApiListView(HeliumAPIView, ListModelMixin, CreateModelMixin):
                 annotated_num_homework_completed=Count('courses__homework',
                                                        filter=Q(courses__homework__completed=True), distinct=True),
                 annotated_num_homework_graded=Count('courses__homework',
-                                                    filter=Q(courses__homework__completed=True)
-                                                    & ~Q(courses__homework__current_grade=enums.UNGRADED),
+                                                    filter=graded_homework('courses__homework'),
                                                     distinct=True)
             )
         else:
@@ -91,8 +90,7 @@ class CourseGroupsApiDetailView(PreconditionMixin, HeliumAPIView, RetrieveModelM
                 annotated_num_homework_completed=Count('courses__homework',
                                                        filter=Q(courses__homework__completed=True), distinct=True),
                 annotated_num_homework_graded=Count('courses__homework',
-                                                    filter=Q(courses__homework__completed=True)
-                                                    & ~Q(courses__homework__current_grade=enums.UNGRADED),
+                                                    filter=graded_homework('courses__homework'),
                                                     distinct=True)
             )
         else:

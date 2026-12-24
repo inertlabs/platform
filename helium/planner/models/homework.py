@@ -11,10 +11,11 @@ from helium.planner.models.basecalendar import BaseCalendar
 class Homework(BaseCalendar):
     current_grade = models.CharField(
         help_text=(
-            'Fraction of points earned, `"earned/possible"` (e.g. `"25/30"`). `"-1/100"` marks the homework '
-            'ungraded. A category\'s grade is its homework\'s total earned over total possible, so a homework with '
-            'more possible points counts for more; `Category.weight` then weights each category in the course grade. '
-            'Pairs with `completed=true` to count toward grade calc.'
+            'Fraction of points earned, `"earned/possible"` (e.g. `"25/30"`). `"-1/<possible>"` marks the '
+            'homework ungraded, with the points it\'s worth (e.g. `"-1/150"`), or `"-1/100"` when they aren\'t '
+            'known. A category\'s grade is its homework\'s total earned over total possible, so a homework '
+            'with more possible points counts for more; `Category.weight` then weights each category in the course '
+            'grade. Pairs with `completed=true` to count toward grade calc.'
         ),
         max_length=255, validators=[validate_fraction])
 
