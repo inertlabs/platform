@@ -32,3 +32,10 @@ class ResilientDatabaseBackend(DatabaseBackend):
     def on_backend_retryable_error(self, exc: Exception) -> None:
         logger.info(f"Result backend lost its database connection, reconnecting before retry: {exc}")
         connection.close()
+
+    def _get_extended_properties(self, request, traceback):
+        properties = super()._get_extended_properties(request, traceback)
+        task = self.app.tasks.get(properties.get('task_name'))
+        if task is not None and not getattr(task, 'record_args', True):
+            properties.update(task_args=None, task_kwargs=None)
+        return properties

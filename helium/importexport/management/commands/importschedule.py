@@ -44,7 +44,7 @@ class Command(BaseCommand):
             if adjust_month is not None:
                 shift_schedule_to_month(user, adjust_month, imported)
 
-            reminderservice.process_push_reminders(True)
+            reminderservice.process_push_reminders(True, user_id=user.pk)
 
             for category in Category.objects.for_user(user.pk).iterator():
                 taskutils.safe_apply_async(

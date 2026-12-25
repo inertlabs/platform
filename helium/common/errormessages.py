@@ -1,6 +1,7 @@
 import math
 
 from django.conf import settings
+from django.utils.formats import number_format
 from django.utils.translation import gettext, gettext_lazy, ngettext, pgettext
 
 EMAIL_IN_USE_MESSAGE = gettext_lazy("That email is already in use. Try signing in instead.")
@@ -93,6 +94,26 @@ def import_row_message(section, title, error) -> str:
     if title:
         return gettext('%(item)s "%(title)s": %(error)s') % {'item': item, 'title': title, 'error': error}
     return gettext('%(item)s: %(error)s') % {'item': item, 'error': error}
+
+
+def import_too_many_homework_message(count, maximum) -> str:
+    return gettext('This file has %(count)s assignments, but Helium can only import up to %(max)s at a time.') % {
+        'count': _grouped(count), 'max': _grouped(maximum)}
+
+
+def import_too_many_events_message(count, maximum) -> str:
+    return gettext('This file has %(count)s events, but Helium can only import up to %(max)s at a time.') % {
+        'count': _grouped(count), 'max': _grouped(maximum)}
+
+
+def import_calendar_too_many_events_message(count, maximum) -> str:
+    return gettext('This calendar has %(count)s events, but Helium can only import up to %(max)s at a time. We '
+                   'recommend using an External Calendar for this instead.') % {
+        'count': _grouped(count), 'max': _grouped(maximum)}
+
+
+def _grouped(number) -> str:
+    return number_format(number, use_l10n=True, force_grouping=True)
 
 
 def titled_message(title, error) -> str:

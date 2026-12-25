@@ -20,7 +20,7 @@ from helium.common.utils.validators import validate_recurrence_rule
 from helium.feed.serializers.externalcalendarserializer import ExternalCalendarSerializer
 from helium.planner.handlers.signals import suppress_cascade_recalculation
 from helium.planner.models import CourseGroup, Course, Event, Homework, Category, ResourceGroup
-from helium.importexport.services import legacyimportparity
+from helium.importexport.services import importlimitservice, legacyimportparity
 from helium.planner.serializers.categoryserializer import CategorySerializer
 from helium.planner.serializers.coursegroupserializer import CourseGroupSerializer
 from helium.planner.serializers.coursescheduleserializer import CourseScheduleSerializer
@@ -650,7 +650,7 @@ class ImportedSchedule(NamedTuple):
 
 
 @transaction.atomic
-def import_user(request, data, dry_run=False, course_group_id=None, resource_group_id=None):
+def import_user(request, data, dry_run=False, course_group_id=None, resource_group_id=None, enforce_limits=True):
     """
     Parse the given JSON string and import its associated data for the given user. Each model will be imported in a
     schema matching that of the documented APIs.
@@ -662,6 +662,7 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
                             file's Course Groups (which are not imported).
     :param resource_group_id: An existing Resource Group of the user's to import every Resource into, in place of the
                               file's Resource Groups (which are not imported).
+    :param enforce_limits: Refuse a file holding more Homework or Events than one import may.
     :return: The counts imported per section, and the imported schedule (whose `ids()` are the ids assigned, by
              section, then by the id in the file).
     """
@@ -679,6 +680,9 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
         data['resource_groups'] = []
 
     _validate_section_ids(data)
+    if enforce_limits:
+        importlimitservice.verify_homework_count(len(data.get('homework') or []))
+        importlimitservice.verify_events_count(len(data.get('events') or []))
     reanchor_to_users_time_zone(data, request.user)
 
     external_calendars = data.get('external_calendars', [])

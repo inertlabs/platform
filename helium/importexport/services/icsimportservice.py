@@ -6,8 +6,9 @@ from django.utils.translation import gettext
 from rest_framework.exceptions import ErrorDetail, ValidationError
 
 from helium.common import enums, errorcodes
-from helium.common.errormessages import not_found_message, titled_message
+from helium.common.errormessages import import_calendar_too_many_events_message, not_found_message, titled_message
 from helium.feed.services.icalparseservice import parse_events
+from helium.importexport.services import importlimitservice
 from helium.planner.handlers.signals import suppress_cascade_recalculation
 from helium.planner.models import Category, Course, CourseGroup, Event, Homework
 from helium.planner.serializers.courseserializer import CourseSerializer
@@ -29,7 +30,7 @@ _DEFAULT_PRIORITY = 50
 
 
 def import_ics(request, calendar, *, target_type, course_id=None, course_group_id=None,
-               default_course_title=None, dry_run=False):
+               default_course_title=None, dry_run=False, enforce_limits=True):
     """
     Import a parsed calendar into Helium against the chosen target.
 
@@ -42,6 +43,7 @@ def import_ics(request, calendar, *, target_type, course_id=None, course_group_i
     :param default_course_title: Fallback title for a created Course (typically the upload
         filename) when the calendar carries no ``X-WR-CALNAME``.
     :param dry_run: Validate the import, then roll it back.
+    :param enforce_limits: Refuse a calendar holding more entries than one import may.
     :return: A ``(courses_count, events_count, homework_count)`` tuple (``courses_count`` is 1 only when
         ``new_course`` auto-creates one).
     :raises ValidationError: On an unknown ``target_type``, a missing/unresolvable target id, or a
@@ -57,14 +59,14 @@ def import_ics(request, calendar, *, target_type, course_id=None, course_group_i
 
     with transaction.atomic():
         if target_type == TARGET_EVENTS:
-            events_count = _import_as_events(request, calendar, time_zone)
+            events_count = _import_as_events(request, calendar, time_zone, enforce_limits)
             _require_imported(events_count)
             counts = 0, events_count, 0
         else:
             course, course_created = _resolve_target_course(
                 request, target_type, course_id, course_group_id, calendar, default_course_title)
             Course.objects.lock_grades(course.pk)
-            homework_count = _import_as_assignments(request, calendar, course, time_zone)
+            homework_count = _import_as_assignments(request, calendar, course, time_zone, enforce_limits)
             _require_imported(homework_count)
             counts = (1 if course_created else 0), 0, homework_count
 
@@ -72,6 +74,13 @@ def import_ics(request, calendar, *, target_type, course_id=None, course_group_i
             transaction.set_rollback(True)
 
     return counts
+
+
+def count_entries(calendar, time_zone):
+    """
+    :return: How many Homework or Events a calendar would create, a repeating one counting once.
+    """
+    return _rows_count(_importable_entries(calendar, time_zone))
 
 
 def _require_imported(count):
@@ -126,16 +135,15 @@ def _derive_course_title(calendar, default_course_title):
     return default_course_title or _DEFAULT_COURSE_TITLE
 
 
-def _import_as_assignments(request, calendar, course, time_zone):
+def _import_as_assignments(request, calendar, course, time_zone, enforce_limits):
     uncategorized = Category.objects.get_uncategorized(course.pk)
     assignments = []
     descriptions = []
-    seen_uids = set()
+    entries = _importable_entries(calendar, time_zone)
+    if enforce_limits:
+        importlimitservice.verify_homework_count(_rows_count(entries))
 
-    for parsed in parse_events(calendar, time_zone):
-        if _is_duplicate_uid(parsed, seen_uids):
-            continue
-
+    for parsed in entries:
         assignments.append(_build_assignment(request, parsed, parsed['start'], parsed['end'], course, uncategorized,
                                              recurrence_rule=parsed['recurrence_rule'],
                                              exception_dates=parsed['exception_dates']))
@@ -184,15 +192,14 @@ def _build_assignment(request, parsed, start, end, course, category, *, recurren
     return Homework(**validated, course=course, category=category)
 
 
-def _import_as_events(request, calendar, time_zone):
+def _import_as_events(request, calendar, time_zone, enforce_limits):
     events = []
     descriptions = []
-    seen_uids = set()
+    entries = _importable_entries(calendar, time_zone)
+    if enforce_limits:
+        importlimitservice.verify_events_count(_rows_count(entries), import_calendar_too_many_events_message)
 
-    for parsed in parse_events(calendar, time_zone):
-        if _is_duplicate_uid(parsed, seen_uids):
-            continue
-
+    for parsed in entries:
         events.append(_build_event(request, parsed, parsed['start'], parsed['end'],
                                    recurrence_rule=parsed['recurrence_rule'],
                                    exception_dates=parsed['exception_dates']))
@@ -247,6 +254,15 @@ def _create_with_description_notes(request, model, instances, descriptions, sect
             noteservice.create_linked_note(content, request.user, instance, context={'request': request})
         except ValidationError as e:
             raise ValidationError({section: _titled_errors(instance.title, e.detail)})
+
+
+def _importable_entries(calendar, time_zone):
+    seen_uids = set()
+    return [parsed for parsed in parse_events(calendar, time_zone) if not _is_duplicate_uid(parsed, seen_uids)]
+
+
+def _rows_count(entries):
+    return sum(1 + len(parsed['extra_starts']) for parsed in entries)
 
 
 def _is_duplicate_uid(parsed, seen_uids):

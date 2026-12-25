@@ -1,5 +1,6 @@
 import datetime
 import os
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -7,7 +8,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.tests.helpers import userhelper
-from helium.common import limits
+from helium.common import errorcodes, limits
 from helium.planner.models import Category, Course, Event, Homework, Note
 from helium.planner.tests.helpers import coursegrouphelper, coursehelper
 
@@ -143,6 +144,61 @@ class TestCaseImportICSViews(APITestCase):
         self.assertIn('details', response.data)
         self.assertEqual(0, len(Course.objects.for_user(user.pk)))
         self.assertEqual(0, len(Homework.objects.for_user(user.pk)))
+
+    @patch.object(limits, 'MAX_IMPORT_EVENTS', 2)
+    def test_import_ics_as_too_many_events_points_to_external_calendars(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self._post_ics('import_generic.ics', target_type='events')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['events']['code'], errorcodes.IMPORT_TOO_LARGE)
+        self.assertEqual('This calendar has 3 events, but Helium can only import up to 2 at a time. We recommend '
+                         'using an External Calendar for this instead.', response.data['events']['message'])
+        self.assertFalse(Event.objects.for_user(user.pk).exists())
+
+    @patch.object(limits, 'MAX_IMPORT_HOMEWORK', 2)
+    def test_import_ics_with_too_many_assignments_creates_no_class(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        course_group = coursegrouphelper.given_course_group_exists(user)
+
+        # WHEN
+        response = self._post_ics('import_generic.ics', target_type='new_course', course_group=course_group.pk)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual('This file has 3 assignments, but Helium can only import up to 2 at a time.',
+                         response.data['homework']['message'])
+        self.assertFalse(Course.objects.for_user(user.pk).exists())
+
+    @patch.object(limits, 'MAX_IMPORT_HOMEWORK', 3)
+    @patch.object(limits, 'MAX_IMPORT_EVENTS', 2)
+    def test_import_ics_into_a_class_at_the_assignment_limit_ignores_the_event_limit(self):
+        # GIVEN
+        course = self._given_course()
+
+        # WHEN
+        response = self._post_ics('import_generic.ics', target_type='course', course=course.pk)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(3, response.data['homework'])
+
+    @patch.object(limits, 'MAX_IMPORT_EVENTS', 1)
+    def test_import_ics_counts_a_repeating_event_once_toward_the_limit(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = self._post_ics('import_recurring.ics', target_type='events')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(4, response.data['events'])
 
     def test_import_ics_recurring_creates_a_repeating_assignment(self):
         # GIVEN

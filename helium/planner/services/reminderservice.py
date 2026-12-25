@@ -595,11 +595,16 @@ def process_push_reminder(reminder_id, mark_sent_only=False):
         timezone.deactivate()
 
 
-def process_push_reminders(mark_sent_only=False):
-    """Process every due push reminder inline, for callers that need it finished before returning."""
-    for reminder_id in (Reminder.objects
-                        .with_type(enums.PUSH)
-                        .unsent()
-                        .for_today()
-                        .values_list('pk', flat=True)):
+def process_push_reminders(mark_sent_only=False, user_id=None):
+    """
+    Process every due push reminder inline, for callers that need it finished before returning.
+
+    :param mark_sent_only: Mark the reminders sent without sending them.
+    :param user_id: Only this user's reminders.
+    """
+    reminders = Reminder.objects.with_type(enums.PUSH).unsent().for_today()
+    if user_id is not None:
+        reminders = reminders.for_user(user_id)
+
+    for reminder_id in reminders.values_list('pk', flat=True):
         process_push_reminder(reminder_id, mark_sent_only=mark_sent_only)

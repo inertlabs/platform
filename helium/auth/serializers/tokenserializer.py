@@ -5,7 +5,6 @@ from datetime import timedelta
 import rest_framework_simplejwt.serializers as jwt_serializers
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
-from django.contrib.auth.models import update_last_login
 from django.db import IntegrityError
 from django.utils import timezone
 from django.utils.translation import gettext
@@ -109,9 +108,7 @@ class TokenObtainSerializer(TokenResponseFieldsMixin, jwt_serializers.TokenObtai
             attrs["access"] = str(token.access_token)
             attrs["refresh"] = str(token)
 
-            update_last_login(None, user)
-
-            mark_user_active(user)
+            mark_user_active(user, signed_in=True)
 
             _record_client_activity(user, self.context.get('request'))
 

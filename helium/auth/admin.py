@@ -39,6 +39,7 @@ from helium.common.admin import admin_site, BaseModelAdmin, ObjectActionsMixin, 
 from helium.common.errormessages import admin_allowed_email_error
 from helium.common.utils.commonutils import clear_ses_suppression_if_exists
 from helium.feed.models.externalcalendar import ExternalCalendar
+from helium.importexport.admin import UserImportJobInline, import_for_user
 from helium.planner.models.attachment import Attachment
 from helium.planner.models.course import Course
 from helium.planner.models.coursegroup import CourseGroup
@@ -444,8 +445,9 @@ class UserAdmin(ObjectActionsMixin, admin.UserAdmin, BaseModelAdmin):
         (rotate_feeds, 'Rotate feeds'),
         (force_review_prompt, 'Trigger review prompt'),
         (remove_from_ses_suppression, 'Remove from SES suppression'),
+        (import_for_user, 'Import'),
     ]
-    inlines = [UserOAuthProviderInline, UserPushTokenInline]
+    inlines = [UserOAuthProviderInline, UserPushTokenInline, UserImportJobInline]
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)

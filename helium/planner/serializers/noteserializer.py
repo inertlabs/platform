@@ -39,22 +39,15 @@ class NoteSerializer(serializers.ModelSerializer):
             self.fields['courses'].child_relation.queryset = Course.objects.for_user(
                 self.context['request'].user.pk)
 
-    def _percent_past_max_size(self, content):
-        size = delta_size(content)
-        if size <= settings.MAX_NOTE_SIZE:
-            return None
-        if self.instance is not None and size <= delta_size(self.instance.content):
-            return None
-        return math.ceil(size / settings.MAX_NOTE_SIZE * 100)
-
     def validate_content(self, value):
         validate_quill_delta(value)
         value = ensure_quill_delta_terminated(value)
 
-        percent = self._percent_past_max_size(value)
-        if percent is not None:
+        size = delta_size(value)
+        if size > settings.MAX_NOTE_SIZE:
             raise ValidationError(
-                gettext('This note is %(percent)s%% of the max note size.') % {'percent': percent},
+                gettext('This note is %(percent)s%% of the max note size.') % {
+                    'percent': math.ceil(size / settings.MAX_NOTE_SIZE * 100)},
                 code=errorcodes.NOTE_TOO_LARGE)
 
         return value
