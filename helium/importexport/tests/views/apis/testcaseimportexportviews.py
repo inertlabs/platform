@@ -8,13 +8,14 @@ import icalendar
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from helium.auth.models import UserSettings
 from helium.auth.tests.helpers import userhelper
-from helium.common import enums, limits
+from helium.common import enums, errorcodes, limits
 from helium.common.tests.helpers import commonhelper
 from helium.common.utils import gradeutils
 from helium.feed.models import ExternalCalendar
@@ -259,6 +260,25 @@ class TestCaseImportExportViews(APITestCase):
         self.assertEqual(Reminder.objects.for_user(user.pk).with_type(enums.PUSH).count(), 2)
 
     @mock.patch('helium.feed.services.icalexternalcalendarservice.validate_url')
+    def test_import_leaves_other_users_due_reminders_to_be_sent(self, mock_validate_url):
+        # GIVEN
+        other_user = userhelper.given_a_user_exists(username='other', email='other@test.com')
+        event = eventhelper.given_event_exists(other_user, start=timezone.now() + datetime.timedelta(minutes=10))
+        reminder = reminderhelper.given_reminder_exists(other_user, type=enums.PUSH, event=event)
+        Reminder.objects.filter(pk=reminder.pk).update(start_of_range=timezone.now() - datetime.timedelta(seconds=5))
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = importexporthelper.post_import_upload(
+            self.client, SimpleUploadedFile('sample.json',
+                                            importexporthelper.given_resource_upload('sample.json').read()))
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        reminder.refresh_from_db()
+        self.assertFalse(reminder.sent)
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.validate_url')
     def test_import_success_from_zip(self, mock_validate_url):
         # GIVEN
         user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
@@ -382,6 +402,39 @@ class TestCaseImportExportViews(APITestCase):
         self.assertIn('homework', response.data)
         self.assertIn('Unresolved `course`', str(response.data['homework']))
         importexporthelper.verify_nothing_imported(self)
+
+    def test_import_over_a_limit_imports_nothing(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        cases = [
+            ('homework', 'MAX_IMPORT_HOMEWORK',
+             'This file has 2 assignments, but Helium can only import up to 1 at a time.'),
+            ('events', 'MAX_IMPORT_EVENTS', 'This file has 2 events, but Helium can only import up to 1 at a time.'),
+        ]
+
+        for section, limit, message in cases:
+            with self.subTest(section=section), mock.patch.object(limits, limit, 1):
+                # WHEN
+                response = importexporthelper.post_import_resource(self.client, 'sample.json')
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data[section], {'message': message, 'code': errorcodes.IMPORT_TOO_LARGE})
+                importexporthelper.verify_nothing_imported(self)
+
+    @mock.patch('helium.feed.services.icalexternalcalendarservice.validate_url')
+    @mock.patch.object(limits, 'MAX_IMPORT_HOMEWORK', 2)
+    @mock.patch.object(limits, 'MAX_IMPORT_EVENTS', 2)
+    def test_import_at_the_limits_counts_assignments_and_events_separately(self, mock_validate_url):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = importexporthelper.post_import_resource(self.client, 'sample.json')
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual((2, 2), (Homework.objects.count(), Event.objects.count()))
 
     def test_export_success(self):
         # GIVEN

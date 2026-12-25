@@ -327,15 +327,18 @@ class ObjectActionsMixin:
     """
     Mixin that renders per-object action buttons on the change form. Subclasses declare ``object_actions`` as a list
     of ``(action_func, 'Button label')`` tuples. Each action_func must accept the standard Django admin action
-    signature ``(modeladmin, request, queryset)``.
+    signature ``(modeladmin, request, queryset)``, and may return a response to show in place of the change form.
     """
     object_actions = ()
     change_form_template = 'admin/object_actions_change_form.html'
 
+    def get_object_actions(self, request, object_id):
+        return self.object_actions
+
     def change_view(self, request, object_id, form_url='', extra_context=None):
         extra_context = extra_context or {}
         extra_context['object_actions'] = [
-            (func.__name__, label) for func, label in self.object_actions
+            (func.__name__, label) for func, label in self.get_object_actions(request, object_id)
         ]
         return super().change_view(request, object_id, form_url, extra_context)
 
@@ -343,8 +346,7 @@ class ObjectActionsMixin:
         for func, label in self.object_actions:
             if f'_action_{func.__name__}' in request.POST:
                 queryset = self.model.objects.filter(pk=obj.pk)
-                func(self, request, queryset)
-                return redirect(request.get_full_path())
+                return func(self, request, queryset) or redirect(request.get_full_path())
         return super().response_change(request, obj)
 
 

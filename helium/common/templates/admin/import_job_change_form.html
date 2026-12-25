@@ -1,0 +1,15 @@
+{% extends "admin/object_actions_change_form.html" %}
+{% load i18n %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+<a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+&rsaquo; <a href="{% url 'admin:helium_auth_user_changelist' %}">Users</a>
+&rsaquo; <a href="{% url 'admin:helium_auth_user_change' import_user.pk %}">{{ import_user }}</a>
+&rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block object-tools %}{% endblock %}
+
+{% block submit_buttons_bottom %}{% if add %}{{ block.super }}{% endif %}{% endblock %}

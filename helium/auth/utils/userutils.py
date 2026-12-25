@@ -6,6 +6,7 @@ from datetime import timezone as dt_timezone
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 from django.utils.translation import gettext, ngettext
@@ -21,14 +22,28 @@ def is_admin_allowed_email(email):
     return domain in settings.ADMIN_ALLOWED_DOMAINS
 
 
-def mark_user_active(user):
+def mark_user_active(user, signed_in=False):
     """
     Record that the user is active now, clearing any dormant-account deletion warnings.
+
+    Does nothing while another transaction holds the user's row.
+
+    :param user: The user.
+    :param signed_in: Record a sign-in too.
     """
-    user.last_activity = timezone.now()
-    user.deletion_warning_count = 0
-    user.deletion_warning_sent_at = None
-    user.save(update_fields=['last_activity', 'deletion_warning_count', 'deletion_warning_sent_at'])
+    with transaction.atomic():
+        if not (get_user_model().objects.select_for_update(skip_locked=True)
+                .filter(pk=user.pk).values_list('pk', flat=True).first()):
+            return
+
+        user.last_activity = timezone.now()
+        user.deletion_warning_count = 0
+        user.deletion_warning_sent_at = None
+        update_fields = ['last_activity', 'deletion_warning_count', 'deletion_warning_sent_at']
+        if signed_in:
+            user.last_login = user.last_activity
+            update_fields.append('last_login')
+        user.save(update_fields=update_fields)
 
 
 def is_staff_email(email):

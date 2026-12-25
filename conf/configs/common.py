@@ -2,7 +2,7 @@
 Settings common to all deployment methods.
 """
 
-__version__ = "2.11.27"
+__version__ = "2.11.28"
 
 import json
 import os
@@ -777,6 +777,8 @@ CELERY_RESULT_EXPIRES = 3600 * 24 * 7
 
 NIGHTLY_METRICS_TASK_SOFT_TIME_LIMIT = 60 * 5
 NIGHTLY_METRICS_TASK_TIME_LIMIT = 60 * 6
+
+IMPORT_JOB_TASK_TIME_LIMIT = 60 * 15
 
 # Priority constants for Celery tasks (lower number = higher priority)
 CELERY_PRIORITY_HIGH = 0

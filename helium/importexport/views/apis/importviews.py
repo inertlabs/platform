@@ -267,7 +267,7 @@ class ImportResourceView(ViewSet, HeliumAPIView):
 
                 if not dry_run:
                     metricutils.increment("user.import.schedule")
-                    reminderservice.process_push_reminders(True)
+                    reminderservice.process_push_reminders(True, user_id=request.user.pk)
 
                 external_calendar_count += external_calendar_count_file
                 course_groups_count += course_groups_count_file

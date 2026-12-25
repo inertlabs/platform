@@ -9,7 +9,7 @@ from conf.celery import app
 from helium.common import enums
 from helium.common.periodic import register_periodic
 from helium.common.utils import metricutils
-from helium.importexport.services import examplescheduleguardservice, examplescheduleimportservice
+from helium.importexport.services import examplescheduleguardservice, examplescheduleimportservice, importjobservice
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +58,42 @@ def adopt_stale_example_schedules(self):
 
     metricutils.task_stop(metrics, value=adopted)
 
+    return {'adopted': adopted}
+
+
+@app.task(bind=True, soft_time_limit=settings.IMPORT_JOB_TASK_TIME_LIMIT,
+          time_limit=settings.IMPORT_JOB_TASK_TIME_LIMIT + 60)
+def run_import_job(self, job_id):
+    published_at_ms = metricutils.get_published_at_ms(self)
+    metrics = metricutils.task_start("user.import.job", priority="low", published_at_ms=published_at_ms)
+
+    job = importjobservice.run(job_id)
+
+    metricutils.task_stop(metrics, user=job.user if job else None,
+                          value=1 if job and job.status == enums.IMPORT_JOB_FINISHED else 0)
+
+    return {
+        'user_id': job.user_id,
+        'status': job.get_status_display(),
+        'imported': job.imported_counts,
+    } if job else None
+
+
+@app.task(bind=True)
+def sweep_import_jobs(self):
+    published_at_ms = metricutils.get_published_at_ms(self)
+    metrics = metricutils.task_start("user.import.job.sweep", priority="low", published_at_ms=published_at_ms)
+
+    failed = importjobservice.sweep()
+
+    metricutils.task_stop(metrics, value=failed)
+
+    return {'failed': failed}
+
 
 register_periodic(adopt_stale_example_schedules, crontab(hour=5, minute=0),
                   priority=settings.CELERY_PRIORITY_LOW,
                   description="Adopt example schedules older than the adoption age")
+register_periodic(sweep_import_jobs, 60 * 60,
+                  priority=settings.CELERY_PRIORITY_LOW,
+                  description="Fail stopped imports and delete unstarted ones")

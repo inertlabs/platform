@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 
 """
-Write the platform constants that the frontend and connector mirror, so they can't drift.
+Write the platform constants that the frontend, connector and www mirror, so they can't drift.
 
-Reads ``helium/common/enums.py`` and ``limits.py`` (and, for the field limits, the models) and writes:
+Reads ``helium/common/enums.py``, ``limits.py`` and ``conf/configs/common.py`` (and, for the field limits, the models)
+and writes:
 
 * ``projects/frontend/lib/utils/grade_scale_constants.dart`` — the grade scale templates (``GRADE_SCALE_TEMPLATES``);
   names with words, and "Custom", are read from ``app_en.arb`` keys.
@@ -18,6 +19,8 @@ Reads ``helium/common/enums.py`` and ``limits.py`` (and, for the field limits, t
 * ``projects/connector/helium_connector/platform_constants.py`` — resource status and condition labels, the ungraded
   sentinels, the recurrence horizon, the cycle length and grade scale band limits, the grade scale preset names and
   ids, and the OAuth scopes.
+* ``projects/www/src/platformConstants.ts`` — the limits the site states (the import limits, ``MAX_OCCURRENCES``,
+  ``MAX_UPLOAD_SIZE``), and the ``LANGUAGES`` the app is translated into (those with an ``app_<code>.arb``).
 """
 
 import json
@@ -36,8 +39,10 @@ _FRONTEND_GRADE_SCALES = _FRONTEND_UTILS / "grade_scale_constants.dart"
 _FRONTEND_RESOURCES = _FRONTEND_UTILS / "resource_constants.dart"
 _FRONTEND_COLORS = _FRONTEND_UTILS / "preferred_colors.dart"
 _FRONTEND_LIMITS = _FRONTEND_UTILS / "platform_limits.dart"
-_FRONTEND_ARB = _PROJECTS / "frontend" / "lib" / "l10n" / "app_en.arb"
+_FRONTEND_L10N = _PROJECTS / "frontend" / "lib" / "l10n"
+_FRONTEND_ARB = _FRONTEND_L10N / "app_en.arb"
 _CONNECTOR_CONSTANTS = _PROJECTS / "connector" / "helium_connector" / "platform_constants.py"
+_WWW_CONSTANTS = _PROJECTS / "www" / "src" / "platformConstants.ts"
 
 _DART_BANNER = ("// AUTO-GENERATED — DO NOT EDIT.\n"
                 "// Written from platform/helium/common/enums.py by:\n"
@@ -48,6 +53,9 @@ _DART_LIMITS_BANNER = ("// AUTO-GENERATED — DO NOT EDIT.\n"
 _PY_BANNER = ("# AUTO-GENERATED — DO NOT EDIT.\n"
               "# Written from platform/helium/common/enums.py and limits.py by:\n"
               "#   platform/bin/sync-shared-constants.py\n")
+_TS_BANNER = ("// AUTO-GENERATED — DO NOT EDIT.\n"
+              "// Written from platform/helium/common/limits.py and conf/configs/common.py by:\n"
+              "//   platform/bin/sync-shared-constants.py\n")
 
 
 def _dart_string(value: str) -> str:
@@ -276,12 +284,26 @@ OAUTH_SCOPES: Final = {as_tuple(scope for scope, _ in enums.OAUTH_SCOPE_CHOICES)
 """
 
 
+def _render_www(limits: ModuleType, max_upload_size: int, languages: list[tuple[str, str]]) -> str:
+    values = {
+        "MAX_IMPORT_ASSIGNMENTS": limits.MAX_IMPORT_HOMEWORK,
+        "MAX_IMPORT_EVENTS": limits.MAX_IMPORT_EVENTS,
+        "MAX_OCCURRENCES": limits.MAX_OCCURRENCES,
+        "MAX_UPLOAD_BYTES": max_upload_size,
+    }
+    app_languages = ", ".join(f"'{name}'" for code, name in languages
+                              if (_FRONTEND_L10N / f"app_{code}.arb").exists())
+    return (_TS_BANNER + "\n" + "".join(f"export const {name} = {value};\n" for name, value in values.items())
+            + f"export const LANGUAGES = [{app_languages}];\n")
+
+
 def main() -> None:
     sys.path.insert(0, str(_REPO_ROOT))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "conf.settings")
     import django
 
     django.setup()
+    from django.conf import settings
     from helium.common import enums, limits
 
     arb = json.loads(_FRONTEND_ARB.read_text(encoding="utf-8"))
@@ -296,7 +318,8 @@ def main() -> None:
                           (_FRONTEND_RESOURCES, _render_resources(enums)),
                           (_FRONTEND_COLORS, _render_colors(enums)),
                           (_FRONTEND_LIMITS, _render_limits(limits, _field_limits())),
-                          (_CONNECTOR_CONSTANTS, _render_connector(enums, limits))):
+                          (_CONNECTOR_CONSTANTS, _render_connector(enums, limits)),
+                          (_WWW_CONSTANTS, _render_www(limits, settings.MAX_UPLOAD_SIZE, settings.LANGUAGES))):
         path.write_text(content, encoding="utf-8")
         print(f"Wrote {path.relative_to(_PROJECTS)}")
 

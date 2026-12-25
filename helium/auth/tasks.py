@@ -30,7 +30,7 @@ from helium.planner.models import Attachment, Homework, Reminder
 logger = logging.getLogger(__name__)
 
 
-@app.task(bind=True)
+@app.task(bind=True, record_args=False)
 def clear_email_suppression(self, email):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("ses.suppression.clear", priority="high", published_at_ms=published_at_ms)
@@ -40,7 +40,7 @@ def clear_email_suppression(self, email):
     metricutils.task_stop(metrics)
 
 
-@app.task(bind=True)
+@app.task(bind=True, record_args=False)
 def send_verification_email(self, email, verification_code, clear_suppression=False):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("email.verification.sent", priority="high", published_at_ms=published_at_ms)
@@ -91,7 +91,7 @@ def send_analytics_event(self, user_id, name, params=None, user_properties=None)
     metricutils.task_stop(metrics)
 
 
-@app.task(bind=True)
+@app.task(bind=True, record_args=False)
 def send_registration_email(self, email):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("email.registration.sent", priority="high", published_at_ms=published_at_ms)
@@ -114,7 +114,7 @@ def send_registration_email(self, email):
     metricutils.task_stop(metrics)
 
 
-@app.task(bind=True)
+@app.task(bind=True, record_args=False)
 def send_password_reset_email(self, email, reset_url):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("email.password-reset.sent", priority="high", published_at_ms=published_at_ms)
@@ -187,7 +187,7 @@ def delete_user(self, user_id):
     metricutils.task_stop(metrics, user=user, value=1)
 
 
-@app.task(bind=True)
+@app.task(bind=True, record_args=False)
 def store_apple_refresh_token(self, oauth_provider_id, authorization_code):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("apple.refresh-token.store", priority="high", published_at_ms=published_at_ms)
@@ -197,7 +197,7 @@ def store_apple_refresh_token(self, oauth_provider_id, authorization_code):
     metricutils.task_stop(metrics, value=int(stored))
 
 
-@app.task(bind=True)
+@app.task(bind=True, record_args=False)
 def revoke_apple_refresh_token(self, encrypted_refresh_token, client_id):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("apple.refresh-token.revoke", priority="low", published_at_ms=published_at_ms)
@@ -207,7 +207,7 @@ def revoke_apple_refresh_token(self, encrypted_refresh_token, client_id):
     metricutils.task_stop(metrics, value=int(revoked))
 
 
-@app.task(bind=True)
+@app.task(bind=True, record_args=False)
 def blacklist_refresh_token(self, token):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("token.refresh.blacklist", priority="low", published_at_ms=published_at_ms)
@@ -225,10 +225,13 @@ def purge_refresh_tokens(self):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("token.refresh.purge", priority="low", published_at_ms=published_at_ms)
 
-    _, num_deleted = OutstandingToken.objects.filter(
+    _, deleted = OutstandingToken.objects.filter(
         expires_at__lte=datetime.now().replace(tzinfo=timezone.utc)).delete()
+    num_deleted = deleted.get(OutstandingToken._meta.label, 0)
 
     metricutils.task_stop(metrics, value=num_deleted)
+
+    return {'deleted': num_deleted}
 
 
 @app.task(bind=True)
@@ -247,9 +250,11 @@ def purge_push_tokens(self):
     metrics = metricutils.task_start("push.token.purge", priority="low", published_at_ms=published_at_ms)
 
     cutoff = datetime.now().replace(tzinfo=timezone.utc) - timedelta(days=settings.PUSH_TOKEN_TTL_DAYS)
-    _, num_deleted = UserPushToken.objects.filter(updated_at__lt=cutoff).delete()
+    num_deleted, _ = UserPushToken.objects.filter(updated_at__lt=cutoff).delete()
 
     metricutils.task_stop(metrics, value=num_deleted)
+
+    return {'deleted': num_deleted}
 
 
 @app.task(bind=True)
@@ -285,6 +290,8 @@ def sweep_dangling_users(self):
 
     metricsampleservice.record_gauge('users.pending_delete.stuck', len(stuck_users))
     metricutils.task_stop(metrics, value=num_purged)
+
+    return {'deletions_queued': num_purged, 'deletions_retried': len(stuck_users)}
 
 
 @app.task(bind=True)
@@ -343,7 +350,7 @@ def rollup_client_activity(self):
         cutoff_90d = today - timedelta(days=90)
 
         # Prune rows outside the max window
-        _, num_pruned = UserClientActivity.objects.filter(date__lt=cutoff_90d).delete()
+        num_pruned, _ = UserClientActivity.objects.filter(date__lt=cutoff_90d).delete()
         if num_pruned:
             logger.info(f'Pruned {num_pruned} UserClientActivity row(s) older than 90 days')
 
@@ -391,6 +398,8 @@ def rollup_client_activity(self):
 
         metricutils.task_stop(metrics, value=len(to_update))
         logger.info(f'Client activity rollup complete: {len(to_update)} user(s) updated')
+
+        return {'updated': len(to_update), 'pruned': num_pruned}
 
     except Exception as e:
         logger.error(f'Failed to rollup client activity: {e}', exc_info=True)
@@ -446,6 +455,8 @@ def evaluate_review_prompts(self):
 
         metricutils.task_stop(metrics, value=len(eligible))
         logger.info(f"Evaluated {len(eligible)} user(s) for review prompt, flagged {len(flagged)}")
+
+        return {'eligible': len(eligible), 'flagged': len(flagged)}
 
     except Exception as e:
         logger.error(f'Failed to evaluate review prompts: {e}', exc_info=True)
@@ -577,6 +588,8 @@ def process_dormant_users(self):
         metricutils.gauge('users.dormant.deletions_queued', num_deletions_queued)
         metricutils.gauge('users.dormant.operations', num_warnings_sent, extra_tags=['operation:warning'])
         metricutils.gauge('users.dormant.operations', num_deletions_queued, extra_tags=['operation:deletion'])
+
+        return {'warnings_queued': num_warnings_sent, 'deletions_queued': num_deletions_queued}
 
     except Exception as e:
         logger.error(f'Failed to process dormant users: {e}', exc_info=True)

@@ -513,6 +513,21 @@ msgstr "%(item)s: %(error)s"
 
 #: common/errormessages.py
 #, python-format
+msgid "This file has %(count)s assignments, but Helium can only import up to %(max)s at a time."
+msgstr "Este archivo tiene %(count)s tareas, pero Helium solo puede importar hasta %(max)s a la vez."
+
+#: common/errormessages.py
+#, python-format
+msgid "This file has %(count)s events, but Helium can only import up to %(max)s at a time."
+msgstr "Este archivo tiene %(count)s eventos, pero Helium solo puede importar hasta %(max)s a la vez."
+
+#: common/errormessages.py
+#, python-format
+msgid "This calendar has %(count)s events, but Helium can only import up to %(max)s at a time. We recommend using an External Calendar for this instead."
+msgstr "Este calendario tiene %(count)s eventos, pero Helium solo puede importar hasta %(max)s a la vez. Recomendamos usar un calendario externo para esto."
+
+#: common/errormessages.py
+#, python-format
 msgid "\"%(title)s\": %(error)s"
 msgstr "\"%(title)s\": %(error)s"
 

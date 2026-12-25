@@ -17,7 +17,7 @@ from helium.planner.models import CourseGroup, Event, ResourceGroup, Note
 logger = logging.getLogger(__name__)
 
 
-@app.task(bind=True)
+@app.task(bind=True, record_args=False)
 def send_pushes(self, push_tokens, username, subject, message, reminder_data):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("push.sent", priority="high", published_at_ms=published_at_ms)
@@ -38,7 +38,7 @@ def send_pushes(self, push_tokens, username, subject, message, reminder_data):
     metricutils.task_stop(metrics)
 
 
-@app.task(bind=True)
+@app.task(bind=True, record_args=False)
 def send_dismiss_pushes(self, push_tokens, reminder_id):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("push.dismiss", priority="high", published_at_ms=published_at_ms)
@@ -57,7 +57,7 @@ def send_dismiss_pushes(self, push_tokens, reminder_id):
     metricutils.task_stop(metrics)
 
 
-@app.task(bind=True)
+@app.task(bind=True, record_args=False)
 def process_ses_event(self, message_json):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("ses.event.processed", priority="low", published_at_ms=published_at_ms)

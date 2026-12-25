@@ -22,6 +22,9 @@ class MetricsTask(Task):
     report against. That case is counted separately as `task.lost`, under the Celery task name.
     """
 
+    #: Whether the task's arguments are kept with its result. Off for a task given personal data or secrets.
+    record_args = True
+
     def on_failure(self, exc, task_id, args, kwargs, einfo):
         metrics = getattr(self.request, 'helium_metrics', None)
 

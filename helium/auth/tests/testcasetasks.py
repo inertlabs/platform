@@ -72,9 +72,10 @@ class TestCaseTasks(APITestCase):
         self.assertEqual(BlacklistedToken.objects.count(), 2)
 
         # WHEN
-        purge_refresh_tokens()
+        result = purge_refresh_tokens()
 
         # THEN
+        self.assertEqual(result, {'deleted': 2})
         self.assertEqual(OutstandingToken.objects.count(), 1)
         self.assertEqual(BlacklistedToken.objects.count(), 0)
         self.assertTrue(OutstandingToken.objects.filter(token=user3.refresh).exists())

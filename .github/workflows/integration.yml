@@ -64,6 +64,7 @@ jobs:
       AWS_INTEGRATION_S3_SECRET_ACCESS_KEY: ${{ secrets.AWS_INTEGRATION_S3_SECRET_ACCESS_KEY }}
       PLATFORM_EMAIL_HOST_USER: ${{ secrets.PLATFORM_EMAIL_HOST_USER }}
       PLATFORM_EMAIL_HOST_PASSWORD: ${{ secrets.PLATFORM_EMAIL_HOST_PASSWORD }}
+      ENVIRONMENT: dev-local
       INTEGRATION_EMAIL_SUFFIX: github-platform-${{ github.run_id }}-${{ matrix.leg }}
       # Point to locally built images (not ECR)
       PLATFORM_RESOURCE_IMAGE: helium/platform-resource:amd64-latest
@@ -92,39 +93,10 @@ jobs:
         with:
           driver: docker
 
-      - name: Read Flutter version
-        id: flutter-version
-        run: echo "version=$(tr -d '[:space:]' < frontend/.flutter-version)" >> $GITHUB_OUTPUT
-
-      - name: Setup Flutter SDK
-        uses: flutter-actions/setup-flutter@v4
+      - name: Set up integration tests
+        uses: ./frontend/.github/actions/setup-integration-tests
         with:
-          channel: stable
-          version: ${{ steps.flutter-version.outputs.version }}
-          cache: true
-
-      - name: Cache pub dependencies
-        uses: actions/cache@v5
-        with:
-          path: ~/.pub-cache
-          key: ${{ runner.os }}-pub-${{ hashFiles('frontend/**/pubspec.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-pub-
-
-      - name: Get Chrome version
-        id: chrome-version
-        run: echo "version=$(google-chrome-stable --version | awk '{print $3}')" >> $GITHUB_OUTPUT
-
-      - name: Cache ChromeDriver
-        id: cache-chromedriver
-        uses: actions/cache@v5
-        with:
-          path: /usr/local/bin/chromedriver
-          key: ${{ runner.os }}-chromedriver-${{ steps.chrome-version.outputs.version }}
-
-      - name: Install ChromeDriver
-        if: steps.cache-chromedriver.outputs.cache-hit != 'true'
-        uses: nanasess/setup-chromedriver@v2
+          working_directory: frontend
 
       - name: Login to Docker Hub
         if: github.event_name != 'pull_request'
@@ -172,23 +144,12 @@ jobs:
           docker compose logs
           exit 1
 
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: make install
-
       - name: Run integration tests
-        working-directory: frontend
-        env:
-          LEG: ${{ matrix.leg }}
-        run: |
-          make test-integration \
-            ENVIRONMENT=dev-local \
-            INTEGRATION_LOG_LEVEL=${{ inputs.log_level || 'fine' }} \
-            INTEGRATION_EMAIL_SUFFIX="${{ env.INTEGRATION_EMAIL_SUFFIX }}" \
-            INTEGRATION_TARGET="integration_test/${LEG#*-}_test.dart" \
-            INTEGRATION_REGION="${LEG%%-*}" \
-            AWS_INTEGRATION_S3_ACCESS_KEY_ID="${{ env.AWS_INTEGRATION_S3_ACCESS_KEY_ID }}" \
-            AWS_INTEGRATION_S3_SECRET_ACCESS_KEY="${{ env.AWS_INTEGRATION_S3_SECRET_ACCESS_KEY }}"
+        uses: ./frontend/.github/actions/run-integration-tests
+        with:
+          leg: ${{ matrix.leg }}
+          log_level: ${{ inputs.log_level }}
+          working_directory: frontend
 
       - name: Upload screenshots
         if: always()
@@ -198,29 +159,6 @@ jobs:
           path: frontend/build/integration-screenshots/
           if-no-files-found: ignore
           retention-days: 30
-
-      - name: Cleanup test account
-        if: always()
-        run: |
-          PASSWORD="IntegrationTestPassword123!"
-          EMAIL="heliumedu-cluster+${{ env.INTEGRATION_EMAIL_SUFFIX }}@dev-local.heliumedu.dev"
-          API_HOST="http://localhost:8000"
-
-          LOGIN=$(curl -s -X POST "${API_HOST}/auth/token/" \
-            -H "Content-Type: application/json" \
-            -d "{\"username\": \"${EMAIL}\", \"password\": \"${PASSWORD}\"}" 2>/dev/null || echo "{}")
-          TOKEN=$(echo "$LOGIN" | jq -r '.access // empty')
-
-          if [ -n "$TOKEN" ]; then
-            curl -s -X DELETE "${API_HOST}/auth/user/delete/" \
-              -H "Content-Type: application/json" \
-              -H "Authorization: Bearer ${TOKEN}" \
-              -d "{\"password\": \"${PASSWORD}\"}" || true
-          else
-            curl -s -X DELETE "${API_HOST}/auth/user/delete/inactive/" \
-              -H "Content-Type: application/json" \
-              -d "{\"username\": \"${EMAIL}\", \"password\": \"${PASSWORD}\"}" || true
-          fi
 
       - name: Dump Docker logs on failure
         if: failure()

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 15:25+0000\n"
+"POT-Creation-Date: 2026-12-25 16:46+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -575,6 +575,27 @@ msgstr ""
 #: common/errormessages.py
 #, python-format
 msgid "%(item)s: %(error)s"
+msgstr ""
+
+#: common/errormessages.py
+#, python-format
+msgid ""
+"This file has %(count)s assignments, but Helium can only import up to "
+"%(max)s at a time."
+msgstr ""
+
+#: common/errormessages.py
+#, python-format
+msgid ""
+"This file has %(count)s events, but Helium can only import up to %(max)s at "
+"a time."
+msgstr ""
+
+#: common/errormessages.py
+#, python-format
+msgid ""
+"This calendar has %(count)s events, but Helium can only import up to %(max)s "
+"at a time. We recommend using an External Calendar for this instead."
 msgstr ""
 
 #: common/errormessages.py

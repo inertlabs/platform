@@ -264,7 +264,7 @@ def reminder_watchdog(self):
     metricutils.task_stop(metrics)
 
 
-@app.task(bind=True)
+@app.task(bind=True, record_args=False)
 def send_email_reminder(self, email, subject, reminder_id, calendar_item_id, calendar_item_type):
     published_at_ms = metricutils.get_published_at_ms(self)
     metrics = metricutils.task_start("email.reminder.sent", priority="high", published_at_ms=published_at_ms)

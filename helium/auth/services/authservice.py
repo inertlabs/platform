@@ -487,9 +487,10 @@ def oauth_login(request):
         if provider_key == enums.APPLE:
             _queue_apple_refresh_token(user, request.data.get('authorization_code'))
 
-        update_last_login(None, user)
-        if not is_new_user:
-            mark_user_active(user)
+        if is_new_user:
+            update_last_login(None, user)
+        else:
+            mark_user_active(user, signed_in=True)
 
         if not user.settings.next_review_prompt_date:
             user.settings.next_review_prompt_date = (
