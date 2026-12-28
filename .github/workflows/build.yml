@@ -52,6 +52,7 @@ jobs:
       PLATFORM: amd64
       TAG_VERSION: ${{ github.sha }}
       ANALYTICS_ENABLED: 1
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
 
     runs-on: ubuntu-24.04
 
@@ -63,7 +64,7 @@ jobs:
           python-version: "3.12"
           cache: 'pip'
       - name: Login to Docker Hub
-        if: github.event_name != 'pull_request'
+        if: env.DOCKERHUB_USERNAME != ''
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -110,6 +111,7 @@ jobs:
       PLATFORM: arm64
       TAG_VERSION: ${{ github.sha }}
       ANALYTICS_ENABLED: 1
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
 
     runs-on: ubuntu-24.04-arm
 
@@ -121,7 +123,7 @@ jobs:
           python-version: "3.12"
           cache: 'pip'
       - name: Login to Docker Hub
-        if: github.event_name != 'pull_request'
+        if: env.DOCKERHUB_USERNAME != ''
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}

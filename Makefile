@@ -157,7 +157,8 @@ run-devserver: build-dev migrate-dev
 	)
 
 start-frontend:
-	@if curl -s http://localhost:8080 > /dev/null 2>&1; then \
+	@set -o pipefail; \
+	if curl -s http://localhost:8080 > /dev/null 2>&1; then \
 		echo "Frontend already running"; \
 	else \
 		curl -fsSL "https://raw.githubusercontent.com/inertlabs/frontend/main/bin/start-frontend.sh?$$(date +%s)" | \
