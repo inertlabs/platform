@@ -103,20 +103,51 @@ class TestCaseImportService(TestCase):
         self.assertEqual(list(CourseGroup.objects.for_user(user.pk).values_list('title', flat=True)),
                          ['Semestre de otoño'])
 
-    def test_bulk_import_example_schedule_keeps_schedule_exceptions(self):
+    def test_import_example_schedule_keeps_schedule_exceptions(self):
         # GIVEN
         user = userhelper.given_a_user_exists()
-        with open(os.path.join(os.path.dirname(importservice.__file__), '..', 'resources',
-                               'example_schedule.json'), 'rb') as f:
-            data = json.loads(f.read().decode('utf-8'))
+        english = examplescheduleimportservice.example_schedule_path('en')
+        with open(english, encoding='utf-8') as f:
+            data = json.load(f)
         data['course_schedules'][0]['exceptions'] = '20260304'
+        resources = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, resources)
+        with open(os.path.join(resources, 'example_schedule.json'), 'w', encoding='utf-8') as f:
+            json.dump(data, f)
 
         # WHEN
-        examplescheduleimportservice._bulk_import_example_schedule(data, user)
+        with patch.object(examplescheduleimportservice, '_RESOURCES', resources):
+            import_example_schedule(user)
 
         # THEN
         self.assertEqual(list(CourseSchedule.objects.for_user(user.pk).exclude(exceptions='')
                               .values_list('exceptions', flat=True)), ['20260304'])
+
+    def test_import_example_schedule_keeps_a_rotating_class_schedule(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists()
+        english = examplescheduleimportservice.example_schedule_path('en')
+        with open(english, encoding='utf-8') as f:
+            data = json.load(f)
+        data['course_schedules'][0].update({
+            'days_of_week': '0000000', 'cycle_length': 2, 'anchor_date': '2026-01-05',
+            'cycle_slots': [{'indices': [1], 'start_time': '09:00:00', 'end_time': '09:50:00'}],
+        })
+        resources = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, resources)
+        with open(os.path.join(resources, 'example_schedule.json'), 'w', encoding='utf-8') as f:
+            json.dump(data, f)
+
+        # WHEN
+        with patch.object(examplescheduleimportservice, '_RESOURCES', resources):
+            import_example_schedule(user)
+
+        # THEN
+        rotating = CourseSchedule.objects.for_user(user.pk).get(cycle_length__isnull=False)
+        self.assertEqual(rotating.cycle_length, 2)
+        self.assertIsNotNone(rotating.anchor_date)
+        self.assertEqual(rotating.cycle_slots,
+                         [{'indices': [1], 'start_time': '09:00:00', 'end_time': '09:50:00'}])
 
     @patch('django.utils.timezone.now')
     def test_adjust_schedule_uses_user_timezone_when_behind_utc_at_month_boundary(self, mock_now):

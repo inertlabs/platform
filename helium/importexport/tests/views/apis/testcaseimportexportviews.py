@@ -1826,6 +1826,148 @@ class TestCaseImportExportViews(APITestCase):
         self.assertIn('homework', response.data)
         self.assertIn('Unresolved `resources`', str(response.data['homework']))
 
+    def _payload_using_every_reference(self):
+        payload = self._minimal_import_payload()
+        payload['resources'][0]['courses'] = [1]
+        payload['events'] = [{'id': 1, 'title': 'E', 'start': '2024-02-01T10:00:00Z', 'end': '2024-02-01T11:00:00Z'}]
+        payload['homework'] = [{
+            'id': 1, 'title': 'H', 'start': '2024-02-01T10:00:00Z', 'end': '2024-02-01T12:00:00Z',
+            'current_grade': '-1/100', 'completed': False, 'course': 1, 'category': 1, 'resources': [1],
+        }]
+        payload['reminders'] = [
+            {'id': reminder_id, 'message': 'm', 'offset': 30, 'offset_type': enums.MINUTES, 'type': enums.PUSH,
+             'sent': False, 'dismissed': False, parent: 1}
+            for reminder_id, parent in enumerate(('homework', 'event', 'course'), start=1)]
+        payload['notes'] = [
+            {'id': note_id, 'title': 'N', 'content': {'ops': [{'insert': 'x\n'}]}, parent: [1]}
+            for note_id, parent in enumerate(('homework', 'events', 'resources', 'courses'), start=1)]
+        return payload
+
+    def test_import_rejects_an_unresolved_reference_in_any_section(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        references = [('resources', 0, 'resource_group', 999), ('resources', 0, 'courses', [999]),
+                      ('homework', 0, 'course', 999), ('homework', 0, 'category', 999),
+                      ('reminders', 0, 'homework', 999), ('reminders', 1, 'event', 999),
+                      ('reminders', 2, 'course', 999), ('notes', 0, 'homework', [999]), ('notes', 1, 'events', [999]),
+                      ('notes', 2, 'resources', [999]), ('notes', 3, 'courses', [999])]
+
+        for section, index, field, value in references:
+            with self.subTest(section=section, field=field):
+                payload = self._payload_using_every_reference()
+                payload[section][index][field] = value
+
+                # WHEN
+                response = importexporthelper.post_import(self.client, payload)
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn(f'Unresolved `{field}` reference `999`', str(response.data[section]))
+                importexporthelper.verify_nothing_imported(self)
+
+    def test_import_rejects_two_notes_on_the_same_item(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        for index, field in enumerate(('homework', 'events', 'resources', 'courses')):
+            with self.subTest(field=field):
+                payload = self._payload_using_every_reference()
+                payload['notes'].append({**payload['notes'][index], 'id': 5, 'title': 'Second'})
+
+                # WHEN
+                response = importexporthelper.post_import(self.client, payload)
+
+                # THEN
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(1, len(response.data['notes']))
+                self.assertIn('Note "Second": ', str(response.data['notes']))
+                self.assertIn('already has a linked note', str(response.data['notes']))
+                importexporthelper.verify_nothing_imported(self)
+
+    def test_import_rejects_two_categories_with_the_same_title_in_a_class(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['categories'].append({**payload['categories'][0], 'id': 2})
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual([errorcodes.CATEGORY_TITLE_DUPLICATE],
+                         [error['message'].code for error in response.data['categories']])
+        importexporthelper.verify_nothing_imported(self)
+
+    def test_import_rejects_category_weights_that_total_over_100_in_a_class(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._minimal_import_payload()
+        payload['categories'] = [{**payload['categories'][0], 'id': 1, 'title': 'Exams', 'weight': '60'},
+                                 {**payload['categories'][0], 'id': 2, 'title': 'Quizzes', 'weight': '50'}]
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual([errorcodes.CATEGORY_WEIGHTS_EXCEED_LIMIT],
+                         [error['message'].code for error in response.data['categories']])
+        importexporthelper.verify_nothing_imported(self)
+
+    def _payload_with_two_classes(self):
+        payload = self._minimal_import_payload()
+        payload['courses'].append({**payload['courses'][0], 'id': 2, 'title': 'C2', 'end_date': '2024-03-01'})
+        payload['categories'] = [{**payload['categories'][0], 'id': course_id, 'course': course_id, 'weight': '60'}
+                                 for course_id in (1, 2)]
+        return payload
+
+    def test_import_checks_category_titles_and_weights_within_each_class(self):
+        # GIVEN
+        user = userhelper.given_a_user_exists_and_is_authenticated(self.client)
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, self._payload_with_two_classes())
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual([('C', 'Default'), ('C2', 'Default')],
+                         list(Category.objects.for_user(user.pk).exclude(title='Uncategorized')
+                              .order_by('course__title').values_list('course__title', 'title')))
+
+    def test_import_ends_an_open_ended_repeating_homework_with_its_own_class(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client, time_zone='UTC')
+        payload = self._payload_with_two_classes()
+        payload['homework'] = [
+            {'id': course_id, 'title': f'H{course_id}', 'start': '2024-02-01T10:00:00Z',
+             'end': '2024-02-01T12:00:00Z', 'current_grade': '-1/100', 'completed': False, 'course': course_id,
+             'category': course_id, 'recurrence_rule': 'FREQ=WEEKLY;BYDAY=TH'}
+            for course_id in (1, 2)]
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertIn('UNTIL=20240501', Homework.objects.get(title='H1').recurrence_rule)
+        self.assertIn('UNTIL=20240301', Homework.objects.get(title='H2').recurrence_rule)
+
+    def test_rejected_import_names_the_class_of_an_invalid_schedule(self):
+        # GIVEN
+        userhelper.given_a_user_exists_and_is_authenticated(self.client)
+        payload = self._payload_with_two_classes()
+        payload['course_schedules'] = [{'id': course_id, 'days_of_week': '00000000', 'course': course_id}
+                                       for course_id in (1, 2)]
+
+        # WHEN
+        response = importexporthelper.post_import(self.client, payload)
+
+        # THEN
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(['C', 'C2'],
+                         [error['message'].split('"')[1] for error in response.data['course_schedules']])
+
     def _import_payload_with_reminder(self, sent, dismissed):
         payload = self._minimal_import_payload()
         payload['events'] = [{
