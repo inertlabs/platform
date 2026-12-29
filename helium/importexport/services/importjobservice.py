@@ -8,10 +8,8 @@ import icalendar
 from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.db import transaction
-from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
-from rest_framework.request import Request
 
 from helium.common import enums
 from helium.common.services import uploadfileservice
@@ -176,8 +174,7 @@ def error_messages(detail):
 
 
 def _import(job):
-    request = Request(HttpRequest(), parser_context={'kwargs': {}})
-    request.user = job.user
+    request = importservice.request_for(job.user)
 
     data = load(job.file)
 

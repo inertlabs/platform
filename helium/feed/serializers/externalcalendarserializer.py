@@ -28,7 +28,8 @@ class ExternalCalendarSerializer(serializers.ModelSerializer):
         if not url and self.instance:
             url = self.instance.url
 
-        if url and (self._is_url_changing(attrs) or self._is_being_reenabled(attrs)):
+        fetches = self.context.get('fetch_url', True)
+        if url and fetches and (self._is_url_changing(attrs) or self._is_being_reenabled(attrs)):
             try:
                 icalexternalcalendarservice.validate_url(url)
             except HeliumICalendarError as e:

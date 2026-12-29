@@ -2,7 +2,6 @@ import json
 import logging
 import os
 from contextlib import contextmanager
-from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -11,15 +10,11 @@ from django.utils import timezone
 from django.utils.translation import gettext
 from rest_framework.exceptions import ValidationError
 
-from helium.common import enums, errorcodes
+from helium.common import errorcodes
 from helium.common.utils import gradeutils, metricutils
-from helium.feed.models import ExternalCalendar
-from helium.planner.handlers.signals import suppress_cascade_recalculation
-from helium.planner.models import CourseGroup, Course, CourseSchedule, Homework, Event, Category, Reminder, \
-    ResourceGroup, Resource
-from helium.importexport.services import examplescheduleguardservice
+from helium.planner.models import Course, CourseSchedule, Homework, Event, Category
+from helium.importexport.services import examplescheduleguardservice, importservice
 from helium.planner.services import gradingservice
-from helium.importexport.services.importservice import ImportedSchedule, import_notes, reanchor_to_users_time_zone
 from helium.importexport.services.scheduleshiftservice import shift_schedule_to_month
 
 logger = logging.getLogger(__name__)
@@ -67,13 +62,13 @@ def import_example_schedule(user):
     try:
         data = json.loads(json_str)
 
-        reanchor_to_users_time_zone(data, user)
-
         with transaction.atomic():
             examplescheduleguardservice.promote_modified(user.pk)
 
-            with suppress_cascade_recalculation(Homework):
-                imported = _bulk_import_example_schedule(data, user)
+            _, imported = importservice.import_user(importservice.request_for(user), data, enforce_limits=False,
+                                                    example_schedule=True)
+
+            metricutils.increment("user.import.schedule")
 
             shift_schedule_to_month(user, -1, imported)
 
@@ -102,228 +97,3 @@ def import_example_schedule(user):
         raise ValidationError({
             'details': gettext('Invalid JSON.')
         }, code=errorcodes.EXAMPLE_SCHEDULE_INVALID)
-
-
-@transaction.atomic
-def _bulk_import_example_schedule(data, user):
-    course_group_remap = {}
-    course_remap = {}
-    category_remap = {}
-    resource_group_remap = {}
-    resource_remap = {}
-    event_remap = {}
-    homework_remap = {}
-
-    # --- CourseGroup ---
-    for cg in data.get('course_groups', []):
-        instance = CourseGroup.objects.create(
-            title=cg['title'],
-            start_date=cg['start_date'],
-            end_date=cg['end_date'],
-            shown_on_calendar=cg.get('shown_on_calendar', True),
-            overall_grade=Decimal(cg.get('overall_grade', '-1')),
-            trend=cg.get('trend'),
-            grade_scale=gradeutils.preset_grade_scale(cg['grade_scale_template']),
-            grade_scale_template=cg['grade_scale_template'],
-            exceptions=cg.get('exceptions', ''),
-            example_schedule=True,
-            user=user,
-        )
-        course_group_remap[cg['id']] = instance.pk
-
-    # --- Course ---
-    for c in data.get('courses', []):
-        instance = Course.objects.create(
-            title=c['title'],
-            room=c.get('room', ''),
-            credits=Decimal(c.get('credits', '0')),
-            color=c.get('color', '#000000'),
-            website=c.get('website') or None,
-            is_online=c.get('is_online', False),
-            current_grade=Decimal(c.get('current_grade', '-1')),
-            trend=c.get('trend'),
-            teacher_name=c.get('teacher_name', ''),
-            teacher_email=c.get('teacher_email') or '',
-            start_date=c['start_date'],
-            end_date=c['end_date'],
-            exceptions=c.get('exceptions', ''),
-            grade_scale=c.get('grade_scale'),
-            course_group_id=course_group_remap[c['course_group']],
-        )
-        course_remap[c['id']] = instance.pk
-
-    # --- CourseSchedule ---
-    schedule_objects = []
-    for cs in data.get('course_schedules', []):
-        schedule_objects.append(CourseSchedule(
-            days_of_week=cs['days_of_week'],
-            sun_start_time=cs['sun_start_time'],
-            sun_end_time=cs['sun_end_time'],
-            mon_start_time=cs['mon_start_time'],
-            mon_end_time=cs['mon_end_time'],
-            tue_start_time=cs['tue_start_time'],
-            tue_end_time=cs['tue_end_time'],
-            wed_start_time=cs['wed_start_time'],
-            wed_end_time=cs['wed_end_time'],
-            thu_start_time=cs['thu_start_time'],
-            thu_end_time=cs['thu_end_time'],
-            fri_start_time=cs['fri_start_time'],
-            fri_end_time=cs['fri_end_time'],
-            sat_start_time=cs['sat_start_time'],
-            sat_end_time=cs['sat_end_time'],
-            exceptions=cs.get('exceptions', ''),
-            course_id=course_remap[cs['course']],
-        ))
-    CourseSchedule.objects.bulk_create(schedule_objects)
-
-    # --- Category ---
-    categories = data.get('categories', [])
-    Category.objects.bulk_create([
-        Category(
-            title=cat['title'],
-            weight=Decimal(cat.get('weight', '0')),
-            color=cat.get('color', '#000000'),
-            average_grade=Decimal(cat.get('average_grade', '-1')),
-            grade_by_weight=Decimal(cat.get('grade_by_weight', '0')),
-            trend=cat.get('trend'),
-            course_id=course_remap[cat['course']],
-        )
-        for cat in categories
-    ])
-    for course_id in course_remap.values():
-        Category.objects.get_uncategorized(course_id)
-    category_pks_by_key = {
-        (course_id, title): pk
-        for pk, course_id, title in Category.objects.filter(
-            course_id__in=course_remap.values()).values_list('pk', 'course_id', 'title')
-    }
-    for cat in categories:
-        category_remap[cat['id']] = category_pks_by_key[(course_remap[cat['course']], cat['title'])]
-
-    # --- ResourceGroup ---
-    for rg in data.get('resource_groups', []):
-        instance = ResourceGroup.objects.create(
-            title=rg['title'],
-            shown_on_calendar=rg.get('shown_on_calendar', True),
-            example_schedule=True,
-            user=user,
-        )
-        resource_group_remap[rg['id']] = instance.pk
-
-    # --- Resource (with M2M courses) ---
-    ResourceCourseThrough = Resource.courses.through
-    m2m_rows = []
-    for m in data.get('resources', []):
-        instance = Resource.objects.create(
-            title=m['title'],
-            status=m.get('status', enums.OWNED),
-            condition=m.get('condition', enums.BRAND_NEW),
-            website=m.get('website') or None,
-            price=m.get('price', ''),
-            resource_group_id=resource_group_remap[m['resource_group']],
-        )
-        resource_remap[m['id']] = instance.pk
-        for course_id in [course_remap[c] for c in m.get('courses', [])]:
-            m2m_rows.append(ResourceCourseThrough(resource_id=instance.pk, course_id=course_id))
-
-    if m2m_rows:
-        ResourceCourseThrough.objects.bulk_create(m2m_rows)
-
-    # --- ExternalCalendar ---
-    for ec in data.get('external_calendars', []):
-        ExternalCalendar.objects.create(
-            title=ec['title'],
-            url=ec['url'],
-            color=ec.get('color', '#000000'),
-            shown_on_calendar=ec.get('shown_on_calendar', True),
-            example_schedule=True,
-            user=user,
-        )
-
-    # --- Event ---
-    for e in data.get('events', []):
-        instance = Event.objects.create(
-            title=e['title'],
-            all_day=e.get('all_day', False),
-            show_end_time=e.get('show_end_time', False),
-            start=e['start'],
-            end=e['end'],
-            priority=e.get('priority', 50),
-            owner_id=e.get('owner_id') or None,
-            recurrence_rule=e.get('recurrence_rule'),
-            exception_dates=e.get('exception_dates'),
-            example_schedule=True,
-            user=user,
-        )
-        event_remap[e['id']] = instance.pk
-
-    # --- Homework (individual save for auto-category + completed_at) ---
-    hw_resource_m2m = []
-    for h in data.get('homework', []):
-        instance = Homework(
-            title=h['title'],
-            all_day=h.get('all_day', False),
-            show_end_time=h.get('show_end_time', False),
-            start=h['start'],
-            end=h['end'],
-            priority=h.get('priority', 50),
-            current_grade=h.get('current_grade', ''),
-            completed=h.get('completed', False),
-            category_id=category_remap.get(h['category']) if h.get('category') else None,
-            course_id=course_remap[h['course']],
-            recurrence_rule=h.get('recurrence_rule'),
-            exception_dates=h.get('exception_dates'),
-        )
-        instance.save()
-        homework_remap[h['id']] = instance.pk
-        hw_resource_m2m.append((instance.pk, [resource_remap[m] for m in h.get('resources', [])]))
-
-    HomeworkResourceThrough = Homework.resources.through
-    hw_m2m_rows = []
-    for hw_pk, resource_ids in hw_resource_m2m:
-        for resource_id in resource_ids:
-            hw_m2m_rows.append(HomeworkResourceThrough(homework_id=hw_pk, resource_id=resource_id))
-    if hw_m2m_rows:
-        HomeworkResourceThrough.objects.bulk_create(hw_m2m_rows)
-
-    # --- Reminder (individual save for start_of_range computation) ---
-    for r in data.get('reminders', []):
-        instance = Reminder(
-            message=r.get('message', ''),
-            offset=r.get('offset', 30),
-            offset_type=r.get('offset_type', enums.MINUTES),
-            type=r.get('type', enums.PUSH),
-            sent=r.get('sent', False),
-            dismissed=r.get('dismissed', False),
-            homework_id=homework_remap[r['homework']] if r.get('homework') else None,
-            event_id=event_remap[r['event']] if r.get('event') else None,
-            course_id=course_remap[r['course']] if r.get('course') else None,
-            user=user,
-        )
-        instance.save()
-
-    notes = data.get('notes', [])
-    if notes:
-        import_notes(notes, user, homework_remap, event_remap, resource_remap, course_remap, example_schedule=True)
-
-    metricutils.increment("user.import.schedule")
-
-    logger.info(
-        f"Bulk imported example schedule: {len(course_group_remap)} course groups, "
-        f"{len(course_remap)} courses, {len(data.get('course_schedules', []))} schedules, "
-        f"{len(category_remap)} categories, {len(resource_group_remap)} resource groups, "
-        f"{len(resource_remap)} resources, {len(data.get('external_calendars', []))} external calendars, "
-        f"{len(event_remap)} events, "
-        f"{len(homework_remap)} homework, {len(data.get('reminders', []))} reminders, "
-        f"{len(data.get('notes', []))} notes"
-    )
-
-    return ImportedSchedule(
-        course_group_remap=course_group_remap,
-        course_remap=course_remap,
-        category_remap=category_remap,
-        resource_group_remap=resource_group_remap,
-        resource_remap=resource_remap,
-        event_remap=event_remap,
-        homework_remap=homework_remap,
-    )

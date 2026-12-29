@@ -6,10 +6,12 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.http import HttpRequest
 from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail, ValidationError
+from rest_framework.request import Request
 from rest_framework.settings import api_settings
 
 from helium.common import enums, errorcodes
@@ -239,14 +241,15 @@ def _resolve_parent(remap, raw_id, section, parent_key):
     return resolved
 
 
-def _import_external_calendars(external_calendars, user):
+def _import_external_calendars(external_calendars, user, example_schedule):
     errors = _SectionErrors('external_calendars')
     for external_calendar in external_calendars:
         with errors.row(external_calendar):
-            serializer = ExternalCalendarSerializer(data=external_calendar)
+            serializer = ExternalCalendarSerializer(data=external_calendar,
+                                                    context={'fetch_url': not example_schedule})
 
             if serializer.is_valid():
-                serializer.save(user=user, example_schedule=False)
+                serializer.save(user=user, example_schedule=example_schedule)
             else:
                 raise _row_validation_error('external_calendars', external_calendar, serializer.errors)
     errors.raise_if_any()
@@ -256,7 +259,7 @@ def _import_external_calendars(external_calendars, user):
     return len(external_calendars)
 
 
-def _import_course_groups(course_groups, user):
+def _import_course_groups(course_groups, user, example_schedule):
     course_group_remap = {}
 
     errors = _SectionErrors('course_groups')
@@ -265,7 +268,7 @@ def _import_course_groups(course_groups, user):
             serializer = CourseGroupSerializer(data=course_group)
 
             if serializer.is_valid():
-                instance = serializer.save(user=user, example_schedule=False)
+                instance = serializer.save(user=user, example_schedule=example_schedule)
                 course_group_remap[course_group['id']] = instance.pk
             else:
                 raise _row_validation_error('course_groups', course_group, serializer.errors)
@@ -387,7 +390,7 @@ def _merge_uncategorized(category, request, course_id):
     return uncategorized.pk
 
 
-def _import_resource_groups(resource_groups, user):
+def _import_resource_groups(resource_groups, user, example_schedule):
     resource_group_remap = {}
     groups_by_title = {}
     for group in ResourceGroup.objects.for_user(user.pk).filter(shown_on_calendar=True,
@@ -405,11 +408,11 @@ def _import_resource_groups(resource_groups, user):
 
             title_key = _resource_group_title_key(serializer.validated_data['title'])
             shown = serializer.validated_data.get('shown_on_calendar', True)
-            if shown and title_key in groups_by_title:
+            if not example_schedule and shown and title_key in groups_by_title:
                 resource_group_remap[resource_group['id']] = groups_by_title[title_key]
                 continue
 
-            instance = serializer.save(user=user, example_schedule=False)
+            instance = serializer.save(user=user, example_schedule=example_schedule)
             resource_group_remap[resource_group['id']] = instance.pk
             created += 1
             if shown:
@@ -458,7 +461,7 @@ def _import_resources(resources, resource_group_remap, course_remap, user, exist
     return resource_remap
 
 
-def _import_events(events, user):
+def _import_events(events, user, example_schedule):
     event_remap = {}
 
     errors = _SectionErrors('events')
@@ -473,7 +476,7 @@ def _import_events(events, user):
             serializer = EventSerializer(data=event)
 
             if serializer.is_valid():
-                instance = serializer.save(user=user, example_schedule=False)
+                instance = serializer.save(user=user, example_schedule=example_schedule)
                 event_remap[event['id']] = instance.pk
             else:
                 raise _row_validation_error('events', event, serializer.errors)
@@ -649,8 +652,18 @@ class ImportedSchedule(NamedTuple):
         }
 
 
+def request_for(user):
+    """
+    A request made by the given user.
+    """
+    request = Request(HttpRequest(), parser_context={'kwargs': {}})
+    request.user = user
+    return request
+
+
 @transaction.atomic
-def import_user(request, data, dry_run=False, course_group_id=None, resource_group_id=None, enforce_limits=True):
+def import_user(request, data, dry_run=False, course_group_id=None, resource_group_id=None, enforce_limits=True,
+                example_schedule=False):
     """
     Parse the given JSON string and import its associated data for the given user. Each model will be imported in a
     schema matching that of the documented APIs.
@@ -663,6 +676,9 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
     :param resource_group_id: An existing Resource Group of the user's to import every Resource into, in place of the
                               file's Resource Groups (which are not imported).
     :param enforce_limits: Refuse a file holding more Homework or Events than one import may.
+    :param example_schedule: Import the file as the example schedule: flagged as example data, its Resource Groups
+                             kept apart from the user's own, its External Calendars saved without fetching them, and
+                             its grades left for the caller to recalculate.
     :return: The counts imported per section, and the imported schedule (whose `ids()` are the ids assigned, by
              section, then by the id in the file).
     """
@@ -686,10 +702,11 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
     reanchor_to_users_time_zone(data, request.user)
 
     external_calendars = data.get('external_calendars', [])
-    external_calendar_count = _import_external_calendars(external_calendars, request.user) if external_calendars else 0
+    external_calendar_count = _import_external_calendars(
+        external_calendars, request.user, example_schedule) if external_calendars else 0
 
     course_groups = data.get('course_groups', [])
-    course_group_remap = _import_course_groups(course_groups, request.user) if course_groups else {}
+    course_group_remap = _import_course_groups(course_groups, request.user, example_schedule) if course_groups else {}
 
     courses = data.get('courses', [])
     course_remap = _import_courses(courses, course_group_remap, course_group_id) if courses else {}
@@ -702,20 +719,20 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
 
     resource_groups = data.get('resource_groups', [])
     resource_group_remap, resource_groups_count = _import_resource_groups(
-        resource_groups, request.user) if resource_groups else ({}, 0)
+        resource_groups, request.user, example_schedule) if resource_groups else ({}, 0)
 
     resources = data.get('resources', [])
     resource_remap = _import_resources(resources, resource_group_remap, course_remap,
                                        request.user, resource_group_id) if resources else {}
 
     events = data.get('events', [])
-    event_remap = _import_events(events, request.user) if events else {}
+    event_remap = _import_events(events, request.user, example_schedule) if events else {}
 
     homework = data.get('homework', [])
     with suppress_cascade_recalculation(Homework):
         homework_remap = _import_homework(homework, course_remap, category_remap, resource_remap,
                                           request.user) if homework else {}
-    if homework_remap:
+    if homework_remap and not example_schedule:
         for course_id in set(course_remap.values()):
             recalculate_category_grades_for_course.apply(args=(course_id,), throw=True)
 
@@ -725,11 +742,12 @@ def import_user(request, data, dry_run=False, course_group_id=None, resource_gro
 
     notes = data.get('notes', [])
     notes_count = import_notes(notes, request.user, homework_remap, event_remap, resource_remap, course_remap,
-                               example_schedule=False) if notes else 0
+                               example_schedule=example_schedule) if notes else 0
 
-    for course_id in set(course_remap.values()):
-        transaction.on_commit(lambda course_id=course_id: taskutils.safe_apply_async(
-            recalculate_category_grades_for_course, args=(course_id,), priority=settings.CELERY_PRIORITY_LOW))
+    if not example_schedule:
+        for course_id in set(course_remap.values()):
+            transaction.on_commit(lambda course_id=course_id: taskutils.safe_apply_async(
+                recalculate_category_grades_for_course, args=(course_id,), priority=settings.CELERY_PRIORITY_LOW))
 
     time_zone = ZoneInfo(request.user.settings.time_zone)
     counts = (external_calendar_count, len(course_group_remap), len(course_remap), course_schedules_count,
